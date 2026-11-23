@@ -189,6 +189,7 @@ Page({
     challengeBadge: 0,
     challengeCounts: {},
     challengeActive: 0,
+    challengePreview: [],
     // 欢迎栏里的运动小人（Canvas 动画，姿势每天一个）
     heroPoseKey: '',
     heroPoseName: '',
@@ -196,15 +197,33 @@ Page({
     figureState: ''
   },
 
-  // 首页挑战模块：待办数字
+  // 首页挑战模块：待办数字 + 进行中预览
   loadChallengeSummary() {
     api.call('challengeSummary', {}, { silent: true }).then(r => {
+      const preview = ((r && r.preview) || []).map(p => Object.assign({}, p, {
+        countdownText: this.countdown(p.deadline)
+      }))
       this.setData({
         challengeBadge: (r && r.badge) || 0,
         challengeCounts: r || {},
-        challengeActive: (r && r.active) || 0
+        challengeActive: (r && r.active) || 0,
+        challengePreview: preview
       })
     }, () => {})
+  },
+
+  // 倒计时文案（与挑战大厅一致）
+  countdown(ts) {
+    const left = Number(ts) - Date.now()
+    if (!ts || left <= 0) return ''
+    const m = Math.floor(left / 60000)
+    const h = Math.floor(m / 60)
+    if (h > 0) return h + ' 小时 ' + (m % 60) + ' 分'
+    return Math.max(1, m) + ' 分钟'
+  },
+
+  goChallengeDetail(e) {
+    wx.navigateTo({ url: '/pages/challenges/detail/detail?id=' + e.currentTarget.dataset.id })
   },
 
   // 打开小程序时提示订阅（微信要求必须用户点击才能弹授权，所以是「提示 + 一键订阅」）

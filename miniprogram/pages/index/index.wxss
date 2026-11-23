@@ -211,3 +211,10 @@
 .todo-tags { display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 10rpx; }
 .challenge-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 12rpx; }
 .challenge-link { font-size: 26rpx; color: var(--brand-strong); font-weight: 600; }
+.challenge-preview { margin-top: 14rpx; border-top: 1rpx solid var(--line); }
+.preview-row { padding: 16rpx 0 12rpx; border-bottom: 1rpx solid var(--line); }
+.preview-row:last-child { border-bottom: none; padding-bottom: 0; }
+.preview-status { font-size: 24rpx; color: var(--ok); }
+.preview-status.wait { color: var(--brand-strong); }
+.preview-vs { margin-top: 8rpx; font-size: 28rpx; font-weight: 600; }
+.preview-time { margin-top: 4rpx; font-size: 24rpx; }

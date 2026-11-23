@@ -711,7 +711,47 @@ async function summaryCounts(me) {
 
 async function challengeSummary({ me }) {
   need(me, 'member')
-  return summaryCounts(me)
+  const counts = await summaryCounts(me)
+
+  // 首页预览：最近 3 条进行中的挑战（对全体会员公开）
+  const rows = (await query(
+    `select * from challenges where status = any($1::text[])
+     order by created_at desc limit 3`, [ACTIVE_STATUS]
+  )).rows
+  const settled = []
+  for (const r of rows) settled.push(await settleOverdue(r))
+
+  const items = await liftItems.list()
+  const ids = []
+  settled.forEach(c => ids.push(c.challenger, c.opponent))
+  const members = ids.length
+    ? (await query('select * from members where openid = any($1::text[])', [ids])).rows.map(memberRow)
+    : []
+  const byId = {}
+  members.forEach(m => { byId[m._id] = m })
+  const nameOf = id => (byId[id] ? memberLabel(byId[id]) : '（已退会）')
+
+  const now = Date.now()
+  const preview = settled.filter(c => ACTIVE_STATUS.includes(c.status)).map(c => {
+    const item = items.find(i => i.key === c.liftKey) || { name: c.liftKey }
+    const deadline = c.status === 'pending' ? c.expireAt
+      : (c.status === 'accepted' || c.status === 'waiting_referee') ? c.submitBy
+        : c.status === 'ready' ? c.judgeBy : 0
+    return {
+      _id: c._id,
+      liftName: item.name,
+      status: c.status,
+      statusName: STATUS_NAMES[c.status] || c.status,
+      challengerName: nameOf(c.challenger),
+      opponentName: nameOf(c.opponent),
+      isMine: c.challenger === me._id || c.opponent === me._id,
+      judgeResultName: RESULT_NAMES[c.judgeResult] || '',
+      deadline,
+      expired: deadline > 0 && deadline <= now
+    }
+  })
+
+  return Object.assign(counts, { preview })
 }
 
 
