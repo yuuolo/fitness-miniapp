@@ -48,6 +48,62 @@ function isLoginError(msg) {
   return /code been used|登录失败|invalid code|已被使用|expired|会话/i.test(String(msg || ''))
 }
 
+// ---------- 资料门禁 ----------
+// 头像 / 昵称 / 手机号三项必须齐全，否则服务端对所有业务 action 返回 code=428。
+// 这里负责把用户强制送到「完善资料」页（reLaunch，页面栈只有一页，返回键跳不过去）。
+let meCache = null
+let gateJumping = false
+
+// 未填完时仍可调用的 action，与服务端 PROFILE_FREE_ACTIONS 保持一致
+const PROFILE_FREE = ['home', 'updateProfile', 'bindPhone', 'featureFlags', 'uploadLimits']
+
+function setMe(me) {
+  if (me && typeof me === 'object' && 'profileMissing' in me) meCache = me
+  return me
+}
+
+function cachedMe() {
+  return meCache
+}
+
+function currentRoute() {
+  try {
+    const pages = getCurrentPages()
+    if (!pages.length) return ''
+    return '/' + pages[pages.length - 1].route
+  } catch (e) {
+    return ''
+  }
+}
+
+// force=true：清空页面栈直达资料页；false：普通进入（可返回）
+function gotoProfile(force, from) {
+  const src = from || ''
+  const query = (force ? 'force=1' : '') + (src ? (force ? '&' : '?') + 'from=' + encodeURIComponent(src) : '')
+  const url = '/pages/profile/profile' + (query ? '?' + query : '')
+  if (!force) {
+    wx.navigateTo({ url })
+    return
+  }
+  // 已经在资料页就别再 reLaunch 自己
+  if (gateJumping || currentRoute().indexOf('/pages/profile/profile') === 0) return
+  gateJumping = true
+  wx.reLaunch({
+    url,
+    complete() {
+      setTimeout(() => { gateJumping = false }, 600)
+    }
+  })
+}
+
+// 已知资料不完整时提前拦，省一次无用请求
+function blockedByProfile(action) {
+  if (!meCache || meCache.profileReady !== false) return false
+  if (PROFILE_FREE.indexOf(action) >= 0) return false
+  gotoProfile(true, currentRoute())
+  return true
+}
+
 function request(path, options) {
   const opts = options || {}
   if (opts.loading) wx.showLoading({ title: opts.loading, mask: true })
@@ -60,8 +116,13 @@ function request(path, options) {
       data: opts.data,
       success: res => {
         const r = res.data || {}
-        if (r.code === 0) resolve(r.data)
-        else reject(new Error(r.msg || '请求失败'))
+        if (r.code === 0) return resolve(r.data)
+        // 资料没填完：服务端拒绝，把用户送到完善资料页
+        if (r.code === 428) {
+          gotoProfile(true, currentRoute())
+          return reject(new Error(r.msg || '请先完善头像、昵称和手机号'))
+        }
+        reject(new Error(r.msg || '请求失败'))
       },
       fail: err => {
         console.error(path, err)
@@ -78,16 +139,27 @@ function request(path, options) {
 }
 
 function call(action, data, options) {
+  // 已知资料不完整：不再发请求，直接送用户去完善资料（避免满屏报错）
+  if (blockedByProfile(action)) {
+    return Promise.reject(new Error('请先完善头像、昵称和手机号'))
+  }
   const send = () => login().then(code => request('/api', {
     data: { action, data: data || {}, code },
     loading: options && options.loading,
     silent: options && options.silent
   }))
-  return send().catch(err => {
+  // 服务端返回的 me 顺手缓存，供资料门禁判断
+  // home 包一层 { me }，updateProfile / bindPhone 直接返回 me
+  const keep = r => {
+    if (r && r.me) setMe(r.me)
+    else if (r && r._id && 'profileMissing' in r) setMe(r)
+    return r
+  }
+  return send().then(keep).catch(err => {
     if (!isLoginError(err && err.message)) throw err
     // 换一个新 code 重试一次；第二次还失败就把错误抛出去
     resetLogin()
-    return send()
+    return send().then(keep)
   })
 }
 
@@ -241,4 +313,8 @@ function download(url) {
   })
 }
 
-module.exports = { call, upload, uploadVideo, uploadPolicy, download, readFile, resetLogin }
+module.exports = {
+  call, upload, uploadVideo, uploadPolicy, download, readFile, resetLogin,
+  // 资料门禁：页面可主动查缓存的 me / 主动跳资料页 / 保存后回填缓存
+  cachedMe, setMe, gotoProfile
+}

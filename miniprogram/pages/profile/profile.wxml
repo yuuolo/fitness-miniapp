@@ -1,5 +1,13 @@
 <view class="page">
-  <view wx:if="{{first}}" class="card welcome">
+  <view wx:if="{{force}}" class="card welcome">
+    <view class="title">先完善资料</view>
+    <view class="muted mt">
+      头像、昵称、手机号都要填，填完才能使用。门店用手机号认人，头像和昵称方便教练和拳友认出你。
+    </view>
+    <view wx:if="{{missText}}" class="miss">还差：{{missText}}</view>
+  </view>
+
+  <view wx:elif="{{first}}" class="card welcome">
     <view class="title">欢迎光临</view>
     <view class="muted mt">花 3 秒完善资料，约课、入场、看排行都用得上。</view>
   </view>
@@ -11,7 +19,7 @@
         <view wx:else class="avatar avatar-empty">＋</view>
       </button>
       <view class="grow">
-        <view>头像</view>
+        <view>头像<text wx:if="{{needAvatar}}" class="req">必填</text></view>
         <view class="muted">点一下直接带出微信头像，选完自动保存</view>
       </view>
     </view>
@@ -34,7 +42,7 @@
     <view wx:if="{{gotPhone}}" class="muted mt">手机号已绑定：{{phone}}</view>
 
     <button class="btn block mt" bindtap="save" disabled="{{saving || uploading}}">保存</button>
-    <button wx:if="{{first}}" class="btn gray block mt" bindtap="later">稍后再说</button>
+    <button wx:if="{{first && !force}}" class="btn gray block mt" bindtap="later">稍后再说</button>
   </view>
 
   <view class="card">

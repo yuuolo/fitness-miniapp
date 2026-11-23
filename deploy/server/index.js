@@ -7,6 +7,8 @@ const http = require('http')
 
 const { query, one, pool, ensureSchema } = require('./lib/db')
 const { BizError, getMember } = require('./lib/common')
+// 资料完整度（头像 / 昵称 / 手机号）判定，用于 /api 的门禁
+const { profileMissing, profileMissingText } = require('./lib/member')
 const storage = require('./lib/storage')
 const limits = require('./lib/limits')
 const video = require('./lib/video')
@@ -101,7 +103,9 @@ const INTERNAL_EXPORTS = new Set([
   'LIFTS', 'bmiOf', 'oneRM', 'scoreBody', 'publicMe', 'isInitialized',
   'markNoShows', 'remindClasses', 'remindExpiringCards', 'statusOf',
   // 这些只是 fitness.js 内部复用的小工具，不该注册成可被小程序直接调用的 action
-  'sbdOf', 'sbdCountOf', 'sbdMissingOf', 'fatRange'
+  'sbdOf', 'sbdCountOf', 'sbdMissingOf', 'fatRange',
+  // member.js 的资料完整度判定，只给下面的门禁逻辑用
+  'profileMissing', 'profileReady', 'profileMissingText'
 ])
 const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions']
 const handlers = {}
@@ -812,6 +816,12 @@ app.post('/api/admin/layout/link', requireAdmin, (req, res) => {
   }
 })
 
+// 资料未完善时仍然允许调用的 action：
+//   首页要能打开（拿 me / 布局 / 功能开关）、资料页要能保存、手机号要能授权绑定
+const PROFILE_FREE_ACTIONS = new Set([
+  'home', 'updateProfile', 'bindPhone', 'featureFlags', 'uploadLimits'
+])
+
 app.post('/api', async (req, res) => {
   const { action, data, code } = req.body || {}
   try {
@@ -819,10 +829,24 @@ app.post('/api', async (req, res) => {
       ? handlers[action]
       : null
     if (!fn) return res.json({ code: 404, msg: '未知操作' })
-    const featureKey = ACTION_FEATURE[action]
-    if (featureKey) await features.assertEnabled(featureKey)
     const openid = await resolveOpenid(req, code)
     const me = await ensureMember(openid)
+
+    // 资料门禁：头像 / 昵称 / 手机号三项齐全才能使用业务功能
+    // 前端会据此自动跳到「完善资料」页，服务端这一层保证绕过前端也拦得住
+    if (!PROFILE_FREE_ACTIONS.has(action)) {
+      const missing = profileMissing(me)
+      if (missing.length) {
+        return res.json({
+          code: 428,
+          msg: '请先完善' + profileMissingText(me),
+          data: { profileMissing: missing }
+        })
+      }
+    }
+
+    const featureKey = ACTION_FEATURE[action]
+    if (featureKey) await features.assertEnabled(featureKey)
     const result = await fn({ openid, me, data: data || {} })
     res.json({ code: 0, data: result === undefined ? null : result })
   } catch (e) {

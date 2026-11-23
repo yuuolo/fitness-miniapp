@@ -430,8 +430,8 @@ Page({
 
       this.loadExtras(hasBlock, res.features || {})
 
-      // 资料没填完时，每次启动小程序自动引导一次去完善（只引导一次，避免反复弹）
-      if (res.initialized && res.me && !res.me.profileReady) this.promptProfile()
+      // 头像 / 昵称 / 手机号没填完：直接强制跳到完善资料（页面栈只留那一页）
+      if (res.me && !res.me.profileReady) this.promptProfile()
     })
   },
 
@@ -533,13 +533,9 @@ Page({
   },
 
   promptProfile() {
-    const app = getApp()
-    if (!app.globalData) app.globalData = {}
-    if (app.globalData.profilePrompted) return
-    app.globalData.profilePrompted = true
-    setTimeout(() => {
-      wx.navigateTo({ url: '/pages/profile/profile?first=1' })
-    }, 500)
+    // 资料是硬性门槛：头像、昵称、手机号缺一项都不让继续用
+    // reLaunch 之后页面栈只有资料页，左上角没有返回按钮，跳不过去
+    setTimeout(() => api.gotoProfile(true, '/pages/index/index'), 200)
   },
 
   // ---------- 跳转 ----------

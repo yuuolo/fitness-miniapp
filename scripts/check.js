@@ -184,7 +184,9 @@ function check(root) {
     const MODULES = ['system', 'member', 'booking', 'entry', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions']
     const internal = new Set([
       'LIFTS', 'bmiOf', 'oneRM', 'scoreBody', 'publicMe', 'isInitialized',
-      'markNoShows', 'remindClasses', 'remindExpiringCards'
+      'markNoShows', 'remindClasses', 'remindExpiringCards', 'statusOf',
+      'sbdOf', 'sbdCountOf', 'sbdMissingOf', 'fatRange',
+      'profileMissing', 'profileReady', 'profileMissingText'
     ])
     for (const file of fs.readdirSync(SERVER_LIB).filter(f => f.endsWith('.js'))) {
       if (!MODULES.includes(file.slice(0, -3))) continue

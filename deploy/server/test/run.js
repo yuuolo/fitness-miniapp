@@ -82,13 +82,22 @@ async function main() {
 
   // ---------- 资料与权限 ----------
   await expectFail(() => act('updateProfile', MEMBER, { phone: '123' }), '11 位手机号', '手机号格式校验')
+  const AVATAR = 'https://gym.novrein.com/api/media/' + 'a'.repeat(32)
+  // 头像也算必填：只填昵称 + 手机号仍然不算完成
   await act('updateProfile', MEMBER, { nickName: '小明', phone: '13800001111' })
+  const partial = await act('home', MEMBER)
+  assert.strictEqual(partial.me.profileReady, false)
+  assert.deepStrictEqual(partial.me.profileMissing, ['avatar'])
+  ok('缺头像时 profileReady 仍为 false')
+
+  await act('updateProfile', MEMBER, { avatar: AVATAR })
   const homeView = await act('home', MEMBER)
   assert.strictEqual(homeView.me.profileReady, true)
-  ok('会员可更新资料，home 返回 profileReady')
+  assert.deepStrictEqual(homeView.me.profileMissing, [])
+  ok('补齐头像后 home 返回 profileReady')
 
-  await act('updateProfile', COACH, { nickName: '教练一号', phone: '13800002222' })
-  await act('updateProfile', STAFF, { nickName: '管理二号', phone: '13800003333' })
+  await act('updateProfile', COACH, { nickName: '教练一号', phone: '13800002222', avatar: AVATAR })
+  await act('updateProfile', STAFF, { nickName: '管理二号', phone: '13800003333', avatar: AVATAR })
   await act('setRole', ADMIN, { openid: COACH, role: 'coach' })
   // 「前台」角色已移除，这个账号改成第二个管理员（用于验证后台操作）
   await act('setRole', ADMIN, { openid: STAFF, role: 'admin' })
