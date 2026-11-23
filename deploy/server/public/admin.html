@@ -133,6 +133,19 @@
   .mx th:first-child, .mx td:first-child { text-align: left; color: var(--muted); font-weight: 400; }
   .mx th { color: var(--muted); font-weight: 500; }
   .mx .mini.on { border-color: var(--accent); color: #ffb59b; background: rgba(233,96,58,.14); }
+  /* 页面内确认框：预览面板的 iframe 往往会屏蔽 window.confirm，导致点删除毫无反应 */
+  .cf-mask {
+    display: none; position: fixed; inset: 0; z-index: 999;
+    background: rgba(0,0,0,.55); align-items: center; justify-content: center; padding: 20px;
+  }
+  .cf-mask.open { display: flex; }
+  .cf-box {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    max-width: 420px; width: 100%; padding: 20px; box-shadow: 0 18px 50px rgba(0,0,0,.5);
+  }
+  .cf-text { font-size: 14px; white-space: pre-wrap; word-break: break-word; margin-bottom: 18px; }
+  .cf-actions { display: flex; gap: 10px; justify-content: flex-end; }
+  .cf-actions .primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 </style>
 </head>
 <body>
@@ -606,8 +619,8 @@
     })
   }
 
-  function deleteActivity(id, name) {
-    if (!confirm('确定删除「' + name + '」这条运动记录吗？')) return
+  async function deleteActivity(id, name) {
+    if (!(await askConfirm('确定删除「' + name + '」这条运动记录吗？'))) return
     var msg = document.getElementById('actMsg')
     api('/api/admin/activity', { method: 'DELETE', body: { id: id } }).then(function () {
       showMsg(msg, '已删除：' + name, 'ok')
@@ -686,8 +699,8 @@
     })
   }
 
-  function deleteChallenge(id, name) {
-    if (!confirm('确定删除「' + name + '」这场挑战吗？\n它的视频、评论、点赞会一并删除，不可恢复。')) return
+  async function deleteChallenge(id, name) {
+    if (!(await askConfirm('确定删除「' + name + '」这场挑战吗？\n它的视频、评论、点赞会一并删除，不可恢复。'))) return
     var msg = document.getElementById('chMsg')
     api('/api/admin/challenges', { method: 'DELETE', body: { id: id } }).then(function () {
       showMsg(msg, '已删除：' + name, 'ok')
@@ -699,12 +712,12 @@
 
   document.getElementById('chSearchBtn').onclick = loadChallenges
   document.getElementById('chReloadBtn').onclick = loadChallenges
-  function setChallengeArchived(id, name, archived) {
+  async function setChallengeArchived(id, name, archived) {
     var msg = document.getElementById('chMsg')
     var tip = archived
       ? '确定把「' + name + '」移入历史吗？\n小程序里不再出现在当前挑战列表，但仍可在「历史」页签查看，随时可以恢复。'
       : '确定把「' + name + '」恢复到当前挑战列表吗？'
-    if (!confirm(tip)) return
+    if (!(await askConfirm(tip))) return
     api('/api/admin/challenges/archive', {
       method: 'PUT', body: { id: id, archived: archived }
     }).then(function () {
@@ -791,6 +804,35 @@
     el.textContent = text
   }
   function hideMsg(el) { el.className = 'msg'; el.textContent = '' }
+
+  // 页面内确认框，替代 window.confirm。
+  // 预览面板/部分内嵌浏览器会屏蔽原生 confirm（直接返回 false），
+  // 那样点「删除」看起来毫无反应，所以统一走自己的弹层。
+  function askConfirm(text) {
+    return new Promise(function (resolve) {
+      var mask = $('cfMask')
+      var okBtn = $('cfOk')
+      var cancelBtn = $('cfCancel')
+      $('cfText').textContent = text
+      mask.classList.add('open')
+      function done(v) {
+        mask.classList.remove('open')
+        okBtn.removeEventListener('click', onOk)
+        cancelBtn.removeEventListener('click', onCancel)
+        mask.removeEventListener('click', onMask)
+        document.removeEventListener('keydown', onKey)
+        resolve(v)
+      }
+      function onOk() { done(true) }
+      function onCancel() { done(false) }
+      function onMask(e) { if (e.target === mask) done(false) }
+      function onKey(e) { if (e.key === 'Escape') done(false) }
+      okBtn.addEventListener('click', onOk)
+      cancelBtn.addEventListener('click', onCancel)
+      mask.addEventListener('click', onMask)
+      document.addEventListener('keydown', onKey)
+    })
+  }
 
   function showLogin(text) {
     $('loginCard').classList.remove('hidden')
@@ -1210,7 +1252,7 @@
     loadLayout().catch(function (e) { showMsg($('layoutMsg'), e.message, 'err') })
   })
 
-  $('layoutResetBtn').addEventListener('click', function () {
+  $('layoutResetBtn').addEventListener('click', async function () {
     var meta = needMeta()
     var def = meta.defaults[currentRole]
     if (!def || !def.length) {
@@ -1221,7 +1263,7 @@
     if (JSON.stringify(current) === JSON.stringify(def)) {
       return showMsg($('layoutMsg'), '当前「' + roleName(currentRole) + '」已经是默认布局了，不需要恢复', 'info')
     }
-    if (!confirm('把「' + roleName(currentRole) + '」的布局恢复成默认？\n\n恢复后还要点「保存布局」才会生效。')) return
+    if (!(await askConfirm('把「' + roleName(currentRole) + '」的布局恢复成默认？\n\n恢复后还要点「保存布局」才会生效。'))) return
     layoutData.roles[currentRole] = JSON.parse(JSON.stringify(def))
     renderLayoutList()
     markDirty(true)
@@ -1361,10 +1403,10 @@
     })
 
     Array.prototype.forEach.call($('liftList').querySelectorAll('[data-del]'), function (btn) {
-      btn.addEventListener('click', function () {
+      btn.addEventListener('click', async function () {
         if (this.disabled) return
         var key = this.getAttribute('data-del')
-        if (!confirm('确定删除这个项目？删除后排行榜里就没有它了。')) return
+        if (!(await askConfirm('确定删除这个项目？删除后排行榜里就没有它了。'))) return
         api('/api/admin/lifts/delete', { method: 'POST', body: { key: key } })
           .then(function () { return loadLifts() })
           .then(function () { showMsg($('liftMsg'), '已删除', 'ok') })
@@ -1475,8 +1517,8 @@
     loadLifts().catch(function (e) { showMsg($('liftMsg'), e.message, 'err') })
   })
 
-  $('liftRestoreBtn').addEventListener('click', function () {
-    if (!confirm('把「卧推/深蹲/硬拉/站姿肩推/引体向上」补回来？（已存在的不受影响，隐藏的会重新启用）')) return
+  $('liftRestoreBtn').addEventListener('click', async function () {
+    if (!(await askConfirm('把「卧推/深蹲/硬拉/站姿肩推/引体向上」补回来？（已存在的不受影响，隐藏的会重新启用）'))) return
     hideMsg($('liftMsg'))
     api('/api/admin/lifts/restore', { method: 'POST', body: {} })
       .then(function (r) {
@@ -1513,5 +1555,14 @@
   })
 })()
 </script>
+<div class="cf-mask" id="cfMask">
+  <div class="cf-box">
+    <div class="cf-text" id="cfText"></div>
+    <div class="cf-actions">
+      <button id="cfCancel">取消</button>
+      <button class="primary danger" id="cfOk">确定</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
