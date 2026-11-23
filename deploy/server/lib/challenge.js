@@ -713,17 +713,39 @@ async function challengeSummary({ me }) {
   need(me, 'member')
   const counts = await summaryCounts(me)
 
-  // 首页预览：最近 3 条进行中的挑战（对全体会员公开）
-  const rows = (await query(
+  // 首页预览（对全体会员公开）：进行中优先 + 最近判定结果，合计 1–3 条。
+  // 进行中最多 2 条，最近判定最多 1 条；某一类不足时另一类补足到 3 条。
+  // 这样既能看到正在进行的挑战，也不会错过刚出结果的对局。
+  const activeRows = (await query(
     `select * from challenges where status = any($1::text[])
      order by created_at desc limit 3`, [ACTIVE_STATUS]
   )).rows
+  const judgedRows = (await query(
+    `select * from challenges where status = 'judged'
+     order by coalesce(finished_at, judged_at, created_at) desc limit 3`
+  )).rows
+
+  // 进行中的先顺手结算超时状态，已判定的不需要
   const settled = []
-  for (const r of rows) settled.push(await settleOverdue(r))
+  for (const r of activeRows) settled.push(await settleOverdue(r))
+  // 结算后可能从进行中变成 expired/void，只留仍进行中的
+  const active = settled.filter(c => ACTIVE_STATUS.includes(c.status)).slice(0, 2)
+  const judgedAll = judgedRows.map(challengeRow)
+  const judgedLeft = Math.max(0, 3 - active.length)
+  const judged = judgedAll.slice(0, judgedLeft)
+  // 若进行中不足 2 条、判定也不足，再补回被结算掉的进行中记录凑数
+  const picked = active.concat(judged)
+  if (picked.length < 3) {
+    const used = new Set(picked.map(c => c._id))
+    for (const c of settled) {
+      if (picked.length >= 3) break
+      if (!used.has(c._id)) picked.push(c)
+    }
+  }
 
   const items = await liftItems.list()
   const ids = []
-  settled.forEach(c => ids.push(c.challenger, c.opponent))
+  picked.forEach(c => ids.push(c.challenger, c.opponent))
   const members = ids.length
     ? (await query('select * from members where openid = any($1::text[])', [ids])).rows.map(memberRow)
     : []
@@ -732,7 +754,7 @@ async function challengeSummary({ me }) {
   const nameOf = id => (byId[id] ? memberLabel(byId[id]) : '（已退会）')
 
   const now = Date.now()
-  const preview = settled.filter(c => ACTIVE_STATUS.includes(c.status)).map(c => {
+  const preview = picked.map(c => {
     const item = items.find(i => i.key === c.liftKey) || { name: c.liftKey }
     const deadline = c.status === 'pending' ? c.expireAt
       : (c.status === 'accepted' || c.status === 'waiting_referee') ? c.submitBy

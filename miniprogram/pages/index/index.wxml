@@ -94,10 +94,11 @@
                   <text class="tag orange">{{item.liftName}}</text>
                   <text wx:if="{{item.isMine}}" class="tag orange">我参与</text>
                 </view>
-                <text class="preview-status {{item.status === 'ready' ? 'wait' : ''}}">{{item.statusName}}</text>
+                <text class="preview-status {{item.status === 'ready' ? 'wait' : ''}} {{item.status === 'judged' ? 'done' : ''}}">{{item.statusName}}</text>
               </view>
               <view class="preview-vs">{{item.challengerName}} <text class="muted">VS</text> {{item.opponentName}}</view>
-              <view wx:if="{{item.countdownText && !item.expired}}" class="muted preview-time">剩 {{item.countdownText}}</view>
+              <view wx:if="{{item.status === 'judged' && item.judgeResultName}}" class="preview-time result">{{item.judgeResultName}}</view>
+              <view wx:elif="{{item.countdownText && !item.expired}}" class="muted preview-time">剩 {{item.countdownText}}</view>
             </view>
           </view>
         </view>

@@ -216,5 +216,7 @@
 .preview-row:last-child { border-bottom: none; padding-bottom: 0; }
 .preview-status { font-size: 24rpx; color: var(--ok); }
 .preview-status.wait { color: var(--brand-strong); }
+.preview-status.done { color: var(--muted); }
 .preview-vs { margin-top: 8rpx; font-size: 28rpx; font-weight: 600; }
 .preview-time { margin-top: 4rpx; font-size: 24rpx; }
+.preview-time.result { color: var(--brand-strong); font-weight: 600; }
