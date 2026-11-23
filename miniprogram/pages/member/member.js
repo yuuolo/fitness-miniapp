@@ -127,6 +127,7 @@ Page({
     scoreDetail: [],
     metrics: [],
     bestList: [],
+    strengthList: [],
     bodyList: [],
     actList: [],
     showAllHistory: false,
@@ -173,6 +174,22 @@ Page({
           const b = f.bestLift[l.key]
           return { key: l.key, name: l.name, oneRM: b ? b.oneRM : 0, has: !!b }
         }),
+        // 力量成绩历史：所有会员都能看，每条带当时的视频
+        strengthList: ((f && f.strengthHistory) || []).map(s => {
+          const l = ((f && f.lifts) || []).find(x => x.key === s.lift) || {}
+          const best = f && f.bestLift ? f.bestLift[s.lift] : null
+          return {
+            id: s._id,
+            liftName: l.name || s.lift,
+            isReps: l.metric === 'reps',
+            date: s.date,
+            weight: s.weight,
+            reps: s.reps,
+            oneRM: s.oneRM,
+            videoUrl: s.videoUrl || '',
+            isBest: !!(best && Number(best.oneRM) === Number(s.oneRM))
+          }
+        }),
         actList: ((f && f.activity) || []).map(a => {
           const names = { walk: '步行', run: '跑步', cycling: '骑行', swim: '游泳', strength: '力量训练', class: '团课', other: '其他' }
           const parts = []
@@ -210,5 +227,12 @@ Page({
 
   toggleHistory() {
     this.setData({ showAllHistory: !this.data.showAllHistory })
+  },
+
+  // 力量成绩对应的视频（任何会员都能看）
+  playStrengthVideo(e) {
+    const src = e && e.currentTarget && e.currentTarget.dataset.src
+    if (!src) return
+    wx.previewMedia({ sources: [{ url: src, type: 'video' }] })
   }
 })

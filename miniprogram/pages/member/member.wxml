@@ -188,7 +188,29 @@
       </view>
     </block>
 
-    <view class="hint-block">身体数据对全店会员可见；手机号只对本人、教练和管理员显示。</view>
+    <!-- 力量成绩历史：所有会员都能看，每条带当时的视频 -->
+    <block wx:if="{{strengthList.length}}">
+      <view class="section-title between">
+        <text>力量成绩历史</text>
+        <text class="muted">最近 {{strengthList.length}} 条</text>
+      </view>
+      <view class="card">
+        <view wx:for="{{strengthList}}" wx:key="id" class="list-item">
+          <view class="grow">
+            <view>{{item.liftName}} <text class="muted">{{item.date}}</text></view>
+            <view class="muted">
+              <block wx:if="{{item.isReps}}">{{item.reps}} 次</block>
+              <block wx:else>{{item.weight}} kg × {{item.reps}} 次 → 约 {{item.oneRM}} kg</block>
+            </view>
+          </view>
+          <text wx:if="{{item.isBest}}" class="tag orange">最好</text>
+          <text wx:if="{{item.videoUrl}}" class="tag" data-src="{{item.videoUrl}}" catchtap="playStrengthVideo">▶ 视频</text>
+          <text wx:else class="muted">无视频</text>
+        </view>
+      </view>
+    </block>
+
+    <view class="hint-block">身体数据、力量成绩和成绩视频对全店会员可见；手机号只对本人、教练和管理员显示。</view>
 
     <!-- 没有数据 -->
     <view wx:if="{{loaded && !hasBody && !bodyList.length}}" class="card">
