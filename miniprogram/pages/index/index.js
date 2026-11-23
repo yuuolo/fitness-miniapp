@@ -70,7 +70,10 @@ function radarValues(f) {
   const body = (f && f.latestBody) || {}
   const best = (f && f.bestLift) || {}
   const weight = Number(body.weight) || 0
-  const ratio = (v) => (weight > 0 ? (Number(v) || 0) / weight : 0)
+  // myFitness 下发的 bestLift 是 { bench: { oneRM, weight, reps, date } }，
+  // 老样例里当数字用会让所有力量维度变成 0，这里兼容两种格式。
+  const oneRM = (v) => Number(v && typeof v === 'object' ? v.oneRM : v) || 0
+  const ratio = (v) => (weight > 0 ? oneRM(v) / weight : 0)
   const clamp01 = (x) => Math.max(0, Math.min(1, x))
 
   // 力量：相对体重的倍数，按「新手 ~ 较强」区间映射

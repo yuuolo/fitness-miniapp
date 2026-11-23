@@ -17,7 +17,12 @@ console.log('函数已抽出')
 // ---------- 样例 1：正常数据 ----------
 const sample = {
   latestBody: { weight: 80, bodyFat: 22, muscleRate: 45, score: 68 },
-  bestLift: { bench: 80, squat: 110, deadlift: 130 }
+  // 与 myFitness 实际返回保持一致：每项带 oneRM/weight/reps/date
+  bestLift: {
+    bench: { oneRM: 80, weight: 70, reps: 5, date: '2026-11-23' },
+    squat: { oneRM: 110, weight: 80, reps: 3, date: '2026-11-23' },
+    deadlift: { oneRM: 130, weight: 100, reps: 1, date: '2026-11-23' }
+  }
 }
 const values = api.radarValues(sample)
 console.log('\n=== 维度值 ===')
@@ -44,12 +49,26 @@ console.log('  维度值: ' + empty.map(v => v.label + '=' + v.value).join(' '))
 console.log('  全为 0（会显示「还没有数据」占位）: ' + empty.every(v => v.value <= 0))
 
 // ---------- 样例 3：只有力量没有体测 ----------
-const liftOnly = api.radarValues({ latestBody: { weight: 70 }, bestLift: { bench: 100, squat: 140, deadlift: 170 } })
+const liftOnly = api.radarValues({
+  latestBody: { weight: 70 },
+  bestLift: {
+    bench: { oneRM: 100 },
+    squat: { oneRM: 140 },
+    deadlift: { oneRM: 170 }
+  }
+})
 console.log('\n=== 只有力量成绩 ===')
 console.log('  ' + liftOnly.map(v => v.label + '=' + v.value).join(' '))
 console.log('  力量维度有值: ' + liftOnly.slice(0, 3).every(v => v.value > 0))
 
 // ---------- 样例 4：女性 ----------
-const female = api.radarValues({ latestBody: { weight: 55, bodyFat: 26, muscleRate: 40, score: 72 }, bestLift: { bench: 30, squat: 50, deadlift: 60 } })
+const female = api.radarValues({
+  latestBody: { weight: 55, bodyFat: 26, muscleRate: 40, score: 72 },
+  bestLift: {
+    bench: { oneRM: 30 },
+    squat: { oneRM: 50 },
+    deadlift: { oneRM: 60 }
+  }
+})
 console.log('\n=== 女性数据（55kg）===')
 console.log('  ' + female.map(v => v.label + '=' + v.value).join(' '))
