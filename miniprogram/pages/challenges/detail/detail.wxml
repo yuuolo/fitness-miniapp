@@ -62,7 +62,9 @@
           <view wx:else class="video-grid">
             <view wx:for="{{item.videos}}" wx:for-item="v" wx:key="_id" class="video-cell {{v.cheatFlag ? 'cheat' : ''}}">
               <view class="video-box" data-url="{{v.videoUrl}}" bindtap="playVideo">
-                <text class="video-play">▶</text>
+                <image wx:if="{{v.videoThumb}}" class="video-cover" src="{{v.videoThumb}}" mode="aspectFill" />
+                <text wx:else class="video-play">▶</text>
+                <view wx:if="{{v.videoThumb}}" class="video-cover-play">▶</view>
                 <text wx:if="{{v.cheatFlag}}" class="cheat-tag">作弊</text>
               </view>
               <view class="between video-meta">

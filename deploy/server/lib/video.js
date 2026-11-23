@@ -150,4 +150,22 @@ async function prepare(inputPath, { maxDuration, ext, maxHeight, maxBytes, maxVi
   }
 }
 
-module.exports = { available, probe, trim, prepare, ensureSize: encodeToSize, tmpFile }
+// 从视频抽一帧当封面（jpg），用于挑战视频列表的预览画面。
+// 取第 0.5 秒（避开某些视频开头黑帧），宽度限制 320px，失败返回 null 不影响上传主流程。
+async function thumbnail(input) {
+  const out = tmpFile('jpg')
+  try {
+    await run(FFMPEG, [
+      '-y', '-loglevel', 'error', '-ss', '0.5', '-i', input,
+      '-frames:v', '1', '-vf', 'scale=320:-2', '-q:v', '5', out
+    ], 60000)
+    const buf = await fsp.readFile(out)
+    return buf.length ? buf : null
+  } catch (e) {
+    return null
+  } finally {
+    await fsp.rm(out, { force: true }).catch(() => {})
+  }
+}
+
+module.exports = { available, probe, trim, prepare, ensureSize: encodeToSize, thumbnail, tmpFile }

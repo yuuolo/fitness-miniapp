@@ -204,6 +204,7 @@ Page({
     api.uploadVideo(file.tempFilePath, { duration: file.duration }).then(v => {
       if (v.compressed) wx.showToast({ title: '已按设定压缩后上传', icon: 'none' })
       payload.videoUrl = v.fileID
+      payload.videoThumb = v.thumbUrl || ''
       return api.call('submitChallengeVideo', payload, { silent: true }).then(() => {
         if (v.trimmed) {
           wx.showToast({ title: '第 ' + (index + 1) + ' 段按设定裁到 ' + v.keptSeconds + ' 秒', icon: 'none' })

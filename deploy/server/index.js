@@ -343,10 +343,23 @@ app.post('/api/video', async (req, res) => {
     const saved = await storage.put(bytes, { ext, mime })
     await ensureMember(openid)
 
+    // 抽一帧当封面（失败不影响上传）：封面单独存一份，随视频一起返回
+    let thumbUrl = ''
+    try {
+      const thumbBuf = await video.thumbnail(outPath)
+      if (thumbBuf) {
+        const thumbSaved = await storage.put(thumbBuf, { ext: 'jpg', mime: 'image/jpeg' })
+        thumbUrl = thumbSaved.url
+      }
+    } catch (e) {
+      console.warn('video thumbnail failed', e.message)
+    }
+
     res.json({
       code: 0,
       data: {
         fileID: saved.url,
+        thumbUrl,
         bytes: bytes.length,
         mime,
         storage: saved.driver,
