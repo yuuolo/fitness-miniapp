@@ -211,6 +211,11 @@ update members set role = 'admin' where role = 'staff';
 -- 运动数据补「距离」列（骑行/跑步/游泳用），老库升级用
 alter table activity_records add column if not exists distance numeric not null default 0;
 
+-- 媒体引用排查用到的列：早期骨架建的库可能缺，补齐后删挑战时的「是否还有人引用」检查才跑得通
+alter table body_records add column if not exists report_image text not null default '';
+alter table moments add column if not exists media      jsonb not null default '[]'::jsonb;
+alter table moments add column if not exists poster_qr  text not null default '';
+
 
 -- ---------- 会员挑战（裁判制） ----------
 create table if not exists challenges (

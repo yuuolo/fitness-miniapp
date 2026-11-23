@@ -51,6 +51,17 @@ async function ensureMember(openid) {
   )
 }
 
+// 造一条真实的 media 行并返回它的 URL。
+// 挑战视频现在只接受本系统 /api/media/<32hex>（且库里确实存在），外部链接会被拒。
+async function mediaUrl() {
+  const id = crypto.randomBytes(16).toString('hex')
+  await query(
+    'insert into media (id, mime, bytes, created_at) values ($1, $2, $3, $4)',
+    [id, 'video/mp4', Buffer.from('fake-video'), Date.now()]
+  )
+  return 'https://gym.example.com/api/media/' + id
+}
+
 // 直接按后端签名规则构造入场码（小程序只拿二维码图片，测试需要原始字符串）
 
 async function main() {
@@ -740,10 +751,10 @@ async function main() {
       '代传', '非参与者不能直接交视频（管理员需指定代传对象）'
     )
     // 每方可以交多段（上限 9）
-    await act('submitChallengeVideo', MEMBER, { id: c1._id, videoUrl: 'https://gym.example.com/api/media/v1' })
-    const second = await act('submitChallengeVideo', MEMBER, { id: c1._id, videoUrl: 'https://gym.example.com/api/media/v2' })
+    await act('submitChallengeVideo', MEMBER, { id: c1._id, videoUrl: await mediaUrl() })
+    const second = await act('submitChallengeVideo', MEMBER, { id: c1._id, videoUrl: await mediaUrl() })
     assert.strictEqual(second.videos.filter(v => v.openid === MEMBER).length, 2, '同一方可以交多段视频')
-    const ready = await act('submitChallengeVideo', RIVAL, { id: c1._id, videoUrl: 'https://gym.example.com/api/media/v3' })
+    const ready = await act('submitChallengeVideo', RIVAL, { id: c1._id, videoUrl: await mediaUrl() })
     assert.strictEqual(ready.status, 'ready', '双方都交了应进入待判决')
     assert.ok(ready.judgeBy > Date.now(), '裁判截止应在未来')
 
@@ -771,8 +782,8 @@ async function main() {
     const c2 = await act('createChallenge', MEMBER, { opponent: RIVAL, referee: COACH, liftKey: 'squat' })
     await act('refereeRespond', COACH, { id: c2._id, decision: 'accept' })
     await act('respondChallenge', RIVAL, { id: c2._id, decision: 'accept' })
-    await act('submitChallengeVideo', MEMBER, { id: c2._id, videoUrl: 'https://gym.example.com/api/media/v4' })
-    await act('submitChallengeVideo', RIVAL, { id: c2._id, videoUrl: 'https://gym.example.com/api/media/v5' })
+    await act('submitChallengeVideo', MEMBER, { id: c2._id, videoUrl: await mediaUrl() })
+    await act('submitChallengeVideo', RIVAL, { id: c2._id, videoUrl: await mediaUrl() })
     const cheat = await act('judgeChallenge', COACH, {
       id: c2._id, result: 'win_challenger', note: '对手视频是剪的', cheatOpenid: RIVAL
     })
@@ -800,7 +811,19 @@ async function main() {
     // 红点计数
     const summary = await act('challengeSummary', RIVAL)
     assert.ok(summary.incoming >= 2, '对手应看到 2 条待应战')
-    ok('挑战 P1：发起/裁判/应战/视频/判定/改判/作弊禁赛/上限')
+
+    // 首页预览只放「进行中 + 已判定」：把一场 pending 改成已超时，
+    // 它会被结算成 expired，不能靠「凑数」混进预览
+    const stuck = (await query(
+      "select id from challenges where status = 'pending' and archived_at = 0 order by created_at desc limit 1"
+    )).rows[0]
+    await query('update challenges set expire_at = $2 where id = $1', [stuck.id, Date.now() - 1000])
+    const preview = await act('challengeSummary', RIVAL)
+    assert.ok(!preview.preview.some(p => p._id === stuck.id), '失效挑战不能出现在首页预览')
+    const legal = ['pending', 'waiting_referee', 'accepted', 'ready', 'judged']
+    assert.ok(preview.preview.every(p => legal.includes(p.status)), '预览只包含进行中或已判定的挑战')
+    assert.ok(preview.preview.length <= 3, '预览最多 3 条')
+    ok('挑战 P1：发起/裁判/应战/视频/判定/改判/作弊禁赛/上限/预览过滤')
   }
 
   { // 双方确认就能先传视频（不用等裁判接单）
@@ -822,9 +845,9 @@ async function main() {
     assert.strictEqual(accepted.canSubmitVideo, true, '此时双方都能上传视频')
 
     // 双方都能传
-    const v1 = await act('submitChallengeVideo', A, { id: c._id, videoUrl: 'https://gym.example.com/api/media/e1' })
+    const v1 = await act('submitChallengeVideo', A, { id: c._id, videoUrl: await mediaUrl() })
     assert.strictEqual(v1.status, 'waiting_referee', '只有一方交了还是上传中')
-    const v2 = await act('submitChallengeVideo', B, { id: c._id, videoUrl: 'https://gym.example.com/api/media/e2' })
+    const v2 = await act('submitChallengeVideo', B, { id: c._id, videoUrl: await mediaUrl() })
     assert.strictEqual(v2.status, 'ready', '双方交齐直接进入待判决，不用等裁判接单')
     assert.ok(v2.judgeBy > Date.now(), '判决倒计时开始')
 
@@ -856,12 +879,12 @@ async function main() {
     await act('refereeRespond', VC, { id: c._id, decision: 'accept' })
 
     // 同一方可以传多段
-    await act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/v1' })
-    const two = await act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/v2' })
+    await act('submitChallengeVideo', VA, { id: c._id, videoUrl: await mediaUrl() })
+    const two = await act('submitChallengeVideo', VA, { id: c._id, videoUrl: await mediaUrl() })
     assert.strictEqual(two.videos.filter(v => v.openid === VA).length, 2, '同一方可以传多段')
 
     // 裁判代传乙的视频
-    const proxied = await act('submitChallengeVideo', VC, { id: c._id, forOpenid: VB, videoUrl: 'https://gym.example.com/api/media/v3' })
+    const proxied = await act('submitChallengeVideo', VC, { id: c._id, forOpenid: VB, videoUrl: await mediaUrl() })
     assert.strictEqual(proxied.videos.filter(v => v.openid === VB).length, 1, '裁判可以代传')
     const pv = proxied.videos.find(v => v.openid === VB)
     assert.strictEqual(pv.uploadedBy, VC, '要记录是裁判代传的')
@@ -869,25 +892,57 @@ async function main() {
 
     // 非裁判不能代传
     await expectFail(
-      () => act('submitChallengeVideo', VA, { id: c._id, forOpenid: VB, videoUrl: 'https://gym.example.com/api/media/v4' }),
+      async () => act('submitChallengeVideo', VA, { id: c._id, forOpenid: VB, videoUrl: await mediaUrl() }),
       '主裁判', '普通会员不能代传'
+    )
+
+    // 只接受本系统上传的文件：外链、伪造的 media id 都要拒
+    await expectFail(
+      () => act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://evil.example.com/v.mp4' }),
+      '本系统', '挑战视频不接受外部链接'
+    )
+    await expectFail(
+      () => act('submitChallengeVideo', VA, {
+        id: c._id, videoUrl: 'https://gym.novrein.com/api/media/' + 'f'.repeat(32)
+      }),
+      '重新上传', '伪造的 media 地址被拒'
     )
 
     // 上限 9 段
     for (let i = 0; i < 7; i++) {
-      await act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/m' + i })
+      await act('submitChallengeVideo', VA, { id: c._id, videoUrl: await mediaUrl() })
     }
     await expectFail(
-      () => act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/over' }),
+      async () => act('submitChallengeVideo', VA, { id: c._id, videoUrl: await mediaUrl() }),
       '最多', '每方最多 9 段'
     )
 
     // 删除自己的视频
     const mine = (await act('challengeDetail', VA, { id: c._id })).videos.find(v => v.openid === VA)
+    const mineMedia = mine.videoUrl.match(/\/api\/media\/([0-9a-f]{32})/)[1]
+
+    // 同一份文件被别处引用时不能误删：先插一条乙的视频指向同一个 media
+    const sharedId = crypto.randomBytes(16).toString('hex')
+    await query(
+      `insert into challenge_videos
+         (id, challenge_id, openid, video_url, video_thumb, uploaded_by, cheat_flag, cheat_reason, created_at)
+       values ($1, $2, $3, $4, '', $3, false, '', $5)`,
+      [sharedId, c._id, VB, mine.videoUrl, Date.now()]
+    )
     const afterDel = await act('deleteChallengeVideo', VA, { id: mine._id })
     assert.ok(!afterDel.videos.some(v => v._id === mine._id), '可以删除自己的视频')
+    assert.strictEqual(
+      (await query('select 1 from media where id = $1', [mineMedia])).rows.length, 1,
+      '还有别的视频引用同一份文件时，不能把 media 删掉'
+    )
+    // 最后一条引用也删掉后，字节才真正清理
+    await act('deleteChallengeVideo', VC, { id: sharedId })
+    assert.strictEqual(
+      (await query('select 1 from media where id = $1', [mineMedia])).rows.length, 0,
+      '最后一条引用删掉后才清理 media 字节'
+    )
 
-    ok('挑战视频：每方最多 9 段、裁判可代传、可删除')
+    ok('挑战视频：不接受外链、每方最多 9 段、裁判可代传、删除不误删共用文件')
 
     // 段数上限跟随管理页设定：改成 3 后第 4 段应被拒
     const limitsLib = require('../lib/limits')
@@ -895,7 +950,7 @@ async function main() {
     const cur = await act('challengeDetail', VA, { id: c._id })
     assert.strictEqual(cur.videoLimit, 3, '详情里的上限要跟管理页一致')
     await expectFail(
-      () => act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/over2' }),
+      async () => act('submitChallengeVideo', VA, { id: c._id, videoUrl: await mediaUrl() }),
       '最多 3 段', '超出管理页设定的段数要被拒'
     )
     await limitsLib.save({ maxCount: 9 }, 'test')
@@ -959,8 +1014,8 @@ async function main() {
     const c = await act('createChallenge', C, { opponent: O, referee: J, liftKey: 'bench' })
     await act('refereeRespond', J, { id: c._id, decision: 'accept' })
     await act('respondChallenge', O, { id: c._id, decision: 'accept' })
-    await act('submitChallengeVideo', C, { id: c._id, videoUrl: 'https://gym.example.com/api/media/p2v1' })
-    await act('submitChallengeVideo', O, { id: c._id, videoUrl: 'https://gym.example.com/api/media/p2v2' })
+    await act('submitChallengeVideo', C, { id: c._id, videoUrl: await mediaUrl() })
+    await act('submitChallengeVideo', O, { id: c._id, videoUrl: await mediaUrl() })
 
     // 评论（先发后管）
     await expectFail(() => act('commentChallenge', C, { id: c._id, content: '   ' }), '点什么', '空评论被拒')
@@ -1034,8 +1089,8 @@ async function main() {
     )
     await act('refereeRespond', HC, { id: c._id, decision: 'accept' })
     await act('respondChallenge', HB, { id: c._id, decision: 'accept' })
-    await act('submitChallengeVideo', HA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/ha' })
-    await act('submitChallengeVideo', HB, { id: c._id, videoUrl: 'https://gym.example.com/api/media/hb' })
+    await act('submitChallengeVideo', HA, { id: c._id, videoUrl: await mediaUrl() })
+    await act('submitChallengeVideo', HB, { id: c._id, videoUrl: await mediaUrl() })
     await act('judgeChallenge', HC, { id: c._id, result: 'win_challenger', note: '归档测试' })
 
     await expectFail(
@@ -1065,7 +1120,7 @@ async function main() {
       '历史', '归档后不能改判'
     )
     await expectFail(
-      () => act('submitChallengeVideo', HA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/hc' }),
+      async () => act('submitChallengeVideo', HA, { id: c._id, videoUrl: await mediaUrl() }),
       '历史', '归档后不能补传视频'
     )
 

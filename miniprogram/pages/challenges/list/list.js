@@ -33,16 +33,25 @@ Page({
 
   onShow() {
     this.reload()
-    // 每 30 秒刷新一次倒计时
-    this.timer = setInterval(() => this.refreshCountdown(), 30 * 1000)
+    // 每 30 秒刷新一次倒计时。先清旧的：onShow 可能被连续触发，
+    // 直接覆盖 this.timer 会让上一个 interval 变成没人管的野定时器
+    this.startTimer()
   },
 
   onHide() {
-    if (this.timer) clearInterval(this.timer)
-    this.timer = null
+    this.stopTimer()
   },
 
   onUnload() {
+    this.stopTimer()
+  },
+
+  startTimer() {
+    this.stopTimer()
+    this.timer = setInterval(() => this.refreshCountdown(), 30 * 1000)
+  },
+
+  stopTimer() {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
   },

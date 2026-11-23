@@ -16,6 +16,7 @@ const {
 const liftItems = require('./lift-items')
 const limits = require('./limits')
 const notify = require('./notify')
+const storage = require('./storage')
 
 // 时间窗口
 const ACCEPT_MS = 2 * 3600e3       // 应战期限
@@ -415,6 +416,70 @@ async function respondChallenge({ me, data }) {
 
 // ---------- 视频 ----------
 
+// 视频/封面地址只认本系统存储产出的：
+//   1) 数据库驱动：<baseUrl>/api/media/<32hex>，且 media 表里确实有这条
+//   2) 云存储驱动：当前 COS / OSS 配置的访问域名（管理页可切驱动，切了旧地址仍要能认）
+// 挡住外链有两个好处：不会有人往挑战里塞广告/违规视频；删挑战时字节也能真的清掉。
+async function assertOwnMediaUrl(url, label) {
+  const raw = String(url || '').trim()
+  if (!raw) return ''
+  const name = label || '文件'
+
+  const m = raw.match(/\/api\/media\/([0-9a-f]{32})(?:[?#]|$)/)
+  if (m) {
+    const exists = (await query('select 1 from media where id = $1', [m[1]])).rows.length
+    if (!exists) fail(name + '还没上传成功，请重新上传')
+    return raw
+  }
+
+  const cfg = await storage.getConfig()
+  const allow = []
+  if (cfg.driver === 'cos') {
+    if (cfg.cos.publicBaseUrl) allow.push(cfg.cos.publicBaseUrl.replace(/\/+$/, '') + '/')
+    if (cfg.cos.bucket && cfg.cos.region) {
+      allow.push('https://' + cfg.cos.bucket + '.cos.' + cfg.cos.region + '.myqcloud.com/')
+    }
+  } else if (cfg.driver === 'oss') {
+    if (cfg.oss.publicBaseUrl) allow.push(cfg.oss.publicBaseUrl.replace(/\/+$/, '') + '/')
+    if (cfg.oss.bucket && cfg.oss.region) {
+      allow.push('https://' + cfg.oss.bucket + '.' + cfg.oss.region + '.aliyuncs.com/')
+    }
+  }
+  if (allow.some(p => raw.indexOf(p) === 0)) return raw
+  fail(name + '只能上传到本系统，不支持外部链接')
+}
+
+// 从一组 URL 里挑出指向数据库 media 的 id（云存储地址是对象存储自己管，这里不管）
+function mediaIdsOf(urls) {
+  const ids = []
+  urls.forEach(url => {
+    const m = String(url || '').match(/\/api\/media\/([0-9a-f]{32})(?:[?#]|$)/)
+    if (m && ids.indexOf(m[1]) < 0) ids.push(m[1])
+  })
+  return ids
+}
+
+// 删 media 之前确认没有别的内容还在引用它（同一张图可能被多条内容共用）。
+// 必须在业务行删完之后调用：这时查到的引用才是「别人还在用」，而不是自己。
+// media 没有引用计数表，只能用 strpos 扫所有可能存链接的字段。
+async function mediaIdsFree(client, ids) {
+  const free = []
+  for (const id of ids) {
+    const used = (await client.query(
+      `select 1 where
+         exists (select 1 from members where strpos(avatar, $1) > 0)
+         or exists (select 1 from body_records where strpos(report_image, $1) > 0)
+         or exists (select 1 from moments where strpos(media::text, $1) > 0 or strpos(poster_qr, $1) > 0)
+         or exists (select 1 from challenge_videos where strpos(video_url, $1) > 0 or strpos(video_thumb, $1) > 0)
+         or exists (select 1 from strength_records where strpos(video_url, $1) > 0 or strpos(video_thumb, $1) > 0)
+         or exists (select 1 from competition_entries where strpos(video_url, $1) > 0 or strpos(video_thumb, $1) > 0)
+       limit 1`, [id]
+    )).rows.length
+    if (!used) free.push(id)
+  }
+  return free
+}
+
 async function submitChallengeVideo({ me, data }) {
   need(me, 'member')
   const c = await loadChallenge(String(data.id || ''))
@@ -438,8 +503,10 @@ async function submitChallengeVideo({ me, data }) {
     fail('裁判代传请指定是给哪一方')
   }
 
-  const url = String(data.videoUrl || '')
-  if (!/^(cloud:\/\/|https:\/\/)/.test(url)) fail('视频地址不正确')
+  // 只收本系统上传的文件，不接受任意外链
+  const url = await assertOwnMediaUrl(data.videoUrl, '视频')
+  if (!url) fail('视频地址不正确')
+  const thumb = await assertOwnMediaUrl(data.videoThumb, '封面')
 
   // 段数上限跟随管理页设定
   const cfg = await limits.get()
@@ -456,7 +523,7 @@ async function submitChallengeVideo({ me, data }) {
   await query(
     `insert into challenge_videos (id, challenge_id, openid, video_url, video_thumb, uploaded_by, cheat_flag, cheat_reason, created_at)
      values ($1, $2, $3, $4, $5, $6, false, '', $7)`,
-    [newId(), c._id, owner, url, String(data.videoThumb || ''), me._id, now]
+    [newId(), c._id, owner, url, thumb, me._id, now]
   )
 
   // 双方都至少有一段 → 进入待判决，开始算裁判的 2 小时
@@ -491,18 +558,14 @@ async function deleteChallengeVideo({ me, data }) {
   const isReferee = c.referee === me._id || isAdmin(me)
   if (!isReferee && video.openid !== me._id) fail('只能删除自己的视频')
   if (c.status === 'judged' && !isAdmin(me)) fail('已判定的挑战不能再删视频')
-  // 删视频的同时清掉它在 media 表里的字节和封面，否则会永久留下没人引用的存储垃圾
-  const mediaIds = []
-  const pickId = url => {
-    const m = String(url || '').match(/\/api\/media\/([0-9a-f]{32})(?:\?|$)/)
-    if (m && mediaIds.indexOf(m[1]) < 0) mediaIds.push(m[1])
-  }
-  pickId(video.video_url)
-  pickId(video.video_thumb)
+  // 删视频的同时清掉它在 media 表里的字节和封面，否则会永久留下没人引用的存储垃圾。
+  // 先删业务行再判断引用：这样共享的图片不会被误删。
+  const mediaIds = mediaIdsOf([video.video_url, video.video_thumb])
   await tx(async client => {
     await client.query('delete from challenge_videos where id = $1', [id])
-    if (mediaIds.length) {
-      await client.query('delete from media where id = any($1::text[])', [mediaIds])
+    const free = await mediaIdsFree(client, mediaIds)
+    if (free.length) {
+      await client.query('delete from media where id = any($1::text[])', [free])
     }
   })
   return detailById(c._id, me)
@@ -529,17 +592,16 @@ async function deleteChallenge({ me, data }) {
   const vids = (await query(
     'select video_url, video_thumb from challenge_videos where challenge_id = $1', [id]
   )).rows
-  const mediaIds = []
-  const pickId = url => {
-    const m = String(url || '').match(/\/api\/media\/([0-9a-f]{32})(?:\?|$)/)
-    if (m && mediaIds.indexOf(m[1]) < 0) mediaIds.push(m[1])
-  }
-  vids.forEach(v => { pickId(v.video_url); pickId(v.video_thumb) })
+  const urls = []
+  vids.forEach(v => { urls.push(v.video_url); urls.push(v.video_thumb) })
+  const mediaIds = mediaIdsOf(urls)
 
   await tx(async client => {
     await client.query('delete from challenges where id = $1', [id])
-    if (mediaIds.length) {
-      await client.query('delete from media where id = any($1::text[])', [mediaIds])
+    // 业务行删完再查引用，别的挑战/动态还在用同一份文件时就不动它
+    const free = await mediaIdsFree(client, mediaIds)
+    if (free.length) {
+      await client.query('delete from media where id = any($1::text[])', [free])
     }
   })
   return { id, status: c.status }
@@ -816,9 +878,9 @@ async function challengeSummary({ me }) {
   need(me, 'member')
   const counts = await summaryCounts(me)
 
-  // 首页预览（对全体会员公开）：进行中优先 + 最近判定结果，合计 1–3 条。
-  // 进行中最多 2 条，最近判定最多 1 条；某一类不足时另一类补足到 3 条。
-  // 这样既能看到正在进行的挑战，也不会错过刚出结果的对局。
+  // 首页预览（对全体会员公开）：进行中优先 + 最近判定结果，最多 3 条。
+  // 只用「进行中」和「已判定」两类；已失效/流局/取消的记录不进预览——
+  // 那些对会员没有意义，凑数反而会把真正在打的挑战挤掉。
   const activeRows = (await query(
     `select * from challenges where archived_at = 0 and status = any($1::text[])
      order by created_at desc limit 3`, [ACTIVE_STATUS]
@@ -833,18 +895,9 @@ async function challengeSummary({ me }) {
   for (const r of activeRows) settled.push(await settleOverdue(r))
   // 结算后可能从进行中变成 expired/void，只留仍进行中的
   const active = settled.filter(c => ACTIVE_STATUS.includes(c.status)).slice(0, 2)
-  const judgedAll = judgedRows.map(challengeRow)
-  const judgedLeft = Math.max(0, 3 - active.length)
-  const judged = judgedAll.slice(0, judgedLeft)
-  // 若进行中不足 2 条、判定也不足，再补回被结算掉的进行中记录凑数
+  // 剩下的名额给最近判定的对局，不足就是不足，不再拿失效记录补
+  const judged = judgedRows.map(challengeRow).slice(0, Math.max(0, 3 - active.length))
   const picked = active.concat(judged)
-  if (picked.length < 3) {
-    const used = new Set(picked.map(c => c._id))
-    for (const c of settled) {
-      if (picked.length >= 3) break
-      if (!used.has(c._id)) picked.push(c)
-    }
-  }
 
   const items = await liftItems.list()
   const ids = []

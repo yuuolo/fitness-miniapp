@@ -40,10 +40,28 @@ Page({
     const id = (query || {}).id || ''
     this.setData({ id })
     this.load()
-    this.timer = setInterval(() => this.refresh(), 30000)
+  },
+
+  // 倒计时只在页面可见时跑：onShow 启动、onHide/onUnload 停掉，
+  // 避免反复进出页面时留下多个 interval（旧代码在 onLoad 建、onUnload 才清）
+  onShow() {
+    this.startTimer()
+  },
+
+  onHide() {
+    this.stopTimer()
   },
 
   onUnload() {
+    this.stopTimer()
+  },
+
+  startTimer() {
+    this.stopTimer()
+    this.timer = setInterval(() => this.refresh(), 30000)
+  },
+
+  stopTimer() {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
   },
