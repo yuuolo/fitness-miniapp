@@ -16,7 +16,7 @@ const {
 const liftItems = require('./lift-items')
 const limits = require('./limits')
 const notify = require('./notify')
-const storage = require('./storage')
+const { assertOwnMediaUrl } = require('./media-guard')
 
 // 时间窗口
 const ACCEPT_MS = 2 * 3600e3       // 应战期限
@@ -415,39 +415,6 @@ async function respondChallenge({ me, data }) {
 }
 
 // ---------- 视频 ----------
-
-// 视频/封面地址只认本系统存储产出的：
-//   1) 数据库驱动：<baseUrl>/api/media/<32hex>，且 media 表里确实有这条
-//   2) 云存储驱动：当前 COS / OSS 配置的访问域名（管理页可切驱动，切了旧地址仍要能认）
-// 挡住外链有两个好处：不会有人往挑战里塞广告/违规视频；删挑战时字节也能真的清掉。
-async function assertOwnMediaUrl(url, label) {
-  const raw = String(url || '').trim()
-  if (!raw) return ''
-  const name = label || '文件'
-
-  const m = raw.match(/\/api\/media\/([0-9a-f]{32})(?:[?#]|$)/)
-  if (m) {
-    const exists = (await query('select 1 from media where id = $1', [m[1]])).rows.length
-    if (!exists) fail(name + '还没上传成功，请重新上传')
-    return raw
-  }
-
-  const cfg = await storage.getConfig()
-  const allow = []
-  if (cfg.driver === 'cos') {
-    if (cfg.cos.publicBaseUrl) allow.push(cfg.cos.publicBaseUrl.replace(/\/+$/, '') + '/')
-    if (cfg.cos.bucket && cfg.cos.region) {
-      allow.push('https://' + cfg.cos.bucket + '.cos.' + cfg.cos.region + '.myqcloud.com/')
-    }
-  } else if (cfg.driver === 'oss') {
-    if (cfg.oss.publicBaseUrl) allow.push(cfg.oss.publicBaseUrl.replace(/\/+$/, '') + '/')
-    if (cfg.oss.bucket && cfg.oss.region) {
-      allow.push('https://' + cfg.oss.bucket + '.' + cfg.oss.region + '.aliyuncs.com/')
-    }
-  }
-  if (allow.some(p => raw.indexOf(p) === 0)) return raw
-  fail(name + '只能上传到本系统，不支持外部链接')
-}
 
 // 从一组 URL 里挑出指向数据库 media 的 id（云存储地址是对象存储自己管，这里不管）
 function mediaIdsOf(urls) {

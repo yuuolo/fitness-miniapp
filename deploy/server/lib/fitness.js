@@ -8,6 +8,7 @@ const liftItems = require('./lift-items')
 const notifyTopics = require('./notify-topics')
 const bodyReport = require('./body-report')
 const ocr = require('./ocr')
+const { assertOwnMediaUrl } = require('./media-guard')
 const { query: dbQuery } = require('./db')
 
 // 可排行的力量动作改为从 lift_items 表读取（管理员可以增删），
@@ -277,10 +278,6 @@ function readSegments(raw, label) {
   return out
 }
 
-function isImageRef(s) {
-  return /^(cloud:\/\/|https:\/\/)/.test(String(s || ''))
-}
-
 async function saveBodyRecord({ me, data }) {
   need(me, 'coach')
   const target = memberRow((await query('select * from members where openid = $1', [data.openid])).rows[0])
@@ -306,7 +303,15 @@ async function saveBodyRecord({ me, data }) {
   const bodyShape = text(data.bodyShape, 20, '身体形态')
   const bodyType = text(data.bodyType, 20, '身体类型')
   const deviceName = text(data.deviceName, 30, '设备名称')
-  const reportImage = isImageRef(data.reportImage) ? String(data.reportImage) : ''
+
+  // 两道门禁，专门挡「手一滑就存了一条空记录」：
+  // 1) 体测报告照片必传 —— 数字没有原始报告可核对，事后谁也说不清
+  // 2) 除体重外至少一项体测指标 —— 只有体重时 BMI 是算出来的，没有真实测量内容
+  const reportImage = await assertOwnMediaUrl(data.reportImage, '体测报告照片')
+  if (!reportImage) fail('请先上传体测报告照片，再保存')
+  if (!Object.keys(extra).length && !Object.keys(segmentFat).length && !Object.keys(segmentMuscle).length) {
+    fail('除了体重，至少还要填一项体测数据（如体脂率、肌肉量）')
+  }
 
   const scored = scoreBody({
     gender,

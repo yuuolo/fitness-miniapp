@@ -102,7 +102,7 @@
       </view>
     </block>
 
-    <view class="sub-title">体测报告照片</view>
+    <view class="sub-title">体测报告照片<text class="req">必传</text></view>
     <view wx:if="{{body.reportImage}}" class="between">
       <image class="report" src="{{body.reportImage}}" mode="aspectFill" bindtap="previewReport" />
       <view class="row">
@@ -110,9 +110,11 @@
       </view>
     </view>
     <button wx:else class="btn ghost" bindtap="chooseReport" disabled="{{uploading}}">拍照 / 选择报告图片</button>
-    <view class="muted mt">可选。把设备出的报告拍下来存档，方便以后对照。</view>
+    <view class="muted mt">把设备出的报告拍下来存档。没有报告照片无法保存这次数据。</view>
 
-    <button class="btn block mt" bindtap="submitBody">保存身体数据</button>
+    <view wx:if="{{uploading}}" class="submit-tip">报告照片上传中，稍等一下</view>
+    <view wx:elif="{{!body.reportImage}}" class="submit-tip">还差一步：上传体测报告照片</view>
+    <button class="btn block mt" bindtap="submitBody" disabled="{{uploading}}">保存身体数据</button>
   </view>
 
   <view class="section-title">身体数据历史</view>

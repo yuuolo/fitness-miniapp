@@ -62,6 +62,13 @@ async function mediaUrl() {
   return 'https://gym.example.com/api/media/' + id
 }
 
+// 身体数据现在强制要求体测报告照片（且只能是本系统 media），
+// 测试里统一复用一张图，省得每处都造 media 行；用例需要特殊图片时显式覆盖 reportImage。
+let BODY_REPORT = ''
+async function saveBody(openid, data) {
+  return act('saveBodyRecord', openid, Object.assign({ reportImage: BODY_REPORT }, data))
+}
+
 // 直接按后端签名规则构造入场码（小程序只拿二维码图片，测试需要原始字符串）
 
 async function main() {
@@ -69,6 +76,7 @@ async function main() {
   await query('truncate ' + TABLES.join(', ') + ' restart identity cascade')
   // 排行榜项目不再由 schema.sql 播种（否则删掉的会被重启补回），测试库要手动初始化
   await require('../lib/lift-items').ensureSeed()
+  BODY_REPORT = await mediaUrl()
   console.log('表已清空，开始测试\n')
 
   const ADMIN = 'openid-admin'
@@ -132,7 +140,7 @@ async function main() {
 
   // ---------- 健身数据 ----------
   await expectFail(
-    () => act('saveBodyRecord', MEMBER, { openid: MEMBER, weight: 70 }),
+    () => saveBody(MEMBER, { openid: MEMBER, weight: 70 }),
     '没有权限', '普通会员不能录身体数据'
   )
 
@@ -143,7 +151,7 @@ async function main() {
   assert.ok(coachDetail.member, '教练应能看会员详情')
   ok('教练可以搜索会员、查看会员详情')
 
-  const coachBody = await act('saveBodyRecord', COACH, {
+  const coachBody = await saveBody(COACH, {
     openid: MEMBER, weight: 73, height: 175, bodyFat: 17, deviceName: '教练录入'
   })
   assert.ok(coachBody.score > 0, '教练录入的身体数据应算出评分')
@@ -185,12 +193,28 @@ async function main() {
   assert.strictEqual(adminEdit.gender, 'male')
   ok('管理员可以改教练资料')
 
-  const body = await act('saveBodyRecord', STAFF, {
+  const body = await saveBody(STAFF, {
     openid: MEMBER, weight: 72.5, height: 175, bodyFat: 18, muscle: 55, visceral: 8, deviceName: 'S800'
   })
   assert.strictEqual(body.bmi, 23.7)
   assert.ok(body.score > 0)
   ok('录入身体数据并算 BMI / 评分')
+
+  // 录入门禁：没有报告照片、或除体重外什么都没填、或报告图是外链，都不许存
+  await expectFail(
+    () => act('saveBodyRecord', STAFF, { openid: MEMBER, weight: 72, bodyFat: 18 }),
+    '体测报告照片', '没有体测报告照片不能保存身体数据'
+  )
+  await expectFail(
+    () => act('saveBodyRecord', STAFF, { openid: MEMBER, weight: 72, reportImage: BODY_REPORT }),
+    '至少还要填一项体测数据', '只有体重、没有任何体测数据不能保存'
+  )
+  await expectFail(
+    () => act('saveBodyRecord', STAFF, {
+      openid: MEMBER, weight: 72, bodyFat: 18, reportImage: 'https://evil.example.com/report.jpg'
+    }),
+    '只能上传到本系统', '体测报告照片不接受外部链接'
+  )
 
   const strength = await act('saveStrength', STAFF, { openid: MEMBER, lift: 'bench', weight: 100, reps: 5 })
   assert.strictEqual(strength.oneRM, 116.7)
@@ -267,7 +291,7 @@ async function main() {
     await act('updateProfile', capId, { nickName: '评分封顶测试', phone: '13800008888' })
 
     // 一项都没有：记 0 分，且带着说明
-    await act('saveBodyRecord', STAFF, { openid: capId, weight: 70, height: 175, bodyFat: 15 })
+    await saveBody(STAFF, { openid: capId, weight: 70, height: 175, bodyFat: 15 })
     const zeroFit = await act('memberFitness', COACH, { openid: capId })
     const zeroDetail = (zeroFit.latestBody.detail || []).find(d => d.key === 'strength')
     assert.ok(zeroDetail, '没录力量时也要有相对力量这一项（记 0 分）')
@@ -306,7 +330,7 @@ async function main() {
   const DYN_ID = 'openid-dynscore'
   await ensureMember(DYN_ID)
   await act('updateProfile', DYN_ID, { nickName: '动态评分', phone: '13800009900' })
-  await act('saveBodyRecord', STAFF, { openid: DYN_ID, weight: 70, height: 175, bodyFat: 15 })
+  await saveBody(STAFF, { openid: DYN_ID, weight: 70, height: 175, bodyFat: 15 })
   const dyn0 = await act('memberFitness', COACH, { openid: DYN_ID })
   assert.ok(dyn0.latestBody, '应有最新身体数据')
   const dynZero = (dyn0.latestBody.detail || []).find(d => d.key === 'strength')
@@ -344,10 +368,10 @@ async function main() {
   const ORD_ID = 'openid-order'
   await ensureMember(ORD_ID)
   await act('updateProfile', ORD_ID, { nickName: '排序测试', phone: '13800007700' })
-  await act('saveBodyRecord', STAFF, { openid: ORD_ID, weight: 70, height: 175, bodyFat: 18, date: '2026-05-10' })
-  await act('saveBodyRecord', STAFF, { openid: ORD_ID, weight: 75, height: 175, bodyFat: 20, date: '2026-06-10' })
+  await saveBody(STAFF, { openid: ORD_ID, weight: 70, height: 175, bodyFat: 18, date: '2026-05-10' })
+  await saveBody(STAFF, { openid: ORD_ID, weight: 75, height: 175, bodyFat: 20, date: '2026-06-10' })
   // 最后补录一条更早的记录
-  await act('saveBodyRecord', STAFF, { openid: ORD_ID, weight: 68, height: 175, bodyFat: 16, date: '2026-04-10' })
+  await saveBody(STAFF, { openid: ORD_ID, weight: 68, height: 175, bodyFat: 16, date: '2026-04-10' })
 
   const ordFit = await act('memberFitness', COACH, { openid: ORD_ID })
   const dates = (ordFit.bodyHistory || []).map(b => b.date)
@@ -358,10 +382,10 @@ async function main() {
 
   // 测量日期格式不统一（2026年11月23日 / 2026/11/23）会污染文本排序，
   // 曾经出现过「年-月-日」格式的记录被当成最新，首页六边形的肌肉率因此为 0。
-  await act('saveBodyRecord', STAFF, { openid: ORD_ID, weight: 76, height: 175, bodyFat: 19, date: '2026年07月10日' })
+  await saveBody(STAFF, { openid: ORD_ID, weight: 76, height: 175, bodyFat: 19, date: '2026年07月10日' })
   const cnFit = await act('memberFitness', COACH, { openid: ORD_ID })
   assert.strictEqual(cnFit.latestBody.date, '2026-07-10', '中文日期应规整成 YYYY-MM-DD，实际 ' + cnFit.latestBody.date)
-  await act('saveBodyRecord', STAFF, { openid: ORD_ID, weight: 77, height: 175, bodyFat: 19, date: '2026/08/10' })
+  await saveBody(STAFF, { openid: ORD_ID, weight: 77, height: 175, bodyFat: 19, date: '2026/08/10' })
   const slashFit = await act('memberFitness', COACH, { openid: ORD_ID })
   assert.strictEqual(slashFit.latestBody.date, '2026-08-10', '斜杠日期也应规整，实际 ' + slashFit.latestBody.date)
   ok('测量日期统一成 YYYY-MM-DD，非标准格式不会顶掉最新档案')
@@ -490,7 +514,7 @@ async function main() {
   const delId = 'openid-strengthdel'
   await ensureMember(delId)
   await act('updateProfile', delId, { nickName: '删成绩测试', phone: '13800006611' })
-  await act('saveBodyRecord', STAFF, { openid: delId, weight: 80, height: 180, bodyFat: 18 })
+  await saveBody(STAFF, { openid: delId, weight: 80, height: 180, bodyFat: 18 })
   await act('saveStrength', STAFF, { openid: delId, lift: 'bench', weight: 100, reps: 1 })
   const delFit1 = await act('memberFitness', COACH, { openid: delId })
   assert.ok(delFit1.bestLift.bench, '应先有卧推成绩')
@@ -653,10 +677,10 @@ async function main() {
     assert.strictEqual(empty.count, 0, '没有体测时 count 为 0')
 
     // 录两次（日期一旧一新）
-    await act('saveBodyRecord', ADMIN, {
+    await saveBody(ADMIN, {
       openid: BH, date: '2026-01-10', weight: 80, height: 175, bodyFat: 25, gender: 'male'
     })
-    await act('saveBodyRecord', ADMIN, {
+    await saveBody(ADMIN, {
       openid: BH, date: '2026-02-10', weight: 78, height: 175, bodyFat: 22, gender: 'male'
     })
 
@@ -1206,8 +1230,8 @@ async function main() {
   const DEL_ID = 'openid-bodydel'
   await ensureMember(DEL_ID)
   await act('updateProfile', DEL_ID, { nickName: '误传会员', phone: '13800007777' })
-  await act('saveBodyRecord', STAFF, { openid: DEL_ID, weight: 70, height: 175, bodyFat: 20, date: '2026-01-10' })
-  await act('saveBodyRecord', STAFF, { openid: DEL_ID, weight: 88, height: 175, bodyFat: 30, date: '2026-02-10' })
+  await saveBody(STAFF, { openid: DEL_ID, weight: 70, height: 175, bodyFat: 20, date: '2026-01-10' })
+  await saveBody(STAFF, { openid: DEL_ID, weight: 88, height: 175, bodyFat: 30, date: '2026-02-10' })
   const before = (await query(
     "select id, date from body_records where openid = $1 order by date desc", [DEL_ID]
   )).rows
@@ -1236,15 +1260,16 @@ async function main() {
   ok('教练/管理员可以删除历史体测，最新档案与评分自动重算')
 
   // 报告图随识别自动保存：saveBodyRecord 带 reportImage 时应写进记录
-  const withReport = await act('saveBodyRecord', STAFF, {
+  const reportUrl = await mediaUrl()
+  const withReport = await saveBody(STAFF, {
     openid: DEL_ID, weight: 71, height: 175, bodyFat: 19,
-    reportImage: 'https://gym.novrein.com/api/media/report-demo', date: '2026-03-01'
+    reportImage: reportUrl, date: '2026-03-01'
   })
-  assert.strictEqual(withReport.reportImage, 'https://gym.novrein.com/api/media/report-demo')
+  assert.strictEqual(withReport.reportImage, reportUrl)
   const reportRow = (await query(
     "select report_image from body_records where openid = $1 and date = '2026-03-01'", [DEL_ID]
   )).rows[0]
-  assert.strictEqual(reportRow.report_image, 'https://gym.novrein.com/api/media/report-demo', '报告图要存进记录')
+  assert.strictEqual(reportRow.report_image, reportUrl, '报告图要存进记录')
   ok('体测报告图会随记录保存')
 
   const boardBefore = await act('leaderboard', MEMBER, { lift: 'bench', metric: 'relative' })
