@@ -24,7 +24,8 @@
   </view>
 
   <view wx:if="{{loaded && !list.length}}" class="card muted">
-    还没有挑战。点右上角「发起挑战」，选一个项目、指定一位教练当裁判，约起来。
+    <text wx:if="{{tab === 'history'}}">还没有历史挑战。已结束的对局由管理员移入历史后会出现在这里。</text>
+    <text wx:else>还没有挑战。点右上角「发起挑战」，选一个项目、指定一位教练当裁判，约起来。</text>
   </view>
 
   <view wx:for="{{list}}" wx:key="_id" class="card challenge-card" data-id="{{item._id}}" bindtap="open">
@@ -33,6 +34,7 @@
         <text class="tag orange">{{item.liftName}}</text>
         <text class="tag">{{item.metricName}}</text>
         <text class="tag {{item.status === 'ready' || item.status === 'accepted' ? 'orange' : ''}}">{{item.statusName}}</text>
+        <text wx:if="{{item.archived}}" class="tag">历史</text>
       </view>
       <text class="muted">{{item.createdDate}}</text>
     </view>

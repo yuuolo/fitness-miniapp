@@ -31,6 +31,8 @@ let MAX_VIDEOS_PER_SIDE = 9
 const PAGE_SIZE = 20
 
 const ACTIVE_STATUS = ['pending', 'waiting_referee', 'accepted', 'ready']
+// 只有已结束的挑战才能移入历史；归档后只读，不再参与列表/预览/计数
+const FINAL_STATUS = ['judged', 'declined', 'expired', 'cancelled', 'void', 'referee_vetoed']
 
 const STATUS_NAMES = {
   pending: '待应战',
@@ -62,6 +64,11 @@ function isAdmin(me) {
 
 function fmtTime(ts) {
   return cnDateTime(Number(ts) || 0)
+}
+
+// 历史挑战只读：应战、传视频、判定、评论等都不能再改
+function assertNotArchived(c) {
+  if (Number(c.archivedAt) > 0) fail('这场挑战已移入历史，不能再修改')
 }
 
 // ---------- 订阅消息 ----------
@@ -155,7 +162,8 @@ function challengeRow(r) {
     submitBy: Number(r.submit_by) || 0,
     judgeBy: Number(r.judge_by) || 0,
     createdAt: Number(r.created_at) || 0,
-    finishedAt: Number(r.finished_at) || 0
+    finishedAt: Number(r.finished_at) || 0,
+    archivedAt: Number(r.archived_at) || 0
   }
 }
 
@@ -321,6 +329,7 @@ async function createChallenge({ me, data }) {
 async function pickReferee({ me, data }) {
   need(me, 'member')
   const c = await loadChallenge(String(data.id || ''))
+  assertNotArchived(c)
   if (c.challenger !== me._id) fail('只有发起人能换裁判')
   if (!['pending', 'referee_vetoed'].includes(c.status)) fail('现在不能换裁判')
   const referee = String(data.referee || '')
@@ -341,6 +350,7 @@ async function pickReferee({ me, data }) {
 async function refereeRespond({ me, data }) {
   need(me, 'coach')
   const c = await loadChallenge(String(data.id || ''))
+  assertNotArchived(c)
   if (c.referee !== me._id) fail('这不是指派给你的挑战')
   if (c.refereeState !== 'invited') fail('这单裁判已经处理过了')
   const decision = data.decision === 'decline' ? 'decline' : 'accept'
@@ -375,6 +385,7 @@ async function refereeRespond({ me, data }) {
 async function respondChallenge({ me, data }) {
   need(me, 'member')
   const c = await loadChallenge(String(data.id || ''))
+  assertNotArchived(c)
   if (c.opponent !== me._id) fail('这场挑战不是发给你的')
   if (c.status !== 'pending') fail('这单已经不能应战了（' + (STATUS_NAMES[c.status] || c.status) + '）')
   const now = Date.now()
@@ -407,6 +418,7 @@ async function respondChallenge({ me, data }) {
 async function submitChallengeVideo({ me, data }) {
   need(me, 'member')
   const c = await loadChallenge(String(data.id || ''))
+  assertNotArchived(c)
   // 待判决（双方都已交齐）时也允许继续补传，方便补齐多段视频
   if (!['accepted', 'waiting_referee', 'ready'].includes(c.status)) {
     fail('现在不是交视频的阶段（' + (STATUS_NAMES[c.status] || c.status) + '）')
@@ -475,6 +487,7 @@ async function deleteChallengeVideo({ me, data }) {
   const video = (await query('select * from challenge_videos where id = $1', [id])).rows[0]
   if (!video) fail('视频不存在')
   const c = await loadChallenge(video.challenge_id)
+  assertNotArchived(c)
   const isReferee = c.referee === me._id || isAdmin(me)
   if (!isReferee && video.openid !== me._id) fail('只能删除自己的视频')
   if (c.status === 'judged' && !isAdmin(me)) fail('已判定的挑战不能再删视频')
@@ -525,6 +538,7 @@ async function judgeChallenge({ me, data }) {
   // 用 member 门槛 + 裁判校验：普通会员会看到「只有主裁判能判定」，而不是笼统的「没有权限」
   need(me, 'member')
   const c = await loadChallenge(String(data.id || ''))
+  assertNotArchived(c)
   assertReferee(c, me)
   if (c.status !== 'ready' && c.status !== 'judged') fail('现在不能判定（' + (STATUS_NAMES[c.status] || c.status) + '）')
 
@@ -587,6 +601,34 @@ async function judgeChallenge({ me, data }) {
   return decorate(judged, me)
 }
 
+// ---------- 归档（管理员手动，替代原来的自动清理） ----------
+// 归档只打标记，不删任何数据；小程序端变为只读的历史记录，管理页可以再恢复。
+async function setArchived({ me, data }, archived) {
+  need(me, 'member')
+  if (!isAdmin(me)) fail('只有管理员可以归档挑战')
+  const id = String(data.id || '')
+  const row = (await query('select status, archived_at from challenges where id = $1', [id])).rows[0]
+  if (!row) fail('挑战不存在')
+  const old = Number(row.archived_at) || 0
+  if (archived) {
+    if (old) return { id, archivedAt: old }
+    if (!FINAL_STATUS.includes(row.status)) fail('只能归档已结束的挑战（进行中的不能移入历史）')
+  } else if (!old) {
+    return { id, archivedAt: 0 }
+  }
+  const at = archived ? Date.now() : 0
+  await query('update challenges set archived_at = $2 where id = $1', [id, at])
+  return { id, archivedAt: at }
+}
+
+async function archiveChallenge(args) {
+  return setArchived(args, true)
+}
+
+async function restoreChallenge(args) {
+  return setArchived(args, false)
+}
+
 // ---------- 查询 ----------
 
 function metricName(metric) {
@@ -627,6 +669,8 @@ async function decorate(c, me, opts) {
     trashTalk: c.trashTalk,
     status: c.status,
     statusName: STATUS_NAMES[c.status] || c.status,
+    archived: Number(c.archivedAt) > 0,
+    archivedAt: c.archivedAt || 0,
     challenger: { openid: c.challenger, name: nameOf(c.challenger), isMe: c.challenger === me._id },
     opponent: { openid: c.opponent, name: nameOf(c.opponent), isMe: c.opponent === me._id },
     referee: {
@@ -643,10 +687,10 @@ async function decorate(c, me, opts) {
     judgeResultName: RESULT_NAMES[c.judgeResult] || '',
     judgeNote: c.judgeNote,
     judgedAt: c.judgedAt,
-    canRejudge: c.status === 'judged' && now <= c.judgedAt + REJUDGE_MS,
+    canRejudge: !c.archivedAt && c.status === 'judged' && now <= c.judgedAt + REJUDGE_MS,
     comments,
     commentCount,
-    canComment: c.status !== 'expired' && c.status !== 'cancelled',
+    canComment: !c.archivedAt && c.status !== 'expired' && c.status !== 'cancelled',
     createdAt: c.createdAt,
     createdDate: cnDate(c.createdAt),
     createdTime: fmtTime(c.createdAt),
@@ -654,17 +698,18 @@ async function decorate(c, me, opts) {
     submitBy: c.submitBy,
     judgeBy: c.judgeBy,
     // 前端用的可操作性判断
-    canRespond: c.status === 'pending' && c.opponent === me._id,
-    canRefereeAct: c.referee === me._id && c.refereeState === 'invited' && c.status === 'pending',
-    canSubmitVideo: ['accepted', 'waiting_referee', 'ready'].includes(c.status) &&
+    canRespond: !c.archivedAt && c.status === 'pending' && c.opponent === me._id,
+    canRefereeAct: !c.archivedAt && c.referee === me._id && c.refereeState === 'invited' && c.status === 'pending',
+    canSubmitVideo: !c.archivedAt && ['accepted', 'waiting_referee', 'ready'].includes(c.status) &&
       (c.challenger === me._id || c.opponent === me._id || c.referee === me._id || isAdmin(me)),
     // 裁判 / 管理员可以给任意一方代传
-    canProxyVideo: ['accepted', 'waiting_referee', 'ready'].includes(c.status) &&
+    canProxyVideo: !c.archivedAt && ['accepted', 'waiting_referee', 'ready'].includes(c.status) &&
       (c.referee === me._id || isAdmin(me)) && c.challenger !== me._id && c.opponent !== me._id,
     videoLimit: await videoLimitOf(),
     myVideo: videos.find(v => v.openid === me._id) || null,
-    canJudge: c.status === 'ready' && (c.referee === me._id || isAdmin(me)),
-    canReinvite: (c.status === 'referee_vetoed' || (c.status === 'pending' && c.refereeState === 'declined')) &&
+    canJudge: !c.archivedAt && c.status === 'ready' && (c.referee === me._id || isAdmin(me)),
+    canReinvite: !c.archivedAt &&
+      (c.status === 'referee_vetoed' || (c.status === 'pending' && c.refereeState === 'declined')) &&
       c.challenger === me._id,
     // 小程序端只允许删「待应战」的未确认挑战（管理页另走 force 接口，不受此限）
     canDelete: isAdmin(me) && c.status === 'pending',
@@ -689,15 +734,16 @@ async function challengeDetail({ me, data }) {
 
 async function challengeList({ me, data }) {
   need(me, 'member')
-  const tab = ['all', 'mine', 'incoming', 'judging'].includes(data.tab) ? data.tab : 'all'
+  const tab = ['all', 'mine', 'incoming', 'judging', 'history'].includes(data.tab) ? data.tab : 'all'
   const before = Number(data.before) || 0
   const params = [PAGE_SIZE]
-  let where = '1 = 1'
+  // 历史页只给双方看自己参与过的归档记录；其它页签一律排除归档
+  let where = tab === 'history' ? 'archived_at > 0' : 'archived_at = 0'
   if (before) {
     params.push(before)
     where += ' and created_at < $' + params.length
   }
-  if (tab === 'mine') {
+  if (tab === 'mine' || tab === 'history') {
     params.push(me._id)
     where += ' and (challenger = $' + params.length + ' or opponent = $' + params.length + ')'
   } else if (tab === 'incoming') {
@@ -711,8 +757,9 @@ async function challengeList({ me, data }) {
   const rows = (await query(
     'select * from challenges where ' + where + ' order by created_at desc limit $1', params
   )).rows
+  // 归档记录只读，不再跑超时结算，避免历史数据被改写
   const settled = []
-  for (const r of rows) settled.push(await settleOverdue(r))
+  for (const r of rows) settled.push(tab === 'history' ? challengeRow(r) : await settleOverdue(r))
 
   const list = []
   for (const c of settled) list.push(await decorate(c, me))
@@ -732,7 +779,7 @@ async function summaryCounts(me) {
                           and (challenger = $1 or opponent = $1))::int as active,
        count(*) filter (where status = 'accepted' and (challenger = $1 or opponent = $1))::int as to_submit,
        count(*) filter (where status = 'ready' and referee = $1)::int as to_judge
-       from challenges`,
+       from challenges where archived_at = 0`,
     [openid]
   )).rows[0]
   const incoming = r.incoming
@@ -756,11 +803,11 @@ async function challengeSummary({ me }) {
   // 进行中最多 2 条，最近判定最多 1 条；某一类不足时另一类补足到 3 条。
   // 这样既能看到正在进行的挑战，也不会错过刚出结果的对局。
   const activeRows = (await query(
-    `select * from challenges where status = any($1::text[])
+    `select * from challenges where archived_at = 0 and status = any($1::text[])
      order by created_at desc limit 3`, [ACTIVE_STATUS]
   )).rows
   const judgedRows = (await query(
-    `select * from challenges where status = 'judged'
+    `select * from challenges where archived_at = 0 and status = 'judged'
      order by coalesce(finished_at, judged_at, created_at) desc limit 3`
   )).rows
 
@@ -818,6 +865,11 @@ async function challengeSummary({ me }) {
 
 // ---------- 评论（先发后管） ----------
 
+async function assertCommentWritable(challengeId) {
+  const r = (await query('select archived_at from challenges where id = $1', [challengeId])).rows[0]
+  if (r && Number(r.archived_at) > 0) fail('这场挑战已移入历史，不能再修改')
+}
+
 async function commentsOf(challengeId, me) {
   const rows = (await query(
     `select c.*, m.nick_name, m.avatar from challenge_comments c
@@ -853,6 +905,7 @@ async function commentsOf(challengeId, me) {
 async function commentChallenge({ me, data }) {
   need(me, 'member')
   const c = await loadChallenge(String(data.id || ''))
+  assertNotArchived(c)
   const content = String(data.content || '').trim()
   if (!content) fail('说点什么吧')
   if (content.length > 100) fail('评论最多 100 字')
@@ -869,6 +922,7 @@ async function deleteChallengeComment({ me, data }) {
   const id = String(data.id || '')
   const row = (await query('select * from challenge_comments where id = $1', [id])).rows[0]
   if (!row) fail('评论不存在')
+  await assertCommentWritable(row.challenge_id)
   if (row.openid !== me._id && !isAdmin(me)) fail('只能删自己的评论（管理员可删任意）')
   await query("update challenge_comments set status = 'hidden' where id = $1", [id])
   return commentsOf(row.challenge_id, me)
@@ -879,6 +933,7 @@ async function likeChallengeComment({ me, data }) {
   const id = String(data.id || '')
   const row = (await query('select * from challenge_comments where id = $1', [id])).rows[0]
   if (!row) fail('评论不存在')
+  await assertCommentWritable(row.challenge_id)
   if (row.status !== 'normal') fail('这条评论已隐藏')
 
   const liked = (await query(
@@ -1029,6 +1084,8 @@ module.exports = {
   deleteChallengeVideo,
   deleteChallenge,
   judgeChallenge,
+  archiveChallenge,
+  restoreChallenge,
   challengeList,
   challengeDetail,
   challengeSummary,

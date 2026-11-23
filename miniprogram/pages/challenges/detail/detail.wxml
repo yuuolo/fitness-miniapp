@@ -9,6 +9,7 @@
           <text class="tag orange">{{c.liftName}}</text>
           <text class="tag">{{c.metricName}}</text>
           <text class="tag">{{c.statusName}}</text>
+          <text wx:if="{{c.archived}}" class="tag">历史</text>
         </view>
         <text class="muted">{{c.createdTime}}</text>
       </view>
@@ -26,6 +27,7 @@
       </view>
 
       <view wx:if="{{c.trashTalk}}" class="trash">「{{c.trashTalk}}」</view>
+      <view wx:if="{{c.archived}}" class="muted mt">已移入历史，仅供查看，不能再应战、传视频或评论。</view>
 
       <view class="between mt">
         <view class="muted">

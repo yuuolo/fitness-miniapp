@@ -231,8 +231,12 @@ create table if not exists challenges (
   submit_by      bigint not null default 0,         -- 视频提交截止
   judge_by       bigint not null default 0,         -- 裁判判决截止
   created_at     bigint not null default 0,
-  finished_at    bigint not null default 0
+  finished_at    bigint not null default 0,
+  archived_at    bigint not null default 0            -- 移入历史的时间，0 = 正常列表
 );
+-- 老库升级：终态挑战可由管理员手动归档，不再自动删除
+alter table challenges add column if not exists archived_at bigint not null default 0;
+create index if not exists idx_challenges_archived on challenges (archived_at, created_at desc);
 create index if not exists idx_challenges_opponent on challenges (opponent, status);
 create index if not exists idx_challenges_challenger on challenges (challenger, status);
 create index if not exists idx_challenges_referee on challenges (referee, status);

@@ -1009,6 +1009,64 @@ async function main() {
     ok('挑战 P2：评论、点赞、挑战榜、徽章')
   }
 
+  { // 历史挑战：管理员手动归档，不再自动删除；归档后只读，可恢复
+    const HA = 'openid-archive-a'
+    const HB = 'openid-archive-b'
+    const HC = 'openid-archive-coach'
+    for (const id of [HA, HB, HC]) await ensureMember(id)
+    await act('setRole', ADMIN, { openid: HA, role: 'member' })
+    await act('setRole', ADMIN, { openid: HB, role: 'member' })
+    await act('setRole', ADMIN, { openid: HC, role: 'coach' })
+
+    const c = await act('createChallenge', HA, { opponent: HB, referee: HC, liftKey: 'bench' })
+    await expectFail(
+      () => act('archiveChallenge', ADMIN, { id: c._id }),
+      '已结束', '进行中的挑战不能移入历史'
+    )
+    await act('refereeRespond', HC, { id: c._id, decision: 'accept' })
+    await act('respondChallenge', HB, { id: c._id, decision: 'accept' })
+    await act('submitChallengeVideo', HA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/ha' })
+    await act('submitChallengeVideo', HB, { id: c._id, videoUrl: 'https://gym.example.com/api/media/hb' })
+    await act('judgeChallenge', HC, { id: c._id, result: 'win_challenger', note: '归档测试' })
+
+    await expectFail(
+      () => act('archiveChallenge', HA, { id: c._id }),
+      '管理员', '普通会员不能归档挑战'
+    )
+    const archived = await act('archiveChallenge', ADMIN, { id: c._id })
+    assert.ok(archived.archivedAt > 0, '归档要记录时间')
+
+    const current = await act('challengeList', HB, { tab: 'all' })
+    assert.ok(!current.list.some(x => x._id === c._id), '归档记录不在当前列表')
+    const history = await act('challengeList', HB, { tab: 'history' })
+    assert.ok(history.list.some(x => x._id === c._id), '参与双方能在历史里看到归档挑战')
+    const stranger = await act('challengeList', STAFF, { tab: 'history' })
+    assert.ok(!stranger.list.some(x => x._id === c._id), '无关会员看不到别人的历史')
+    const board = await act('challengeBoard', HA, {})
+    assert.strictEqual(board.mine.wins, 1, '归档后的战绩仍计入挑战榜')
+
+    const detail = await act('challengeDetail', HB, { id: c._id })
+    assert.ok(detail.archived && !detail.canComment && !detail.canRejudge, '归档详情只读')
+    await expectFail(
+      () => act('commentChallenge', HB, { id: c._id, content: '归档后评论' }),
+      '历史', '归档后不能评论'
+    )
+    await expectFail(
+      () => act('judgeChallenge', HC, { id: c._id, result: 'draw' }),
+      '历史', '归档后不能改判'
+    )
+    await expectFail(
+      () => act('submitChallengeVideo', HA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/hc' }),
+      '历史', '归档后不能补传视频'
+    )
+
+    const restored = await act('restoreChallenge', ADMIN, { id: c._id })
+    assert.strictEqual(restored.archivedAt, 0, '恢复后回到当前列表')
+    const back = await act('challengeList', HB, { tab: 'all' })
+    assert.ok(back.list.some(x => x._id === c._id), '恢复后重新出现在当前列表')
+    ok('历史挑战：手动归档、双方可见、只读、保留战绩、可恢复')
+  }
+
   { // 内容更新通知：订阅票 + 群发不崩
     const FAN = 'openid-fan'
     await ensureMember(FAN)

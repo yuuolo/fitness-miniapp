@@ -2,9 +2,9 @@
 //
 // 原来还有三个任务（下课未签到记缺席、课前提醒、会员卡到期提醒），
 // 随团课/私教预约、会员卡两个功能一起删除了。
+// 挑战记录不再自动清理/删除：由管理员在管理页手动移入历史或删除。
 
 const backup = require('./backup')
-const cleanup = require('./challenge-cleanup')
 
 async function runCron() {
   const result = {}
@@ -14,13 +14,6 @@ async function runCron() {
     if (one) result.backup = one.file
   } catch (e) {
     console.error('每日备份失败：', e.message)
-  }
-  // 自动清理过期挑战记录（默认关闭，管理页开启；失败不影响业务）
-  try {
-    const r = await cleanup.runOnce()
-    if (r && r.deleted) result.challengeCleanup = r.deleted
-  } catch (e) {
-    console.error('挑战自动清理失败：', e.message)
   }
   return result
 }

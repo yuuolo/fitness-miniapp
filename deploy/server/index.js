@@ -16,7 +16,6 @@ const features = require('./lib/features')
 const backup = require('./lib/backup')
 const liftItems = require('./lib/lift-items')
 const layout = require('./lib/layout')
-const challengeCleanup = require('./lib/challenge-cleanup')
 
 // 管理页没有微信登录态，用一个虚拟管理员身份调用需要权限的模块函数
 const ADMIN_ME = { _id: 'admin-page', openid: 'admin-page', role: 'admin', nickName: '管理页', phone: '' }
@@ -159,6 +158,8 @@ const ACTION_FEATURE = {
   deleteChallengeVideo: 'rank',
   deleteChallenge: 'rank',
   judgeChallenge: 'rank',
+  archiveChallenge: 'rank',
+  restoreChallenge: 'rank',
   challengeList: 'rank',
   challengeDetail: 'rank',
   challengeSummary: 'rank',
@@ -598,10 +599,13 @@ app.get('/api/admin/challenges', requireAdmin, async (req, res) => {
   try {
     const keyword = String(req.query.keyword || '').trim()
     const status = String(req.query.status || '').trim()
+    const archived = String(req.query.archived || '')
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500)
     const where = []
     const args = []
     if (status) { args.push(status); where.push('c.status = $' + args.length) }
+    if (archived === '1') where.push('c.archived_at > 0')
+    else if (archived === '0') where.push('c.archived_at = 0')
     if (keyword) {
       args.push('%' + keyword + '%')
       where.push('(mc.nick_name ilike $' + args.length + ' or mo.nick_name ilike $' + args.length +
@@ -623,6 +627,7 @@ app.get('/api/admin/challenges', requireAdmin, async (req, res) => {
       liftKey: r.lift_key,
       status: r.status,
       statusName: CHALLENGE_STATUS_NAMES[r.status] || r.status,
+      archivedAt: Number(r.archived_at) || 0,
       judgeResult: r.judge_result || '',
       judgeResultName: CHALLENGE_RESULT_NAMES[r.judge_result] || '',
       videoCount: Number(r.video_count) || 0,
@@ -657,28 +662,19 @@ app.delete('/api/admin/challenges', requireAdmin, async (req, res) => {
   }
 })
 
-app.get('/api/admin/challenge-cleanup', requireAdmin, async (req, res) => {
+// 手动归档 / 恢复挑战（不删数据，小程序里变成只读的历史记录）
+app.put('/api/admin/challenges/archive', requireAdmin, async (req, res) => {
   try {
-    res.json({
-      code: 0,
-      data: {
-        value: await challengeCleanup.get(),
-        defaults: challengeCleanup.DEFAULTS,
-        ranges: challengeCleanup.RANGES
-      }
-    })
+    const id = String((req.body && req.body.id) || '')
+    if (!id) return res.json({ code: 400, msg: '缺少挑战 ID' })
+    const archived = (req.body && req.body.archived) === true || (req.body && req.body.archived) === '1'
+    const action = archived ? 'archiveChallenge' : 'restoreChallenge'
+    const result = await handlers[action]({ me: ADMIN_ME, data: { id } })
+    console.log('admin', archived ? 'archived' : 'restored', 'challenge', id)
+    res.json({ code: 0, data: result })
   } catch (e) {
-    console.error('challenge cleanup read failed', e)
-    res.json({ code: 500, msg: '读取清理配置失败' })
-  }
-})
-
-app.put('/api/admin/challenge-cleanup', requireAdmin, async (req, res) => {
-  try {
-    const value = await challengeCleanup.save(req.body, 'admin')
-    res.json({ code: 0, data: { value } })
-  } catch (e) {
-    res.json({ code: 400, msg: e.message || '保存失败' })
+    console.error('admin challenge archive failed', e)
+    res.json({ code: 400, msg: e.message || '操作失败' })
   }
 })
 

@@ -6,7 +6,8 @@ const TABS = [
   { key: 'all', name: '全部' },
   { key: 'mine', name: '我参与' },
   { key: 'incoming', name: '待我应战' },
-  { key: 'judging', name: '待我判决' }
+  { key: 'judging', name: '待我判决' },
+  { key: 'history', name: '历史' }
 ]
 
 // 倒计时文案

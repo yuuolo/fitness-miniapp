@@ -329,9 +329,9 @@
     </div>
 
     <div class="card" id="challengeCard">
-      <h2>挑战记录 <span class="tag">裁判制挑战 · 可删除 · 过期自动清理</span></h2>
+      <h2>挑战记录 <span class="tag">裁判制挑战 · 可移入历史 · 可删除</span></h2>
       <div class="hint" style="margin-bottom:10px">
-        能看到全部挑战（含双方、项目、状态、判定结果、视频数）。删除某条会连同它的视频、评论、点赞一并清掉，不可恢复。
+        能看到全部挑战（含双方、项目、状态、判定结果、视频数）。已结束的挑战可以手动移入历史：小程序里不再出现在当前列表，但仍可在「历史」页签查看，数据不会删除，也可以恢复。删除会连同视频、评论、点赞一并清掉，不可恢复。
       </div>
       <div class="field">
         <label>搜索（昵称 / 挑战 ID）</label>
@@ -353,42 +353,20 @@
           <option value="referee_vetoed">裁判被否决</option>
         </select>
       </div>
+      <div class="field">
+        <label>归档状态</label>
+        <select id="chArchived">
+          <option value="">全部（含历史）</option>
+          <option value="0">当前挑战</option>
+          <option value="1">历史挑战</option>
+        </select>
+      </div>
       <div class="actions" style="margin-top:12px">
         <button class="primary" id="chSearchBtn">查询</button>
         <button id="chReloadBtn">刷新</button>
       </div>
       <div class="msg" id="chMsg"></div>
       <div class="mx-wrap" id="chList"></div>
-
-      <div style="border-top:1px dashed var(--line);margin-top:20px;padding-top:16px">
-        <h2 style="font-size:14px">过期记录自动清理</h2>
-        <div class="hint" style="margin-bottom:10px">
-          只清理已结束（已判定 / 已拒绝 / 已失效 / 已取消 / 流局 / 裁判被否决）且超过保留天数的挑战；进行中的绝不动。
-          定时任务每 15 分钟跑一次，每次最多清理设定条数。默认关闭。
-        </div>
-        <div class="row">
-          <div class="field">
-            <label>启用自动清理</label>
-            <select id="chCleanEnabled">
-              <option value="0">关闭（不自动删除）</option>
-              <option value="1">开启</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>保留天数（1–365）</label>
-            <input id="chCleanDays" type="number" min="1" max="365" step="1" placeholder="30">
-          </div>
-        </div>
-        <div class="field">
-          <label>单次清理上限（1–1000 条）</label>
-          <input id="chCleanBatch" type="number" min="1" max="1000" step="1" placeholder="100">
-        </div>
-        <div class="actions">
-          <button class="primary" id="chCleanSaveBtn">保存清理设置</button>
-          <button id="chCleanReloadBtn">读取当前设置</button>
-        </div>
-        <div class="msg" id="chCleanMsg"></div>
-      </div>
     </div>
 
         <div class="card" id="mediaLimitsCard">
@@ -659,11 +637,18 @@
       box.innerHTML = '<div class="hint">没有符合条件的挑战记录</div>'
       return
     }
-    var head = '<tr><th>挑战</th><th>项目</th><th>状态</th><th>结果</th><th>视频</th><th>创建</th><th>结束</th><th></th></tr>'
+    var head = '<tr><th>挑战</th><th>项目</th><th>状态</th><th>结果</th><th>视频</th><th>创建</th><th>结束</th><th>归档</th><th></th></tr>'
+    var FINAL = ['judged', 'declined', 'expired', 'cancelled', 'void', 'referee_vetoed']
     var body = rows.map(function (r) {
       var label = esc(r.challengerName) + ' vs ' + esc(r.opponentName)
       var statusClass = (r.status === 'judged' || r.status === 'void') ? 'var(--ok)'
         : (r.status === 'expired' || r.status === 'cancelled' || r.status === 'declined' || r.status === 'referee_vetoed') ? 'var(--muted)' : 'var(--warn)'
+      var ops = ''
+      if (r.archivedAt) {
+        ops = '<button class="mini" data-ch-restore="' + esc(r.id) + '" data-ch-name="' + esc(label) + '">恢复</button> '
+      } else if (FINAL.indexOf(r.status) >= 0) {
+        ops = '<button class="mini" data-ch-archive="' + esc(r.id) + '" data-ch-name="' + esc(label) + '">移入历史</button> '
+      }
       return '<tr>' +
         '<td>' + label + '<div class="hint" style="margin:0">' + esc(String(r.id).slice(0, 10)) + '</div></td>' +
         '<td>' + esc(r.liftKey || '-') + '</td>' +
@@ -672,7 +657,9 @@
         '<td>' + (r.videoCount || 0) + '</td>' +
         '<td>' + esc(chTime(r.createdAt)) + '</td>' +
         '<td>' + esc(chTime(r.finishedAt)) + '</td>' +
-        '<td><button class="mini danger" data-ch-del="' + esc(r.id) + '" data-ch-name="' +
+        '<td>' + (r.archivedAt ? '<span class="tag">历史</span>' : '-') + '</td>' +
+        '<td style="white-space:nowrap">' + ops +
+          '<button class="mini danger" data-ch-del="' + esc(r.id) + '" data-ch-name="' +
           esc(label) + '">删除</button></td>' +
         '</tr>'
     }).join('')
@@ -685,8 +672,10 @@
     var q = []
     var kw = document.getElementById('chKeyword').value.trim()
     var status = document.getElementById('chStatus').value
+    var archived = document.getElementById('chArchived').value
     if (kw) q.push('keyword=' + encodeURIComponent(kw))
     if (status) q.push('status=' + encodeURIComponent(status))
+    if (archived !== '') q.push('archived=' + encodeURIComponent(archived))
     q.push('limit=200')
     showMsg(msg, '加载中…', 'info')
     return api('/api/admin/challenges?' + q.join('&')).then(function (data) {
@@ -710,41 +699,38 @@
 
   document.getElementById('chSearchBtn').onclick = loadChallenges
   document.getElementById('chReloadBtn').onclick = loadChallenges
+  function setChallengeArchived(id, name, archived) {
+    var msg = document.getElementById('chMsg')
+    var tip = archived
+      ? '确定把「' + name + '」移入历史吗？\n小程序里不再出现在当前挑战列表，但仍可在「历史」页签查看，随时可以恢复。'
+      : '确定把「' + name + '」恢复到当前挑战列表吗？'
+    if (!confirm(tip)) return
+    api('/api/admin/challenges/archive', {
+      method: 'PUT', body: { id: id, archived: archived }
+    }).then(function () {
+      showMsg(msg, archived ? '已移入历史：' + name : '已恢复：' + name, 'ok')
+      return loadChallenges()
+    }).catch(function (e) {
+      showMsg(msg, e.message || '操作失败', 'err')
+    })
+  }
+
   document.getElementById('chList').addEventListener('click', function (e) {
     var btn = e.target.closest('button[data-ch-del]')
-    if (!btn) return
-    deleteChallenge(btn.getAttribute('data-ch-del'), btn.getAttribute('data-ch-name'))
-  })
-
-  function loadCleanup() {
-    var msg = document.getElementById('chCleanMsg')
-    return api('/api/admin/challenge-cleanup').then(function (data) {
-      var v = data.value || {}
-      document.getElementById('chCleanEnabled').value = v.enabled ? '1' : '0'
-      document.getElementById('chCleanDays').value = v.keepDays !== undefined ? v.keepDays : ''
-      document.getElementById('chCleanBatch').value = v.batchLimit !== undefined ? v.batchLimit : ''
-      showMsg(msg, '已读取当前设置', 'ok')
-    }).catch(function (e) {
-      showMsg(msg, e.message, 'err')
-    })
-  }
-
-  function saveCleanup() {
-    var msg = document.getElementById('chCleanMsg')
-    var body = {
-      enabled: document.getElementById('chCleanEnabled').value === '1',
-      keepDays: document.getElementById('chCleanDays').value,
-      batchLimit: document.getElementById('chCleanBatch').value
+    if (btn) {
+      deleteChallenge(btn.getAttribute('data-ch-del'), btn.getAttribute('data-ch-name'))
+      return
     }
-    api('/api/admin/challenge-cleanup', { method: 'PUT', body: body }).then(function () {
-      showMsg(msg, '已保存清理设置', 'ok')
-    }).catch(function (e) {
-      showMsg(msg, e.message, 'err')
-    })
-  }
-
-  document.getElementById('chCleanSaveBtn').onclick = saveCleanup
-  document.getElementById('chCleanReloadBtn').onclick = loadCleanup
+    var arc = e.target.closest('button[data-ch-archive]')
+    if (arc) {
+      setChallengeArchived(arc.getAttribute('data-ch-archive'), arc.getAttribute('data-ch-name'), true)
+      return
+    }
+    var restore = e.target.closest('button[data-ch-restore]')
+    if (restore) {
+      setChallengeArchived(restore.getAttribute('data-ch-restore'), restore.getAttribute('data-ch-name'), false)
+    }
+  })
 
   // ---------- 上传与展示限制 ----------
   var LIM_FIELDS = ['maxDuration', 'maxVideoMB', 'maxRawVideoMB', 'maxCount', 'maxTotalMB', 'feedThumbs']
