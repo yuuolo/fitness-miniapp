@@ -69,6 +69,18 @@ function num(v, min, max, label) {
   return round(n, 1)
 }
 
+// 测量日期统一成 YYYY-MM-DD。列表按 date 文本倒序取「最新」，
+// 一旦存成「2026年11月23日」这种格式，文本比较会把旧记录排到最前面，
+// 首页/会员页读到的「最新身体数据」就错了，这里兜一下。
+function normDate(v) {
+  const s = String(v === undefined || v === null ? '' : v).trim()
+  const m = s.match(/^(20\d{2})[-/年](\d{1,2})[-/月](\d{1,2})日?$/)
+  if (!m) return ''
+  const mm = String(Number(m[2])).padStart(2, '0')
+  const dd = String(Number(m[3])).padStart(2, '0')
+  return m[1] + '-' + mm + '-' + dd
+}
+
 function int(v, min, max, label) {
   const n = Number(v)
   if (!Number.isInteger(n) || n < min || n > max) fail(label + '需为 ' + min + '–' + max + ' 的整数')
@@ -279,7 +291,7 @@ async function saveBodyRecord({ me, data }) {
   const height = data.height ? num(data.height, 80, 250, '身高(cm)') : (target.height || 0)
   if (!height) fail('请填写身高(cm)')
   const gender = data.gender === 'female' || data.gender === 'male' ? data.gender : (target.gender || '')
-  const date = data.date || cnDate(now)
+  const date = normDate(data.date) || cnDate(now)
   const bmi = bmiOf(weight, height)
 
   const extra = {}
@@ -512,7 +524,7 @@ async function saveStrength({ me, data }) {
   const reps = int(data.reps, 1, 200, '次数')
   if (item.metric !== 'reps' && weight <= 0) fail('请填写重量')
   const now = Date.now()
-  const date = data.date || cnDate(now)
+  const date = normDate(data.date) || cnDate(now)
   // one_rm 列存的是「按该项目算法算出的成绩」，排行榜直接按它排名
   const score = liftItems.computeValue(item.metric, weight, reps)
   // 可选：附一段视频（已由 /api/video 上传，超时长的会被自动裁切）
@@ -647,7 +659,7 @@ async function saveActivity({ me, data }) {
   const target = memberRow((await query('select * from members where openid = $1', [targetOpenid])).rows[0])
   if (!target) fail('会员不存在')
   const now = Date.now()
-  const date = data.date || cnDate(now)
+  const date = normDate(data.date) || cnDate(now)
 
   const typeKey = ACTION_BY_KEY[data.type] ? data.type : 'other'
   const type = ACTION_BY_KEY[typeKey]

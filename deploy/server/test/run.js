@@ -356,6 +356,16 @@ async function main() {
   assert.strictEqual(Number(ordFit.latestBody.weight), 75, '最新档案的体重也要对应最新日期')
   ok('身体数据历史按测量日期排序，补录旧日期不影响最新档案')
 
+  // 测量日期格式不统一（2026年11月23日 / 2026/11/23）会污染文本排序，
+  // 曾经出现过「年-月-日」格式的记录被当成最新，首页六边形的肌肉率因此为 0。
+  await act('saveBodyRecord', STAFF, { openid: ORD_ID, weight: 76, height: 175, bodyFat: 19, date: '2026年07月10日' })
+  const cnFit = await act('memberFitness', COACH, { openid: ORD_ID })
+  assert.strictEqual(cnFit.latestBody.date, '2026-07-10', '中文日期应规整成 YYYY-MM-DD，实际 ' + cnFit.latestBody.date)
+  await act('saveBodyRecord', STAFF, { openid: ORD_ID, weight: 77, height: 175, bodyFat: 19, date: '2026/08/10' })
+  const slashFit = await act('memberFitness', COACH, { openid: ORD_ID })
+  assert.strictEqual(slashFit.latestBody.date, '2026-08-10', '斜杠日期也应规整，实际 ' + slashFit.latestBody.date)
+  ok('测量日期统一成 YYYY-MM-DD，非标准格式不会顶掉最新档案')
+
   // 上传/展示限制：管理页可配，服务端校验，列表按配置截断
   const limits = require('../lib/limits')
   const homeLimits = await act('home', MEMBER)

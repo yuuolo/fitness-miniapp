@@ -47,6 +47,7 @@
               <text class="radar-hint">还没有数据</text>
             </view>
           </view>
+          <view wx:if="{{radarNote}}" class="radar-note">{{radarNote}}</view>
         </view>
 
         <!-- 健身友圈：最近两条缩略图 -->

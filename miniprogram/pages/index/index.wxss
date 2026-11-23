@@ -139,7 +139,7 @@
 .q-rank { display: flex; flex-direction: column; }
 
 .radar-wrap {
-  height: 220rpx;
+  min-height: 220rpx;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -162,6 +162,7 @@
   justify-content: center;
 }
 .radar-hint { font-size: 22rpx; color: var(--muted); }
+.radar-note { font-size: 20rpx; color: var(--muted); text-align: center; }
 
 /* ---------- 快捷入口：友圈缩略图 ---------- */
 .q-moments { display: flex; flex-direction: column; }

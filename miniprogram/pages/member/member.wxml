@@ -35,28 +35,54 @@
 
         <!-- 两边都有数据：显示对比 -->
         <block wx:if="{{pk.ready}}">
+          <!-- 分数：TA 在左，我在右 -->
           <view class="pk-score">
-            <view class="pk-side {{pk.verdict === 'me' ? 'win' : ''}}">
-              <view class="pk-who">我</view>
-              <view class="pk-num">{{pk.myScore}}</view>
+            <view class="pk-side {{pk.verdict === 'them' ? 'win' : ''}}">
+              <view class="pk-who">{{member.nickName || 'TA'}}</view>
+              <view class="pk-num">{{pk.theirScore}}</view>
             </view>
             <view class="pk-vs">
               <text class="pk-vs-t">VS</text>
               <text class="pk-vs-d">{{pk.scoreGap === 0 ? '平分' : (pk.scoreGap > 0 ? 'TA 高 ' + pk.scoreGap + ' 分' : '我高 ' + (-pk.scoreGap) + ' 分')}}</text>
             </view>
-            <view class="pk-side {{pk.verdict === 'them' ? 'win' : ''}}">
-              <view class="pk-who">{{member.nickName || 'TA'}}</view>
-              <view class="pk-num">{{pk.theirScore}}</view>
+            <view class="pk-side {{pk.verdict === 'me' ? 'win' : ''}}">
+              <view class="pk-who">我</view>
+              <view class="pk-num">{{pk.myScore}}</view>
             </view>
           </view>
+
+          <!-- 六个维度：两个人的形状叠在一张图上，颜色区分 -->
+          <view wx:if="{{pk.radar}}" class="pk-radar">
+            <view class="pk-radar-box" style="background-image:url('{{pk.radar}}')"></view>
+            <view class="pk-legend">
+              <view class="pk-lg">
+                <view class="pk-dot other"></view>
+                <text class="pk-lg-t">{{member.nickName || 'TA'}}</text>
+              </view>
+              <view class="pk-lg">
+                <view class="pk-dot me"></view>
+                <text class="pk-lg-t">我</text>
+              </view>
+            </view>
+            <view class="muted pk-radar-note">
+              越靠外越强{{pk.radarEstimated ? '；有一方缺体重，力量轴按绝对重量估算' : ''}}
+            </view>
+          </view>
+
           <view class="muted mt-sm pk-note">我 {{pk.myDate}} 测量 · TA {{pk.theirDate}} 测量</view>
 
           <view class="pk-rows">
+            <view class="pk-row pk-head">
+              <text class="pk-name">项目</text>
+              <text class="pk-val ell">{{member.nickName || 'TA'}}</text>
+              <text class="pk-diff">差距</text>
+              <text class="pk-val">我</text>
+            </view>
             <view wx:for="{{pk.rows}}" wx:key="key" class="pk-row">
               <text class="pk-name">{{item.name}}</text>
-              <text class="pk-val {{item.win === 'me' ? 'better' : ''}}">{{item.mine}}{{item.unit}}</text>
-              <text class="pk-diff {{item.win === 'me' ? 'me' : (item.win === 'them' ? 'them' : '')}}">{{item.diffText}}</text>
               <text class="pk-val {{item.win === 'them' ? 'better' : ''}}">{{item.theirs}}{{item.unit}}</text>
+              <text class="pk-diff {{item.win === 'me' ? 'me' : (item.win === 'them' ? 'them' : '')}}">{{item.diffText}}</text>
+              <text class="pk-val {{item.win === 'me' ? 'better' : ''}}">{{item.mine}}{{item.unit}}</text>
             </view>
           </view>
           <view class="muted mt-sm pk-note">

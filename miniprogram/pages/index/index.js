@@ -4,6 +4,8 @@ const heroAnim = require('../../utils/hero-anim')
 const sfx = require('../../utils/sfx')
 const fmt = require('../../utils/format')
 const features = require('../../utils/features')
+// 六边形能力图：取值规则和 SVG 绘制放在 utils 里，和会员比对页共用一套
+const radar = require('../../utils/radar')
 
 // tabBar 页面必须用 switchTab，其它用 navigateTo
 const TAB_PAGES = [
@@ -20,148 +22,6 @@ function withPct(list, unit) {
     pct: top > 0 ? Math.max(4, Math.round(((Number(it.value) || 0) / top) * 100)) : 0,
     unit: it.unit || unit || 'kg'
   }))
-}
-
-// ---------- 快捷入口：六边形能力图 ----------
-// 不用图表库也不用 canvas：算出雷达图的点和线，拼成 SVG，转 base64 当背景图。
-// 这样在 wxss 里由 view 承载就行，深色模式、缩放都不用额外处理。
-const B64CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-
-// 字符串 → UTF-8 字节数组（SVG 里可能有中文，不能按单字节编码）
-function utf8Bytes(str) {
-  const out = []
-  for (let i = 0; i < str.length; i++) {
-    const c = str.charCodeAt(i)
-    if (c < 0x80) {
-      out.push(c)
-    } else if (c < 0x800) {
-      out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f))
-    } else if (c < 0xd800 || c >= 0xe000) {
-      out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f))
-    } else {
-      const c2 = str.charCodeAt(++i)
-      const cp = 0x10000 + ((c - 0xd800) << 10) + (c2 - 0xdc00)
-      out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f))
-    }
-  }
-  return out
-}
-
-function base64(str) {
-  const bytes = utf8Bytes(str)
-  let out = ''
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b1 = bytes[i]
-    const b2 = bytes[i + 1]
-    const b3 = bytes[i + 2]
-    out += B64CHARS[b1 >> 2]
-    out += B64CHARS[((b1 & 3) << 4) | (b2 === undefined ? 0 : b2 >> 4)]
-    if (b2 === undefined) { out += '=='; break }
-    out += B64CHARS[((b2 & 15) << 2) | (b3 === undefined ? 0 : b3 >> 6)]
-    if (b3 === undefined) { out += '='; break }
-    out += B64CHARS[b3 & 63]
-  }
-  return out
-}
-
-
-// 六个维度，值都是 0~100；拿不到数据的维度记 0
-function radarValues(f) {
-  const body = (f && f.latestBody) || {}
-  const best = (f && f.bestLift) || {}
-  const weight = Number(body.weight) || 0
-  // myFitness 下发的 bestLift 是 { bench: { oneRM, weight, reps, date } }，
-  // 老样例里当数字用会让所有力量维度变成 0，这里兼容两种格式。
-  const oneRM = (v) => Number(v && typeof v === 'object' ? v.oneRM : v) || 0
-  const ratio = (v) => (weight > 0 ? oneRM(v) / weight : 0)
-  const clamp01 = (x) => Math.max(0, Math.min(1, x))
-
-  // 力量：相对体重的倍数，按「新手 ~ 较强」区间映射
-  const bench = clamp01((ratio(best.bench) - 0.3) / 1.1) * 100
-  const squat = clamp01((ratio(best.squat) - 0.5) / 1.4) * 100
-  const dead = clamp01((ratio(best.deadlift) - 0.7) / 1.7) * 100
-  // 体脂：越低越好，8% 满分、35% 零分
-  const fat = Number(body.bodyFat) > 0 ? clamp01((35 - body.bodyFat) / 27) * 100 : 0
-  // 肌肉率：35% 零分、55% 满分
-  const muscle = Number(body.muscleRate) > 0 ? clamp01((body.muscleRate - 35) / 20) * 100 : 0
-  // 综合评分
-  const score = Number(body.score) > 0 ? Number(body.score) : 0
-
-  return [
-    { key: 'bench', label: '卧推', value: round1(bench) },
-    { key: 'squat', label: '深蹲', value: round1(squat) },
-    { key: 'dead', label: '硬拉', value: round1(dead) },
-    { key: 'fat', label: '体脂', value: round1(fat) },
-    { key: 'muscle', label: '肌肉', value: round1(muscle) },
-    { key: 'score', label: '综合', value: round1(score) }
-  ]
-}
-
-function round1(n) {
-  return Math.round((Number(n) || 0) * 10) / 10
-}
-
-// 生成雷达图 SVG（6 边形，20~100 分档）
-function radarSvg(values) {
-  const SIZE = 120
-  const C = SIZE / 2
-  const R = 33            // 网格半径（比原来小，给六角的字留位置）
-  const N = 6
-  const LABEL_R = 49      // 文字离中心的距离
-
-  const angleOf = i => -Math.PI / 2 + (Math.PI * 2 * i) / N
-
-  const point = (i, ratio) => {
-    // 从正上方开始，顺时针分布
-    const angle = angleOf(i)
-    return [C + Math.cos(angle) * R * ratio, C + Math.sin(angle) * R * ratio]
-  }
-  const poly = (ratio) => {
-    const pts = []
-    for (let i = 0; i < N; i++) {
-      const [x, y] = point(i, ratio)
-      pts.push(x.toFixed(1) + ',' + y.toFixed(1))
-    }
-    return pts.join(' ')
-  }
-
-  // 网格：外框 + 两圈内环
-  let grid = ''
-  ;[1, 0.66, 0.33].forEach(r => {
-    grid += '<polygon points="' + poly(r) + '" fill="none" stroke="#c9c2ba" stroke-width="1" opacity="0.55"/>'
-  })
-  // 轴线
-  for (let i = 0; i < N; i++) {
-    const [x, y] = point(i, 1)
-    grid += '<line x1="' + C + '" y1="' + C + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) +
-      '" stroke="#c9c2ba" stroke-width="1" opacity="0.45"/>'
-  }
-
-  // 六个角上的名称（即六个维度的参考值含义）
-  let labels = ''
-  values.forEach((v, i) => {
-    const angle = angleOf(i)
-    const lx = C + Math.cos(angle) * LABEL_R
-    const ly = C + Math.sin(angle) * LABEL_R
-    labels += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" ' +
-      'text-anchor="middle" dominant-baseline="middle" font-size="11" ' +
-      'font-family="-apple-system, PingFang SC, Microsoft YaHei, sans-serif" ' +
-      'fill="#9c948c">' + v.label + '</text>'
-  })
-
-  // 数据多边形
-  const dataPts = values.map((v, i) => {
-    const [x, y] = point(i, Math.max(0.04, Math.min(1, v.value / 100)))
-    return x.toFixed(1) + ',' + y.toFixed(1)
-  }).join(' ')
-
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + SIZE + ' ' + SIZE + '">' +
-    grid +
-    '<polygon points="' + dataPts + '" fill="#e9603a" fill-opacity="0.35" stroke="#e9603a" stroke-width="2" stroke-linejoin="round"/>' +
-    labels +
-    '</svg>'
-
-  return 'data:image/svg+xml;base64,' + base64(svg)
 }
 
 Page({
@@ -186,6 +46,7 @@ Page({
     radarSvg: '',
     radarScore: null,
     radarEmpty: true,
+    radarNote: '',
     // 快捷入口：最近两条动态的缩略图（友圈格子）
     momentThumbs: [],
     // 会员挑战模块
@@ -463,15 +324,14 @@ Page({
 
   loadRadar() {
     return api.call('myFitness', {}, { silent: true }).then(f => {
-      const values = radarValues(f)
-      // 六个维度全是 0 说明还没录数据
-      const empty = values.every(v => v.value <= 0)
-      const score = values[values.length - 1]
+      const r = radar.axesOf(f)
       this.setData({
-        radarEmpty: empty,
-        radarScore: empty ? null : Math.round(score.value),
-        radarSvg: empty ? '' : radarSvg(values),
-        radarValues: values
+        radarEmpty: r.empty,
+        radarScore: r.empty ? null : Math.round(r.score),
+        radarSvg: r.empty ? '' : radar.toSvg([{ values: r.values, color: radar.COLOR_ME }]),
+        radarValues: r.values,
+        // 缺体重时力量轴按绝对重量估算，界面上要说明一句
+        radarNote: r.estimated ? '缺体重，力量按绝对重量估算' : ''
       })
     }, () => {})
   },

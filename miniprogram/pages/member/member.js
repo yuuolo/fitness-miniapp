@@ -1,4 +1,6 @@
 const api = require('../../utils/api')
+// 六边形能力图：和首页共用一套取值规则，这里画两条（我 + TA）
+const radar = require('../../utils/radar')
 
 // 设备报告里的指标，有值才显示
 const METRICS = [
@@ -75,6 +77,22 @@ function buildPk(mine, theirs) {
 
   const myScore = a.score == null ? 0 : a.score
   const theirScore = b.score == null ? 0 : b.score
+
+  // 六边形：两张图叠在一张里，TA 画在下层、我画在上层，用颜色区分
+  let radarSvg = ''
+  let radarEstimated = false
+  try {
+    const theirsAxes = radar.axesOf(theirs)
+    const mineAxes = radar.axesOf(mine)
+    radarEstimated = theirsAxes.estimated || mineAxes.estimated
+    if (!theirsAxes.empty || !mineAxes.empty) {
+      radarSvg = radar.toSvg([
+        { values: theirsAxes.values, color: radar.COLOR_OTHER, fillOpacity: 0.16 },
+        { values: mineAxes.values, color: radar.COLOR_ME, fillOpacity: 0.22 }
+      ], { size: 150, font: 12 })
+    }
+  } catch (e) {}
+
   return {
     ready: rows.length > 0,
     hasMine: true,
@@ -87,7 +105,9 @@ function buildPk(mine, theirs) {
     scoreGap: round1(theirScore - myScore),
     verdict: myScore === theirScore ? 'tie' : (myScore > theirScore ? 'me' : 'them'),
     myDate: a.date || '',
-    theirDate: b.date || ''
+    theirDate: b.date || '',
+    radar: radarSvg,
+    radarEstimated
   }
 }
 
