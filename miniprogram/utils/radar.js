@@ -219,7 +219,8 @@ function toSvg(series, opts) {
   return 'data:image/svg+xml;base64,' + base64(out)
 }
 
-// 两个人的配色：我 = 品牌橙，对方 = 蓝（红绿色盲也能区分）
+// 两个人的配色：主色（品牌橙）给「主角」，辅色（蓝）给对照方。
+// 首页单人图主角是我；会员比对页把两者对调（对方橙、我蓝），由页面自己决定传入哪个色。
 const COLOR_ME = '#e9603a'
 const COLOR_OTHER = '#2f7de1'
 

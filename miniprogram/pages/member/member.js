@@ -2,6 +2,10 @@ const api = require('../../utils/api')
 // 六边形能力图：和首页共用一套取值规则，这里画两条（我 + TA）
 const radar = require('../../utils/radar')
 
+// 比对页的配色和首页对调：对方用主色橙，我用辅色蓝（图例与表格列序一致：左 TA 右我）
+const PK_COLOR_THEIRS = radar.COLOR_ME
+const PK_COLOR_ME = radar.COLOR_OTHER
+
 // 设备报告里的指标，有值才显示
 const METRICS = [
   { key: 'weight', name: '体重', unit: 'kg' },
@@ -79,6 +83,7 @@ function buildPk(mine, theirs) {
   const theirScore = b.score == null ? 0 : b.score
 
   // 六边形：两张图叠在一张里，TA 画在下层、我画在上层，用颜色区分
+  // 比对页配色与首页相反：对方用主色（橙），我用辅色（蓝），以图例为准
   let radarSvg = ''
   let radarEstimated = false
   try {
@@ -87,8 +92,8 @@ function buildPk(mine, theirs) {
     radarEstimated = theirsAxes.estimated || mineAxes.estimated
     if (!theirsAxes.empty || !mineAxes.empty) {
       radarSvg = radar.toSvg([
-        { values: theirsAxes.values, color: radar.COLOR_OTHER, fillOpacity: 0.16 },
-        { values: mineAxes.values, color: radar.COLOR_ME, fillOpacity: 0.22 }
+        { values: theirsAxes.values, color: PK_COLOR_THEIRS, fillOpacity: 0.16 },
+        { values: mineAxes.values, color: PK_COLOR_ME, fillOpacity: 0.22 }
       ], { size: 150, font: 12 })
     }
   } catch (e) {}
