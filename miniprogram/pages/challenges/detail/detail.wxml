@@ -171,7 +171,7 @@
         </view>
         <view class="comment-body">{{item.content}}</view>
         <view class="comment-ops">
-          <text class="like {{item.likedByMe ? 'on' : ''}}" data-id="{{item._id}}" bindtap="toggleLike">
+          <text wx:if="{{item.canLike !== false}}" class="like {{item.likedByMe ? 'on' : ''}}" data-id="{{item._id}}" bindtap="toggleLike">
             ♥ {{item.likeCount || 0}}
           </text>
           <text wx:if="{{item.canDelete}}" class="op-del" data-id="{{item._id}}" bindtap="deleteComment">删除</text>

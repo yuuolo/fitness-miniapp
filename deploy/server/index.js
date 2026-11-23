@@ -99,7 +99,9 @@ async function ensureMember(openid) {
 // 这些导出是内部工具/纯函数，不是可调用 action
 const INTERNAL_EXPORTS = new Set([
   'LIFTS', 'bmiOf', 'oneRM', 'scoreBody', 'publicMe', 'isInitialized',
-  'markNoShows', 'remindClasses', 'remindExpiringCards', 'statusOf'
+  'markNoShows', 'remindClasses', 'remindExpiringCards', 'statusOf',
+  // 这些只是 fitness.js 内部复用的小工具，不该注册成可被小程序直接调用的 action
+  'sbdOf', 'sbdCountOf', 'sbdMissingOf', 'fatRange'
 ])
 const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions']
 const handlers = {}

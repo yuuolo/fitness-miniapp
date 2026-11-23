@@ -815,7 +815,11 @@
       var cancelBtn = $('cfCancel')
       $('cfText').textContent = text
       mask.classList.add('open')
+      var settled = false
       function done(v) {
+        // 连点「确定」或确定后再点遮罩都不该重复 resolve（否则删除请求会发两次）
+        if (settled) return
+        settled = true
         mask.classList.remove('open')
         okBtn.removeEventListener('click', onOk)
         cancelBtn.removeEventListener('click', onCancel)
@@ -869,6 +873,8 @@
   function esc(s) {
     return String(s === undefined || s === null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      // 引号必须转义：昵称会拼进 data-xxx="..." 属性，只转 <>& 会被引号闭合标签注入
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
   }
 
   // ---------- 状态 ----------

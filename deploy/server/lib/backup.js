@@ -21,7 +21,11 @@ const TABLES = [
   'members',
   'body_records', 'strength_records', 'activity_records',
   'moments', 'competitions', 'competition_entries', 'lift_items',
-  'media', 'config'
+  'media',
+  // 挑战相关：按外键顺序排（challenges 先于 videos/comments，comments 先于 likes）
+  'challenges', 'challenge_videos', 'challenge_comments', 'challenge_comment_likes',
+  'notify_subscriptions',
+  'config'
 ]
 
 function stamp(d) {

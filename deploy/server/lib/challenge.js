@@ -491,7 +491,20 @@ async function deleteChallengeVideo({ me, data }) {
   const isReferee = c.referee === me._id || isAdmin(me)
   if (!isReferee && video.openid !== me._id) fail('只能删除自己的视频')
   if (c.status === 'judged' && !isAdmin(me)) fail('已判定的挑战不能再删视频')
-  await query('delete from challenge_videos where id = $1', [id])
+  // 删视频的同时清掉它在 media 表里的字节和封面，否则会永久留下没人引用的存储垃圾
+  const mediaIds = []
+  const pickId = url => {
+    const m = String(url || '').match(/\/api\/media\/([0-9a-f]{32})(?:\?|$)/)
+    if (m && mediaIds.indexOf(m[1]) < 0) mediaIds.push(m[1])
+  }
+  pickId(video.video_url)
+  pickId(video.video_thumb)
+  await tx(async client => {
+    await client.query('delete from challenge_videos where id = $1', [id])
+    if (mediaIds.length) {
+      await client.query('delete from media where id = any($1::text[])', [mediaIds])
+    }
+  })
   return detailById(c._id, me)
 }
 
@@ -656,6 +669,10 @@ async function decorate(c, me, opts) {
   )).rows.map(videoRow)
 
   const comments = await commentsOf(c._id, me)
+  // 归档后整场只读：评论的删除/点赞入口也要一起关掉，而不是让用户点了才报错
+  if (Number(c.archivedAt) > 0) {
+    comments.forEach(x => { x.canDelete = false; x.canLike = false })
+  }
   const commentCount = comments.length
 
   const now = Date.now()
@@ -890,13 +907,13 @@ async function commentsOf(challengeId, me) {
     _id: r.id,
     content: r.content,
     openid: r.openid,
-    authorNname: r.nick_name || '会员',
     authorName: r.nick_name || '会员',
     avatar: r.avatar || '',
     likeCount: Number(r.like_count) || 0,
     likedByMe: likedSet.has(r.id),
     isMine: !!(me && r.openid === me._id),
     canDelete: !!(me && (r.openid === me._id || isAdmin(me))),
+    canLike: !!me,
     time: fmtTime(r.created_at),
     createdAt: Number(r.created_at) || 0
   }))

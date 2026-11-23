@@ -126,7 +126,8 @@ Page({
     const mk = person => {
       const videos = all.filter(v => v.openid === person.openid).map(v => Object.assign({}, v, {
         // 本人可删自己的，裁判可删任意（已判定后只有管理员能删，服务端会再校验）
-        canDelete: !!(person.isMe || isRef),
+        // 归档后整场只读，不显示删除入口
+        canDelete: !!(person.isMe || isRef) && !c.archived,
         uploadedByName: v.uploadedBy === c.referee.openid
           ? '裁判代传'
           : (v.uploadedBy === person.openid ? '本人上传' : '')
