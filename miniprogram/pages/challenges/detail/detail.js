@@ -244,6 +244,31 @@ Page({
     })
   },
 
+  // 管理员删除整场挑战（含视频/评论/媒体文件，不可恢复）
+  deleteChallenge() {
+    if (!this.data.c || !this.data.c.canDelete) return
+    const label = this.data.c.challenger.name + ' VS ' + this.data.c.opponent.name
+    wx.showModal({
+      title: '删除整场挑战',
+      content: '确定删除「' + label + '」这场挑战？\n视频、评论、点赞会一并删除，且不可恢复。',
+      confirmText: '删除',
+      confirmColor: '#e64340',
+      success: r => {
+        if (!r.confirm) return
+        api.call('deleteChallenge', { id: this.data.id }, { loading: '删除中' })
+          .then(() => {
+            wx.showToast({ title: '已删除', icon: 'success' })
+            setTimeout(() => {
+              const pages = getCurrentPages()
+              if (pages.length > 1) wx.navigateBack()
+              else wx.redirectTo({ url: '/pages/challenges/list/list' })
+            }, 600)
+          })
+          .catch(err => wx.showToast({ title: err.message || '删除失败', icon: 'none' }))
+      }
+    })
+  },
+
   playVideo(e) {
     const url = e.currentTarget.dataset.url
     if (!url) return

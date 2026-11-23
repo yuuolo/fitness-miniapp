@@ -482,6 +482,35 @@ async function deleteChallengeVideo({ me, data }) {
   return detailById(c._id, me)
 }
 
+// 管理员删除整场挑战（小程序端入口）。
+// 关联的视频/评论/点赞由外键 on delete cascade 清理；视频与封面所占的 media 文件
+// 也一并删除，避免留下没人引用的存储垃圾。
+async function deleteChallenge({ me, data }) {
+  need(me, 'member')
+  if (!isAdmin(me)) fail('只有管理员可以删除挑战')
+  const id = String(data.id || '')
+  const c = await loadChallenge(id)
+
+  // 先收集要清理的 media id（视频 + 封面）
+  const vids = (await query(
+    'select video_url, video_thumb from challenge_videos where challenge_id = $1', [id]
+  )).rows
+  const mediaIds = []
+  const pickId = url => {
+    const m = String(url || '').match(/\/api\/media\/([0-9a-f]{32})(?:\?|$)/)
+    if (m && mediaIds.indexOf(m[1]) < 0) mediaIds.push(m[1])
+  }
+  vids.forEach(v => { pickId(v.video_url); pickId(v.video_thumb) })
+
+  await tx(async client => {
+    await client.query('delete from challenges where id = $1', [id])
+    if (mediaIds.length) {
+      await client.query('delete from media where id = any($1::text[])', [mediaIds])
+    }
+  })
+  return { id, status: c.status }
+}
+
 // ---------- 判定 ----------
 
 async function judgeChallenge({ me, data }) {
@@ -629,6 +658,7 @@ async function decorate(c, me, opts) {
     canJudge: c.status === 'ready' && (c.referee === me._id || isAdmin(me)),
     canReinvite: (c.status === 'referee_vetoed' || (c.status === 'pending' && c.refereeState === 'declined')) &&
       c.challenger === me._id,
+    canDelete: isAdmin(me),
     isMine: c.challenger === me._id || c.opponent === me._id,
     isReferee: c.referee === me._id,
     // 倒计时用的截止点
@@ -988,6 +1018,7 @@ module.exports = {
   refereeRespond,
   submitChallengeVideo,
   deleteChallengeVideo,
+  deleteChallenge,
   judgeChallenge,
   challengeList,
   challengeDetail,

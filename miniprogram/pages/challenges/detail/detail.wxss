@@ -84,3 +84,13 @@
 .video-cell { width: 31%; }
 .video-cell .video-box { height: 150rpx; margin-top: 0; }
 .video-meta { margin-top: 4rpx; }
+
+/* 管理员删除整场挑战 */
+.admin-delete {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 20rpx; padding-top: 16rpx; border-top: 1rpx solid var(--line);
+}
+.admin-del-btn {
+  font-size: 24rpx; color: var(--danger); background: var(--danger-soft);
+  border-radius: var(--r-pill); padding: 8rpx 22rpx;
+}

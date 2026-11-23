@@ -157,6 +157,7 @@ const ACTION_FEATURE = {
   refereeRespond: 'rank',
   submitChallengeVideo: 'rank',
   deleteChallengeVideo: 'rank',
+  deleteChallenge: 'rank',
   judgeChallenge: 'rank',
   challengeList: 'rank',
   challengeDetail: 'rank',
@@ -643,12 +644,12 @@ app.delete('/api/admin/challenges', requireAdmin, async (req, res) => {
   try {
     const id = String((req.body && req.body.id) || req.query.id || '')
     if (!id) return res.json({ code: 400, msg: '缺少挑战 ID' })
-    const row = (await query('select status, challenger, opponent from challenges where id = $1', [id])).rows[0]
+    const row = (await query('select status from challenges where id = $1', [id])).rows[0]
     if (!row) return res.json({ code: 400, msg: '挑战记录不存在或已删除' })
-    // 关联的视频/评论/点赞由外键 on delete cascade 一并清理
-    await query('delete from challenges where id = $1', [id])
+    // 复用与小程序的同一个删除逻辑：级联清关联数据 + 清理媒体文件
+    const result = await handlers.deleteChallenge({ me: ADMIN_ME, data: { id } })
     console.log('admin deleted challenge', id)
-    res.json({ code: 0, data: { id, status: row.status } })
+    res.json({ code: 0, data: result })
   } catch (e) {
     console.error('admin challenge delete failed', e)
     res.json({ code: 500, msg: '删除失败' })

@@ -42,6 +42,11 @@
         <view wx:if="{{c.judgeNote}}" class="judge-note">理由：{{c.judgeNote}}</view>
         <view wx:if="{{c.canRejudge}}" class="muted mt">3 小时内可以改判</view>
       </view>
+
+      <view wx:if="{{c.canDelete}}" class="admin-delete">
+        <text class="muted">管理员操作</text>
+        <text class="admin-del-btn" bindtap="deleteChallenge">删除整场挑战</text>
+      </view>
     </view>
 
     <!-- 双方视频（每方最多 9 段） -->
