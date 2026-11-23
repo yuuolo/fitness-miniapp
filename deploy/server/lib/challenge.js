@@ -482,13 +482,21 @@ async function deleteChallengeVideo({ me, data }) {
   return detailById(c._id, me)
 }
 
-// 管理员删除整场挑战（小程序端入口）。
+// 管理员删除整场挑战。
+// 小程序端：只允许删「待应战」(pending)——即还没人应战、裁判也没接单的未确认挑战，
+//           防止误删已进行/已判定的对局；管理页通过 data.force 跳过该限制。
 // 关联的视频/评论/点赞由外键 on delete cascade 清理；视频与封面所占的 media 文件
 // 也一并删除，避免留下没人引用的存储垃圾。
 async function deleteChallenge({ me, data }) {
   need(me, 'member')
   if (!isAdmin(me)) fail('只有管理员可以删除挑战')
   const id = String(data.id || '')
+  const force = data.force === true
+  // 用原始状态判断（不经 settleOverdue）：卡住未应战的挑战往往已超时被结算成 expired，
+  // 那正是要清理的对象，不能因为结算后的状态而拒绝删除。
+  const raw = (await query('select status from challenges where id = $1', [id])).rows[0]
+  if (!raw) fail('挑战不存在')
+  if (!force && raw.status !== 'pending') fail('只能删除还没应战的待确认挑战')
   const c = await loadChallenge(id)
 
   // 先收集要清理的 media id（视频 + 封面）
@@ -658,7 +666,8 @@ async function decorate(c, me, opts) {
     canJudge: c.status === 'ready' && (c.referee === me._id || isAdmin(me)),
     canReinvite: (c.status === 'referee_vetoed' || (c.status === 'pending' && c.refereeState === 'declined')) &&
       c.challenger === me._id,
-    canDelete: isAdmin(me),
+    // 小程序端只允许删「待应战」的未确认挑战（管理页另走 force 接口，不受此限）
+    canDelete: isAdmin(me) && c.status === 'pending',
     isMine: c.challenger === me._id || c.opponent === me._id,
     isReferee: c.referee === me._id,
     // 倒计时用的截止点

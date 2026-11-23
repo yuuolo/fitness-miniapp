@@ -44,8 +44,8 @@
       </view>
 
       <view wx:if="{{c.canDelete}}" class="admin-delete">
-        <text class="muted">管理员操作</text>
-        <text class="admin-del-btn" bindtap="deleteChallenge">删除整场挑战</text>
+        <text class="muted">管理员操作 · 仅待应战可删</text>
+        <text class="admin-del-btn" bindtap="deleteChallenge">删除待确认挑战</text>
       </view>
     </view>
 

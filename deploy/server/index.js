@@ -646,8 +646,9 @@ app.delete('/api/admin/challenges', requireAdmin, async (req, res) => {
     if (!id) return res.json({ code: 400, msg: '缺少挑战 ID' })
     const row = (await query('select status from challenges where id = $1', [id])).rows[0]
     if (!row) return res.json({ code: 400, msg: '挑战记录不存在或已删除' })
-    // 复用与小程序的同一个删除逻辑：级联清关联数据 + 清理媒体文件
-    const result = await handlers.deleteChallenge({ me: ADMIN_ME, data: { id } })
+    // 复用同一个删除逻辑：级联清关联数据 + 清理媒体文件。
+    // force=true：管理页不受「仅待应战」限制，可删任意状态（这是管理页的能力）。
+    const result = await handlers.deleteChallenge({ me: ADMIN_ME, data: { id, force: true } })
     console.log('admin deleted challenge', id)
     res.json({ code: 0, data: result })
   } catch (e) {

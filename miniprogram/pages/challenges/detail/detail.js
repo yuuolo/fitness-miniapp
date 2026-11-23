@@ -249,8 +249,8 @@ Page({
     if (!this.data.c || !this.data.c.canDelete) return
     const label = this.data.c.challenger.name + ' VS ' + this.data.c.opponent.name
     wx.showModal({
-      title: '删除整场挑战',
-      content: '确定删除「' + label + '」这场挑战？\n视频、评论、点赞会一并删除，且不可恢复。',
+      title: '删除待确认挑战',
+      content: '确定删除「' + label + '」这场还没应战的挑战？\n删除后不可恢复。（只有还没人应战的待确认挑战可以删除）',
       confirmText: '删除',
       confirmColor: '#e64340',
       success: r => {
