@@ -42,8 +42,13 @@
         <view wx:for="{{ranking}}" wx:key="openid" class="list-item">
           <text class="rank-no">{{item.rank}}</text>
           <view class="grow">
-            <view>
-              <text>{{item.memberName}}</text>
+            <view class="name-line">
+              <view wx:if="{{item.rank === 1}}" class="flame-wrap">
+                <view class="flame-tongue"></view>
+                <text class="flame-text">{{item.memberName}}</text>
+                <view class="flame-tongue t2"></view>
+              </view>
+              <text wx:else>{{item.memberName}}</text>
               <text wx:if="{{item.isMe}}" class="tag orange">我</text>
             </view>
             <view class="muted">{{item.recordedText}}{{item.note ? ' · ' + item.note : ''}}</view>

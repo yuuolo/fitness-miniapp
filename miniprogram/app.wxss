@@ -269,6 +269,133 @@ page {
 .empty.sm { padding: 24rpx 0; }
 
 /* ============================================================
+   榜首火焰：排行榜/竞赛里第一名会员的名字
+   结构（首页预览、排行榜页、竞赛实时排名共用）：
+     <view class="flame-wrap">
+       <view class="flame-tongue"></view>
+       <text class="flame-text">名字</text>
+       <view class="flame-tongue t2"></view>
+     </view>
+   名字实心品牌橙 + 呼吸火光；火苗与火焰带是内联 SVG（base64），不发请求，
+   深色模式自动换成更亮的橙。
+   ============================================================ */
+.flame-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 4rpx;
+  vertical-align: middle;
+}
+
+/* 背后火光：贴着脸呼吸的橙红光晕 */
+.flame-wrap::before {
+  content: '';
+  position: absolute;
+  left: -18rpx;
+  right: -18rpx;
+  top: -14rpx;
+  bottom: -16rpx;
+  border-radius: 50%;
+  background: radial-gradient(58% 58% at 50% 58%,
+    rgba(255, 156, 46, 0.52),
+    rgba(255, 96, 22, 0.22) 58%,
+    rgba(255, 60, 16, 0) 100%);
+  animation: flameHalo 1.9s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* 名字：实心品牌橙 + 呼吸火光
+   刻意不用渐变文字：浅色底上透明填充会发虚，名字首先要看得清 */
+.flame-text {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  font-weight: 700;
+  font-size: 30rpx;
+  color: var(--brand-strong);
+  animation: flameGlow 2.2s ease-in-out infinite;
+  /* 名字最长 4 个字，再长省略号，避免把右侧成绩挤出去 */
+  max-width: 240rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 两侧火苗：内联 SVG 画的上尖下圆火舌，交替跳动 */
+.flame-tongue {
+  flex: none;
+  width: 22rpx;
+  height: 44rpx;
+  margin: 0 2rpx;
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyOCA0NiIgd2lkdGg9IjI4IiBoZWlnaHQ9IjQ2Ij4KPGRlZnM+CiAgPGxpbmVhckdyYWRpZW50IGlkPSJnMiIgeDE9IjAiIHkxPSI0NiIgeDI9IjAiIHkyPSIwIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZjNiMGQiLz48c3RvcCBvZmZzZXQ9Ii41IiBzdG9wLWNvbG9yPSIjZmY3YTFhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZmZkOTY4Ii8+CiAgPC9saW5lYXJHcmFkaWVudD4KICA8bGluZWFyR3JhZGllbnQgaWQ9ImMyIiB4MT0iMCIgeTE9IjQ2IiB4Mj0iMCIgeTI9IjIwIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmU4OWEiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmZmMyNGEiIHN0b3Atb3BhY2l0eT0iMCIvPgogIDwvbGluZWFyR3JhZGllbnQ+CjwvZGVmcz4KPGcgZmlsbD0idXJsKCNnMikiPjxwYXRoIGQ9Ik0xNCwyLjAgQzIzLjIsMjUuNiAyMi4wLDQ1IDE0LDQ1IEM2LjAsNDUgNC44LDI1LjYgMTQsMi4wIFoiLz48L2c+CjxnIGZpbGw9InVybCgjYzIpIj48cGF0aCBkPSJNMTQsMTkuMCBDMTcuNywzMy4zIDE3LjIsNDUgMTQsNDUgQzEwLjgsNDUgMTAuMywzMy4zIDE0LDE5LjAgWiIvPjwvZz4KPC9zdmc+");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  transform-origin: 50% 100%;
+  animation: flameTongue 1.15s ease-in-out infinite;
+  pointer-events: none;
+  align-self: center;
+  z-index: 0;
+}
+.flame-tongue.t2 {
+  width: 16rpx;
+  height: 33rpx;
+  opacity: 0.94;
+  animation-delay: -0.58s;
+}
+
+/* 名字底下那条燃烧的火焰带：SVG 火舌 + 底部渐隐，像火贴着名字烧 */
+.flame-wrap::after {
+  content: '';
+  position: absolute;
+  left: -2rpx;
+  right: -2rpx;
+  bottom: -6rpx;
+  height: 24rpx;
+  z-index: 0;
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMzAiIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAiPgo8ZGVmcz4KICA8bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMzAiIHgyPSIwIiB5Mj0iMCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmYzYjBkIi8+PHN0b3Agb2Zmc2V0PSIuNDUiIHN0b3AtY29sb3I9IiNmZjZmMTYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmZmQzNWMiLz4KICA8L2xpbmVhckdyYWRpZW50PgogIDxsaW5lYXJHcmFkaWVudCBpZD0iYyIgeDE9IjAiIHkxPSIzMCIgeDI9IjAiIHkyPSIxMy41IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmUwOGEiIHN0b3Atb3BhY2l0eT0iLjk1Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZmZjMjRhIiBzdG9wLW9wYWNpdHk9IjAiLz4KICA8L2xpbmVhckdyYWRpZW50Pgo8L2RlZnM+CjxnIGZpbGw9InVybCgjZykiPjxwYXRoIGQ9Ik04LDE3LjAgQzEzLjgsMjQuMSAxMy4wLDMwIDgsMzAgQzMuMCwzMCAyLjMsMjQuMSA4LDE3LjAgWiIvPgo8cGF0aCBkPSJNMzQsNy4wIEM0Mi4wLDE5LjYgNDEuMCwzMCAzNCwzMCBDMjcuMCwzMCAyNi4wLDE5LjYgMzQsNy4wIFoiLz4KPHBhdGggZD0iTTYwLDE0LjAgQzY2LjksMjIuOCA2Ni4wLDMwIDYwLDMwIEM1NC4wLDMwIDUzLjEsMjIuOCA2MCwxNC4wIFoiLz4KPHBhdGggZD0iTTg4LDIuMCBDOTcuMiwxNy40IDk2LjAsMzAgODgsMzAgQzgwLjAsMzAgNzguOCwxNy40IDg4LDIuMCBaIi8+CjxwYXRoIGQ9Ik0xMTYsMTIuMCBDMTIyLjksMjEuOSAxMjIuMCwzMCAxMTYsMzAgQzExMC4wLDMwIDEwOS4xLDIxLjkgMTE2LDEyLjAgWiIvPgo8cGF0aCBkPSJNMTQyLDUuMCBDMTUwLjYsMTguOCAxNDkuNSwzMCAxNDIsMzAgQzEzNC41LDMwIDEzMy40LDE4LjggMTQyLDUuMCBaIi8+CjxwYXRoIGQ9Ik0xNjgsMTYuMCBDMTc0LjMsMjMuNyAxNzMuNSwzMCAxNjgsMzAgQzE2Mi41LDMwIDE2MS43LDIzLjcgMTY4LDE2LjAgWiIvPgo8cGF0aCBkPSJNMTkyLDEwLjAgQzE5OC45LDIxLjAgMTk4LjAsMzAgMTkyLDMwIEMxODYuMCwzMCAxODUuMSwyMS4wIDE5MiwxMC4wIFoiLz48L2c+CjxnIGZpbGw9InVybCgjYykiIG9wYWNpdHk9Ii45Ij48cGF0aCBkPSJNOCwyMS45IEMxMC40LDI2LjQgMTAuMSwzMCA4LDMwIEM1LjksMzAgNS42LDI2LjQgOCwyMS45IFoiLz48cGF0aCBkPSJNMzQsMTUuNyBDMzcuNCwyMy42IDM2LjksMzAgMzQsMzAgQzMxLjEsMzAgMzAuNiwyMy42IDM0LDE1LjcgWiIvPjxwYXRoIGQ9Ik02MCwyMC4xIEM2Mi45LDI1LjUgNjIuNSwzMCA2MCwzMCBDNTcuNSwzMCA1Ny4xLDI1LjUgNjAsMjAuMSBaIi8+PHBhdGggZD0iTTg4LDEyLjYgQzkxLjksMjIuMiA5MS40LDMwIDg4LDMwIEM4NC42LDMwIDg0LjEsMjIuMiA4OCwxMi42IFoiLz48cGF0aCBkPSJNMTE2LDE4LjggQzExOC45LDI1LjAgMTE4LjUsMzAgMTE2LDMwIEMxMTMuNSwzMCAxMTMuMSwyNS4wIDExNiwxOC44IFoiLz48cGF0aCBkPSJNMTQyLDE0LjUgQzE0NS42LDIzLjAgMTQ1LjIsMzAgMTQyLDMwIEMxMzguOCwzMCAxMzguNCwyMy4wIDE0MiwxNC41IFoiLz48cGF0aCBkPSJNMTY4LDIxLjMgQzE3MC43LDI2LjEgMTcwLjMsMzAgMTY4LDMwIEMxNjUuNywzMCAxNjUuMywyNi4xIDE2OCwyMS4zIFoiLz48cGF0aCBkPSJNMTkyLDE3LjYgQzE5NC45LDI0LjQgMTk0LjUsMzAgMTkyLDMwIEMxODkuNSwzMCAxODkuMSwyNC40IDE5MiwxNy42IFoiLz48L2c+Cjwvc3ZnPg==");
+  background-size: auto 100%;
+  background-position: center bottom;
+  background-repeat: repeat-x;
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.25) 0%, #000 34%, #000 80%, rgba(0, 0, 0, 0) 100%);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.25) 0%, #000 34%, #000 80%, rgba(0, 0, 0, 0) 100%);
+  transform-origin: 50% 100%;
+  animation: flameLick 0.9s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+/* 名字所在的整行（火焰 + 我 标签），避免窄屏挤压 */
+.name-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.name-line .tag { flex: none; }
+
+@keyframes flameGlow {
+  0%, 100% { text-shadow: 0 0 8rpx rgba(255, 92, 20, 0.32), 0 0 1rpx rgba(255, 152, 60, 0.45); }
+  50% { text-shadow: 0 0 18rpx rgba(255, 92, 20, 0.66), 0 0 3rpx rgba(255, 170, 80, 0.85); }
+}
+@keyframes flameHalo {
+  0%, 100% { opacity: 0.6; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+@keyframes flameTongue {
+  0% { transform: scale(0.82) translateY(1rpx); opacity: 0.8; }
+  45% { transform: scale(1.12) translateY(-2rpx); opacity: 1; }
+  100% { transform: scale(0.9) translateY(0); opacity: 0.86; }
+}
+@keyframes flameGlowDark {
+  0%, 100% { text-shadow: 0 0 10rpx rgba(255, 106, 30, 0.45), 0 0 2rpx rgba(255, 160, 70, 0.6); }
+  50% { text-shadow: 0 0 22rpx rgba(255, 106, 30, 0.85), 0 0 4rpx rgba(255, 180, 90, 0.95); }
+}
+@keyframes flameLick {
+  0% { opacity: 0.55; transform: scaleY(0.86); }
+  100% { opacity: 1; transform: scaleY(1.06); }
+}
+
+/* ============================================================
    深色模式：跟随系统
    所有页面都用 var() 取色，这里只覆盖变量即可整体切换。
    ============================================================ */
@@ -297,5 +424,17 @@ page {
     --danger-soft: rgba(226, 104, 95, 0.16);
     --shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.35);
     --shadow-up: 0 -2rpx 12rpx rgba(0, 0, 0, 0.3);
+  }
+
+  /* 深色底上火光更亮，否则会被吃掉 */
+  .flame-text {
+    color: #ff9a6e;
+    animation: flameGlowDark 2.2s ease-in-out infinite;
+  }
+  .flame-wrap::before {
+    background: radial-gradient(58% 58% at 50% 56%,
+      rgba(255, 158, 48, 0.5),
+      rgba(255, 96, 24, 0.22) 58%,
+      rgba(255, 60, 16, 0) 100%);
   }
 }

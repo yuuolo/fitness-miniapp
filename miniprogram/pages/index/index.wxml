@@ -117,7 +117,15 @@
             <text class="rank-no {{item.rank <= 3 ? 'top' : ''}}">{{item.rank}}</text>
             <view class="grow">
               <view class="between">
-                <view>{{item.name}} <text wx:if="{{item.isMe}}" class="tag orange">我</text></view>
+                <view class="name-line">
+                  <view wx:if="{{item.rank === 1}}" class="flame-wrap">
+                    <view class="flame-tongue"></view>
+                    <text class="flame-text">{{item.name}}</text>
+                    <view class="flame-tongue t2"></view>
+                  </view>
+                  <text wx:else>{{item.name}}</text>
+                  <text wx:if="{{item.isMe}}" class="tag orange">我</text>
+                </view>
                 <text class="price">{{item.value}} {{rankUnit}}</text>
               </view>
               <!-- 条形图：宽度按与第一名的比例，直观看出差距 -->
