@@ -328,6 +328,69 @@
       <div class="mx-wrap" id="actList"></div>
     </div>
 
+    <div class="card" id="challengeCard">
+      <h2>挑战记录 <span class="tag">裁判制挑战 · 可删除 · 过期自动清理</span></h2>
+      <div class="hint" style="margin-bottom:10px">
+        能看到全部挑战（含双方、项目、状态、判定结果、视频数）。删除某条会连同它的视频、评论、点赞一并清掉，不可恢复。
+      </div>
+      <div class="field">
+        <label>搜索（昵称 / 挑战 ID）</label>
+        <input id="chKeyword" placeholder="留空看全部">
+      </div>
+      <div class="field">
+        <label>状态</label>
+        <select id="chStatus">
+          <option value="">全部状态</option>
+          <option value="pending">待应战</option>
+          <option value="waiting_referee">上传视频中</option>
+          <option value="accepted">进行中</option>
+          <option value="ready">待判决</option>
+          <option value="judged">已判定</option>
+          <option value="declined">已拒绝</option>
+          <option value="expired">已失效</option>
+          <option value="cancelled">已取消</option>
+          <option value="void">流局</option>
+          <option value="referee_vetoed">裁判被否决</option>
+        </select>
+      </div>
+      <div class="actions" style="margin-top:12px">
+        <button class="primary" id="chSearchBtn">查询</button>
+        <button id="chReloadBtn">刷新</button>
+      </div>
+      <div class="msg" id="chMsg"></div>
+      <div class="mx-wrap" id="chList"></div>
+
+      <div style="border-top:1px dashed var(--line);margin-top:20px;padding-top:16px">
+        <h2 style="font-size:14px">过期记录自动清理</h2>
+        <div class="hint" style="margin-bottom:10px">
+          只清理已结束（已判定 / 已拒绝 / 已失效 / 已取消 / 流局 / 裁判被否决）且超过保留天数的挑战；进行中的绝不动。
+          定时任务每 15 分钟跑一次，每次最多清理设定条数。默认关闭。
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>启用自动清理</label>
+            <select id="chCleanEnabled">
+              <option value="0">关闭（不自动删除）</option>
+              <option value="1">开启</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>保留天数（1–365）</label>
+            <input id="chCleanDays" type="number" min="1" max="365" step="1" placeholder="30">
+          </div>
+        </div>
+        <div class="field">
+          <label>单次清理上限（1–1000 条）</label>
+          <input id="chCleanBatch" type="number" min="1" max="1000" step="1" placeholder="100">
+        </div>
+        <div class="actions">
+          <button class="primary" id="chCleanSaveBtn">保存清理设置</button>
+          <button id="chCleanReloadBtn">读取当前设置</button>
+        </div>
+        <div class="msg" id="chCleanMsg"></div>
+      </div>
+    </div>
+
         <div class="card" id="mediaLimitsCard">
       <h2>上传与展示限制 <span class="tag">控制云存储与流量成本</span></h2>
       <div class="hint" style="margin-bottom:6px">
@@ -583,6 +646,105 @@
     if (!btn) return
     deleteActivity(btn.getAttribute('data-act-del'), btn.getAttribute('data-act-name'))
   })
+
+  // ---------- 挑战记录管理 ----------
+  function chTime(ts) {
+    if (!ts) return '-'
+    try { return new Date(ts).toLocaleString('zh-CN', { hour12: false }) } catch (e) { return String(ts) }
+  }
+
+  function renderChallenges(rows, total) {
+    var box = document.getElementById('chList')
+    if (!rows.length) {
+      box.innerHTML = '<div class="hint">没有符合条件的挑战记录</div>'
+      return
+    }
+    var head = '<tr><th>挑战</th><th>项目</th><th>状态</th><th>结果</th><th>视频</th><th>创建</th><th>结束</th><th></th></tr>'
+    var body = rows.map(function (r) {
+      var label = esc(r.challengerName) + ' vs ' + esc(r.opponentName)
+      var statusClass = (r.status === 'judged' || r.status === 'void') ? 'var(--ok)'
+        : (r.status === 'expired' || r.status === 'cancelled' || r.status === 'declined' || r.status === 'referee_vetoed') ? 'var(--muted)' : 'var(--warn)'
+      return '<tr>' +
+        '<td>' + label + '<div class="hint" style="margin:0">' + esc(String(r.id).slice(0, 10)) + '</div></td>' +
+        '<td>' + esc(r.liftKey || '-') + '</td>' +
+        '<td style="color:' + statusClass + '">' + esc(r.statusName) + '</td>' +
+        '<td>' + esc(r.judgeResultName || '-') + '</td>' +
+        '<td>' + (r.videoCount || 0) + '</td>' +
+        '<td>' + esc(chTime(r.createdAt)) + '</td>' +
+        '<td>' + esc(chTime(r.finishedAt)) + '</td>' +
+        '<td><button class="mini danger" data-ch-del="' + esc(r.id) + '" data-ch-name="' +
+          esc(label) + '">删除</button></td>' +
+        '</tr>'
+    }).join('')
+    box.innerHTML = '<table class="mx"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>' +
+      '<div class="hint" style="margin-top:6px">共 ' + total + ' 条，显示 ' + rows.length + ' 条</div>'
+  }
+
+  function loadChallenges() {
+    var msg = document.getElementById('chMsg')
+    var q = []
+    var kw = document.getElementById('chKeyword').value.trim()
+    var status = document.getElementById('chStatus').value
+    if (kw) q.push('keyword=' + encodeURIComponent(kw))
+    if (status) q.push('status=' + encodeURIComponent(status))
+    q.push('limit=200')
+    showMsg(msg, '加载中…', 'info')
+    return api('/api/admin/challenges?' + q.join('&')).then(function (data) {
+      renderChallenges(data.rows || [], data.total || 0)
+      showMsg(msg, '已加载 ' + (data.rows || []).length + ' 条', 'ok')
+    }).catch(function (e) {
+      showMsg(msg, e.message, 'err')
+    })
+  }
+
+  function deleteChallenge(id, name) {
+    if (!confirm('确定删除「' + name + '」这场挑战吗？\n它的视频、评论、点赞会一并删除，不可恢复。')) return
+    var msg = document.getElementById('chMsg')
+    api('/api/admin/challenges', { method: 'DELETE', body: { id: id } }).then(function () {
+      showMsg(msg, '已删除：' + name, 'ok')
+      return loadChallenges()
+    }).catch(function (e) {
+      showMsg(msg, e.message, 'err')
+    })
+  }
+
+  document.getElementById('chSearchBtn').onclick = loadChallenges
+  document.getElementById('chReloadBtn').onclick = loadChallenges
+  document.getElementById('chList').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-ch-del]')
+    if (!btn) return
+    deleteChallenge(btn.getAttribute('data-ch-del'), btn.getAttribute('data-ch-name'))
+  })
+
+  function loadCleanup() {
+    var msg = document.getElementById('chCleanMsg')
+    return api('/api/admin/challenge-cleanup').then(function (data) {
+      var v = data.value || {}
+      document.getElementById('chCleanEnabled').value = v.enabled ? '1' : '0'
+      document.getElementById('chCleanDays').value = v.keepDays !== undefined ? v.keepDays : ''
+      document.getElementById('chCleanBatch').value = v.batchLimit !== undefined ? v.batchLimit : ''
+      showMsg(msg, '已读取当前设置', 'ok')
+    }).catch(function (e) {
+      showMsg(msg, e.message, 'err')
+    })
+  }
+
+  function saveCleanup() {
+    var msg = document.getElementById('chCleanMsg')
+    var body = {
+      enabled: document.getElementById('chCleanEnabled').value === '1',
+      keepDays: document.getElementById('chCleanDays').value,
+      batchLimit: document.getElementById('chCleanBatch').value
+    }
+    api('/api/admin/challenge-cleanup', { method: 'PUT', body: body }).then(function () {
+      showMsg(msg, '已保存清理设置', 'ok')
+    }).catch(function (e) {
+      showMsg(msg, e.message, 'err')
+    })
+  }
+
+  document.getElementById('chCleanSaveBtn').onclick = saveCleanup
+  document.getElementById('chCleanReloadBtn').onclick = loadCleanup
 
   // ---------- 上传与展示限制 ----------
   var LIM_FIELDS = ['maxDuration', 'maxVideoMB', 'maxRawVideoMB', 'maxCount', 'maxTotalMB', 'feedThumbs']
@@ -1251,6 +1413,8 @@
         setToken(data.data.token)
         $('password').value = ''
         showMain()
+        loadCleanup().catch(function () {})
+        loadChallenges().catch(function () {})
         return Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadLifts(), loadLayout(), loadLimits(), loadActivity()])
       })
       .catch(function (e) { showMsg($('loginMsg'), e.message, 'err') })
@@ -1350,6 +1514,8 @@
     Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadLifts(), loadLayout(), loadLimits(), loadActivity()]).catch(function (e) {
       if (e.message !== '未登录') showMsg($('storageMsg'), e.message, 'err')
     })
+    loadCleanup().catch(function () {})
+    loadChallenges().catch(function () {})
   } else {
     showLogin()
   }

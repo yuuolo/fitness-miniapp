@@ -16,6 +16,7 @@ const features = require('./lib/features')
 const backup = require('./lib/backup')
 const liftItems = require('./lib/lift-items')
 const layout = require('./lib/layout')
+const challengeCleanup = require('./lib/challenge-cleanup')
 
 // 管理页没有微信登录态，用一个虚拟管理员身份调用需要权限的模块函数
 const ADMIN_ME = { _id: 'admin-page', openid: 'admin-page', role: 'admin', nickName: '管理页', phone: '' }
@@ -581,6 +582,103 @@ function activityTypeName(key) {
   }
   return names[key] || key
 }
+
+// ---------- 挑战记录管理 ----------
+const CHALLENGE_STATUS_NAMES = {
+  pending: '待应战', waiting_referee: '上传视频中', accepted: '进行中', ready: '待判决',
+  judged: '已判定', declined: '已拒绝', expired: '已失效', cancelled: '已取消',
+  void: '流局', referee_vetoed: '裁判被否决'
+}
+const CHALLENGE_RESULT_NAMES = {
+  win_challenger: '发起方胜', win_opponent: '应战方胜', draw: '平局', void: '流局'
+}
+
+app.get('/api/admin/challenges', requireAdmin, async (req, res) => {
+  try {
+    const keyword = String(req.query.keyword || '').trim()
+    const status = String(req.query.status || '').trim()
+    const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500)
+    const where = []
+    const args = []
+    if (status) { args.push(status); where.push('c.status = $' + args.length) }
+    if (keyword) {
+      args.push('%' + keyword + '%')
+      where.push('(mc.nick_name ilike $' + args.length + ' or mo.nick_name ilike $' + args.length +
+        ' or c.id ilike $' + args.length + ')')
+    }
+    const cond = where.length ? ' where ' + where.join(' and ') : ''
+    const selArgs = args.concat([limit])
+    const sql =
+      'select c.*, mc.nick_name as challenger_name, mo.nick_name as opponent_name, ' +
+      '(select count(*)::int from challenge_videos v where v.challenge_id = c.id) as video_count ' +
+      'from challenges c ' +
+      'left join members mc on mc.openid = c.challenger ' +
+      'left join members mo on mo.openid = c.opponent' + cond +
+      ' order by c.created_at desc limit $' + selArgs.length
+    const rows = (await query(sql, selArgs)).rows.map(r => ({
+      id: r.id,
+      challengerName: r.challenger_name || String(r.challenger || '').slice(0, 8),
+      opponentName: r.opponent_name || String(r.opponent || '').slice(0, 8),
+      liftKey: r.lift_key,
+      status: r.status,
+      statusName: CHALLENGE_STATUS_NAMES[r.status] || r.status,
+      judgeResult: r.judge_result || '',
+      judgeResultName: CHALLENGE_RESULT_NAMES[r.judge_result] || '',
+      videoCount: Number(r.video_count) || 0,
+      createdAt: Number(r.created_at) || 0,
+      finishedAt: Number(r.finished_at) || Number(r.judged_at) || 0
+    }))
+    const countSql = 'select count(*)::int as n from challenges c ' +
+      'left join members mc on mc.openid = c.challenger ' +
+      'left join members mo on mo.openid = c.opponent' + cond
+    const total = (await query(countSql, args)).rows[0].n
+    res.json({ code: 0, data: { rows, total, limit } })
+  } catch (e) {
+    console.error('admin challenge list failed', e)
+    res.json({ code: 500, msg: '读取挑战记录失败' })
+  }
+})
+
+app.delete('/api/admin/challenges', requireAdmin, async (req, res) => {
+  try {
+    const id = String((req.body && req.body.id) || req.query.id || '')
+    if (!id) return res.json({ code: 400, msg: '缺少挑战 ID' })
+    const row = (await query('select status, challenger, opponent from challenges where id = $1', [id])).rows[0]
+    if (!row) return res.json({ code: 400, msg: '挑战记录不存在或已删除' })
+    // 关联的视频/评论/点赞由外键 on delete cascade 一并清理
+    await query('delete from challenges where id = $1', [id])
+    console.log('admin deleted challenge', id)
+    res.json({ code: 0, data: { id, status: row.status } })
+  } catch (e) {
+    console.error('admin challenge delete failed', e)
+    res.json({ code: 500, msg: '删除失败' })
+  }
+})
+
+app.get('/api/admin/challenge-cleanup', requireAdmin, async (req, res) => {
+  try {
+    res.json({
+      code: 0,
+      data: {
+        value: await challengeCleanup.get(),
+        defaults: challengeCleanup.DEFAULTS,
+        ranges: challengeCleanup.RANGES
+      }
+    })
+  } catch (e) {
+    console.error('challenge cleanup read failed', e)
+    res.json({ code: 500, msg: '读取清理配置失败' })
+  }
+})
+
+app.put('/api/admin/challenge-cleanup', requireAdmin, async (req, res) => {
+  try {
+    const value = await challengeCleanup.save(req.body, 'admin')
+    res.json({ code: 0, data: { value } })
+  } catch (e) {
+    res.json({ code: 400, msg: e.message || '保存失败' })
+  }
+})
 
 // ---------- 上传与展示限制 ----------
 app.get('/api/admin/media-limits', requireAdmin, async (req, res) => {

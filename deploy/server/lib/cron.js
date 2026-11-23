@@ -4,6 +4,7 @@
 // 随团课/私教预约、会员卡两个功能一起删除了。
 
 const backup = require('./backup')
+const cleanup = require('./challenge-cleanup')
 
 async function runCron() {
   const result = {}
@@ -13,6 +14,13 @@ async function runCron() {
     if (one) result.backup = one.file
   } catch (e) {
     console.error('每日备份失败：', e.message)
+  }
+  // 自动清理过期挑战记录（默认关闭，管理页开启；失败不影响业务）
+  try {
+    const r = await cleanup.runOnce()
+    if (r && r.deleted) result.challengeCleanup = r.deleted
+  } catch (e) {
+    console.error('挑战自动清理失败：', e.message)
   }
   return result
 }
