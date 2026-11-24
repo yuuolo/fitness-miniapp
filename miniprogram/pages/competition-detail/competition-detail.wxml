@@ -40,13 +40,12 @@
         </view>
         <view wx:if="{{!ranking.length}}" class="empty">还没有人参赛</view>
         <view wx:for="{{ranking}}" wx:key="openid" class="list-item">
-          <text class="rank-no">{{item.rank}}</text>
+          <text class="rank-no {{item.rank <= 3 ? 'top' : ''}}">{{item.rank}}</text>
           <view class="grow">
             <view class="name-line">
-              <view wx:if="{{item.rank === 1}}" class="flame-wrap">
-                <view class="flame-tongue"></view>
-                <text class="flame-text">{{item.memberName}}</text>
-                <view class="flame-tongue t2"></view>
+              <view wx:if="{{item.rank === 1}}" class="champ-wrap">
+                <text class="champ-name">{{item.memberName}}</text>
+                <text class="champ-badge">TOP1</text>
               </view>
               <text wx:else>{{item.memberName}}</text>
               <text wx:if="{{item.isMe}}" class="tag orange">我</text>
