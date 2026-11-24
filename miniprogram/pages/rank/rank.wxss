@@ -79,3 +79,35 @@
   color: var(--brand-strong); background: var(--brand-soft);
   border-radius: var(--r-pill); padding: 12rpx 0;
 }
+
+/* 段位徽标（F8）：只对拿得到 bodyScore 的行显示。
+   用中性底（--fill + --sub）而不是品牌橙：
+     ① 实心橙已经是「我」标签，两种橙并排分不清谁是谁；
+     ② 一开始试过「橙字 + --brand-line 描边」，浅色下好看，深色下
+        --brand-line 是 rgba 半透明，压在深底上轮廓直接消失，只剩几个橙字浮着。
+   中性底色块在深浅两种模式下都成立：浅色 #f4efea 底配 #6b645c 字，
+   深色 #262320 底配 #b7afa6 字，形状和字都稳。 */
+.lv-chip {
+  flex: none;
+  margin-left: 8rpx;
+  margin-right: 8rpx;
+  padding: 1rpx 10rpx;
+  border-radius: var(--r-sm);
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.55;
+  white-space: nowrap;
+  color: var(--sub);
+  background: var(--fill);
+}
+
+/* 普通行的名字也要能省略：加了 LV 徽标之后，姓名行多了一个元素，
+   微信昵称偏长（如「健身的张三三三」）时会把徽标和右侧成绩挤出去。
+   上限与榜首的 .champ-name 对齐，两行看起来是同一个宽度档。 */
+.rank-name {
+  min-width: 0;
+  max-width: 260rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

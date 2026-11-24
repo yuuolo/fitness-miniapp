@@ -170,3 +170,96 @@
 .metric-delta.bad { color: #d9534f; }
 .metric-delta.flat { color: var(--muted); }
 .metric-arrow { color: var(--muted); font-size: 26rpx; }
+
+/* ============================================================
+   段位卡（F2）
+   颜色全部走 app.wxss 变量，深色模式自动切换。
+   唯一需要动脑的一处是 LV 徽章的字色：用 var(--surface) 而不是 #fff ——
+   浅色下 surface 是白（深橙底 + 白字），深色下 surface 是深色（浅橙底 + 深字），
+   一个变量两种模式都保持足够对比；写死 #fff 会在深色下变成浅橙底 + 白字，看不清。
+   ============================================================ */
+.lv-head { flex: 1; min-width: 0; }
+
+.lv-badge {
+  width: 104rpx; height: 104rpx; flex: none;
+  margin-right: 20rpx;
+  border-radius: var(--r-md);
+  background: var(--brand-strong);
+  color: var(--surface);
+  font-size: 36rpx; font-weight: 500;
+  letter-spacing: -1rpx;
+  display: flex; align-items: center; justify-content: center;
+}
+/* LV10 是四个字符，104rpx 方框里用 36rpx 会贴边，单独降一档 */
+.lv-badge-10 { font-size: 28rpx; letter-spacing: -1.5rpx; }
+
+.lv-head-text { min-width: 0; }
+.lv-title {
+  font-size: 28rpx; font-weight: 500; color: var(--ink);
+  line-height: 1.35;
+}
+.lv-link {
+  flex: none; padding-left: 16rpx;
+  font-size: 24rpx; color: var(--brand);
+}
+
+.lv-bar-track {
+  height: 12rpx;
+  margin: 26rpx 0 10rpx;
+  border-radius: var(--r-pill);
+  background: var(--fill);
+  overflow: hidden;
+}
+.lv-bar-fill {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--brand-grad-a), var(--brand-grad-b));
+  transition: width 0.35s ease;
+}
+
+.lv-scale { font-size: 22rpx; }
+.lv-foot {
+  font-size: 24rpx; color: var(--sub);
+  margin-top: 8rpx;
+}
+
+/* ---------- 段位说明弹层 ---------- */
+/* 遮罩是纯黑透明层，不承载主题色，深浅色下都成立，故不套变量 */
+.lv-mask {
+  position: fixed; left: 0; right: 0; top: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 90;
+  display: flex; align-items: flex-end;
+}
+.lv-panel {
+  width: 100%;
+  max-height: 76vh;
+  box-sizing: border-box;
+  display: flex; flex-direction: column;
+  background: var(--surface);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  padding: 28rpx 28rpx calc(28rpx + env(safe-area-inset-bottom));
+}
+.lv-panel-head { padding-bottom: 12rpx; }
+.lv-close { font-size: 26rpx; color: var(--brand); padding: 8rpx 0 8rpx 24rpx; }
+
+.lv-rule-list { max-height: 54vh; margin-top: 8rpx; }
+.lv-rule-row {
+  display: flex; align-items: center;
+  padding: 18rpx 16rpx;
+  border-bottom: 1rpx solid var(--line-soft);
+}
+.lv-rule-row:last-child { border-bottom: none; }
+.lv-rule-row.on {
+  background: var(--brand-soft);
+  border-radius: var(--r-md);
+  border-bottom-color: transparent;
+}
+.lv-rule-lv {
+  width: 92rpx; flex: none;
+  font-size: 26rpx; font-weight: 600; color: var(--muted);
+}
+.lv-rule-row.on .lv-rule-lv { color: var(--brand-strong); }
+.lv-rule-title { font-size: 28rpx; color: var(--ink); }
+.lv-rule-row.on .lv-rule-title { font-weight: 600; }
+.lv-rule-note { margin-top: 16rpx; }

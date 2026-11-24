@@ -1,6 +1,7 @@
 const api = require('../../utils/api')
 const subscribe = require('../../utils/subscribe')
 const features = require('../../utils/features')
+const rankConfig = require('../../utils/rank-config')
 
 // 条形图比例：以第一名为 100%；相对体重榜按 relative 算
 // 最小值给 4%，避免最后几名短到看不见
@@ -8,7 +9,10 @@ function withPct(list, metric) {
   const key = metric === 'relative' ? 'relative' : 'value'
   const top = list.length ? Number(list[0][key]) || 0 : 0
   return list.map(it => Object.assign({}, it, {
-    pct: top > 0 ? Math.max(4, Math.round(((Number(it[key]) || 0) / top) * 100)) : 0
+    pct: top > 0 ? Math.max(4, Math.round(((Number(it[key]) || 0) / top) * 100)) : 0,
+    // 段位徽标只认后端给的 bodyScore。力量榜里未公开身体数据的会员 bodyScore 为 null，
+    // 此时不给徽标——绝不拿力量成绩反推段位，那是在前端编数据。
+    lv: rankConfig.lvOf(it.bodyScore)
   }))
 }
 
