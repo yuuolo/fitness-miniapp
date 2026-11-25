@@ -1,6 +1,7 @@
 // 挑战大厅：所有会员都能看（公开），可以筛选我参与 / 待我应战 / 待我判决
 const api = require('../../../utils/api')
 const sfx = require('../../../utils/sfx')
+const features = require('../../../utils/features')
 
 const TABS = [
   { key: 'all', name: '全部' },
@@ -28,14 +29,24 @@ Page({
     loaded: false,
     loading: false,
     hasMore: true,
-    counts: {}
+    counts: {},
+    // 「会员挑战」开关关掉后整页变成提示，不再发请求
+    disabled: false
   },
 
   onShow() {
-    this.reload()
-    // 每 30 秒刷新一次倒计时。先清旧的：onShow 可能被连续触发，
-    // 直接覆盖 this.timer 会让上一个 interval 变成没人管的野定时器
-    this.startTimer()
+    features.ensure().then(f => {
+      if (f.challenge === false) {
+        this.stopTimer()
+        this.setData({ disabled: true, loaded: true, list: [] })
+        return
+      }
+      this.setData({ disabled: false })
+      this.reload()
+      // 每 30 秒刷新一次倒计时。先清旧的：onShow 可能被连续触发，
+      // 直接覆盖 this.timer 会让上一个 interval 变成没人管的野定时器
+      this.startTimer()
+    })
   },
 
   onHide() {

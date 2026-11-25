@@ -16,7 +16,7 @@ const BLOCK_TYPES = [
   { type: 'quick', name: '快捷入口', desc: '约团课、娱乐预约等宫格', scope: 'all' },
   { type: 'rank', name: '排行榜预览', desc: '排行榜前 5 名 + 我的名次', scope: 'all', feature: 'rank' },
   { type: 'competitions', name: '竞赛预览', desc: '进行中的竞赛', scope: 'all', feature: 'rank' },
-  { type: 'challenge', name: '挑战预览', desc: '待你应战 / 待你判决 / 进行中', scope: 'all', feature: 'rank' },
+  { type: 'challenge', name: '挑战预览', desc: '待你应战 / 待你判决 / 进行中', scope: 'all', feature: 'challenge' },
   { type: 'moments', name: '友圈预览', desc: '最新几条动态', scope: 'all', feature: 'moments' },
   { type: 'link', name: '自定义快捷入口', desc: '指向任意页面的一张卡片', scope: 'all' }
 ]

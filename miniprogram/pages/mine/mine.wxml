@@ -30,7 +30,7 @@
       <view wx:if="{{features.fitness !== false}}" class="menu-item" bindtap="goFitness">
         <view class="mi mi-chart"></view><text class="grow">我的身体数据</text><text class="chevron">›</text>
       </view>
-      <view wx:if="{{features.rank !== false}}" class="menu-item" bindtap="goChallenges">
+      <view wx:if="{{features.challenge !== false}}" class="menu-item" bindtap="goChallenges">
         <view class="mi mi-duel"></view><text class="grow">会员挑战</text>
         <text wx:if="{{challengeBadge}}" class="tag orange">{{challengeBadge}}</text>
         <text class="chevron">›</text>
@@ -47,7 +47,7 @@
       <view wx:if="{{features.webgame !== false}}" class="menu-item" bindtap="goGame">
         <view class="mi mi-game"></view><text class="grow">炼体者（小游戏）</text><text class="chevron">›</text>
       </view>
-      <view class="menu-item" bindtap="goSubscribe">
+      <view wx:if="{{features.rank !== false || features.challenge !== false}}" class="menu-item" bindtap="goSubscribe">
         <view class="mi mi-bell"></view><text class="grow">微信提醒</text>
         <text wx:if="{{subscribeTickets}}" class="tag orange">{{subscribeTickets}}</text>
         <text class="chevron">›</text>

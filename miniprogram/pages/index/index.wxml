@@ -78,7 +78,7 @@
       </view>
 
       <!-- 挑战预览 -->
-      <block wx:elif="{{item.type === 'challenge' && features.rank !== false}}">
+      <block wx:elif="{{item.type === 'challenge' && features.challenge !== false}}">
         <view class="between section-title">
           <text>会员挑战</text>
           <text class="muted" bindtap="goChallenges">全部挑战 ›</text>

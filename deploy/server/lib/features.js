@@ -34,9 +34,15 @@ const FEATURES = [
     key: 'rank',
     name: '力量排行榜',
     // desc/covers 要如实写清范围：这个开关管的不只是榜单，
-    // 关掉会把竞赛、挑战赛、订阅通知一起停掉，只写「排行榜」会让人误关。
-    desc: '排行榜、举铁项目、竞赛、挑战赛、订阅通知（一关全停）',
-    covers: 'leaderboard / competition* / challenge* / subscribeTopic 等约 50 个接口'
+    // 关掉会把竞赛、订阅通知一起停掉，只写「排行榜」会让人误关。
+    desc: '排行榜、举铁项目、竞赛、订阅通知（一关全停）',
+    covers: 'leaderboard / competition* / subscribeTopic 等约 30 个接口'
+  },
+  {
+    key: 'challenge',
+    name: '会员挑战',
+    desc: '会员之间约战：指定教练裁判、双方上传视频、判决与挑战榜',
+    covers: 'createChallenge / respondChallenge / submitChallengeVideo / judgeChallenge / challengeList 等 21 个接口'
   },
   {
     key: 'webgame',
@@ -105,10 +111,16 @@ async function set(patch, operator) {
   return get()
 }
 
-/** 断言某功能已开启，关闭时抛业务错误（会被映射成 code=400） */
+/**
+ * 断言某功能已开启，关闭时抛业务错误（会被映射成 code=400）。
+ * 传数组表示「任一开启即可」——用于被多个模块共用的能力（如订阅通知同时服务竞赛与挑战）。
+ */
 async function assertEnabled(key) {
+  const keys = Array.isArray(key) ? key : [key]
   const state = await get()
-  if (state[key] === false) fail('「' + labelOf(key) + '」功能暂未开放')
+  if (keys.every(k => state[k] === false)) {
+    fail(keys.length > 1 ? '相关功能暂未开放' : '「' + labelOf(keys[0]) + '」功能暂未开放')
+  }
 }
 
 /** 给管理页 / 小程序用的完整描述 */

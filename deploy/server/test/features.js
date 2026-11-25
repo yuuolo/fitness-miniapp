@@ -35,11 +35,23 @@ async function main() {
   const afterOff = await features.set({ moments: false }, 'test')
   assert.strictEqual(afterOff.moments, false)
   assert.strictEqual(afterOff.fitness, true, '其他开关不受影响')
-  ok('关闭「团课」后其他开关保持不变')
+  ok('关闭「健身友圈」后其他开关保持不变')
 
   await expectThrow(() => features.assertEnabled('moments'), '健身友圈', '关闭后 assertEnabled 抛出带功能名的业务错误')
   await features.assertEnabled('fitness')
   ok('未关闭的功能 assertEnabled 正常通过')
+
+  // ---------- 2b. 会员挑战与排行榜互不牵连 ----------
+  await features.set({ challenge: false, rank: true }, 'test')
+  await features.assertEnabled('rank')
+  await expectThrow(() => features.assertEnabled('challenge'), '会员挑战',
+    '关掉会员挑战不影响排行榜')
+  await features.set({ challenge: true, rank: false }, 'test')
+  await features.assertEnabled('challenge')
+  await expectThrow(() => features.assertEnabled('rank'), '力量排行榜',
+    '关掉排行榜不影响会员挑战')
+  await features.set({ challenge: true, rank: true }, 'test')
+  ok('会员挑战与力量排行榜是两个独立开关')
 
   // ---------- 3. 落库 + 缓存失效 ----------
   const row = (await query("select value from config where key = 'features'")).rows[0].value

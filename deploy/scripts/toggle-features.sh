@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # 通过管理接口切换功能开关（给自动化验证用）
 # 用法：toggle-features.sh <preset>
-#   all-on                全部开启
-#   classes-venues-cards-off  关闭会员卡 + 团课 + 娱乐（友圈/健身/排行保持开启）
-#   core-only             只留友圈 + 我的（入口码、约课、娱乐、健身、排行都关）
+#   all-on            全部开启
+#   core-only         只留友圈与我的（健身数据、排行榜、会员挑战、小游戏都关）
+#   challenges-off    只关「会员挑战」，排行榜与竞赛保持开启
+#   rank-off          只关排行榜与竞赛，会员挑战仍可约
+# 注意：键名必须与管理页的开关一致（features.js 的 FEATURES），传未知键会 400
 set -uo pipefail
 cd /opt/gym
 PW_ADMIN=$(sed -n 's/^ADMIN_PASSWORD=//p' .env)
@@ -12,11 +14,13 @@ PRESET=${1:-all-on}
 
 case "$PRESET" in
   all-on)
-    STATE='{"cards":true,"classes":true,"venues":true,"moments":true,"fitness":true,"rank":true}' ;;
-  classes-venues-cards-off)
-    STATE='{"cards":false,"classes":false,"venues":false,"moments":true,"fitness":true,"rank":true}' ;;
+    STATE='{"moments":true,"poster":true,"fitness":true,"rank":true,"challenge":true,"webgame":true}' ;;
   core-only)
-    STATE='{"cards":false,"classes":false,"venues":false,"moments":true,"fitness":false,"rank":false}' ;;
+    STATE='{"moments":true,"poster":true,"fitness":false,"rank":false,"challenge":false,"webgame":false}' ;;
+  challenges-off)
+    STATE='{"moments":true,"poster":true,"fitness":true,"rank":true,"challenge":false,"webgame":true}' ;;
+  rank-off)
+    STATE='{"moments":true,"poster":true,"fitness":true,"rank":false,"challenge":true,"webgame":true}' ;;
   *)
     echo "未知预设：$PRESET"; exit 1 ;;
 esac

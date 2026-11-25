@@ -8,6 +8,8 @@ const DEFAULTS = {
   poster: true,
   fitness: true,
   rank: true,
+  // 会员挑战：与排行榜分开，可以只开赛事不开约战（或反之）
+  challenge: true,
   // 肉鸽小游戏《炼体者》入口（服务端 webgame 开关，关掉则首页/我的都不显示）
   webgame: true
 }
@@ -17,6 +19,7 @@ const LABELS = {
   poster: '友圈海报',
   fitness: '健身数据',
   rank: '力量排行榜',
+  challenge: '会员挑战',
   webgame: '炼体者小游戏'
 }
 

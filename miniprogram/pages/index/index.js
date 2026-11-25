@@ -130,8 +130,16 @@ Page({
   },
 
   onShow() {
-    this.loadChallengeSummary()
-    this.promptSubscribe()
+    // 会员挑战关掉时不再请求待办汇总（服务端同样会拦，这里省掉一次 400）
+    features.ensure().then(f => {
+      if (f.challenge === false) {
+        this.setData({ challengeBadge: 0, challengeCounts: {}, challengeActive: 0, challengePreview: [] })
+      } else {
+        this.loadChallengeSummary()
+      }
+      // 竞赛与挑战都关了，就没有可订阅的内容，别再弹授权
+      if (!(f.rank === false && f.challenge === false)) this.promptSubscribe()
+    })
     if (this.data.heroPoseKey && !this.heroAnimOn) this.startHeroAnim()
     this.syncTabBar()
     this.load()

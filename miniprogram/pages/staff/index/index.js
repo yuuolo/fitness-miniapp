@@ -8,9 +8,11 @@ Page({
     isStaff: false,
     isAdmin: false,
     isCoach: false,
+    features: {}
   },
 
   onShow() {
+    features.ensure().then(f => this.setData({ features: f || {} }))
 
     api.call('home').then(res => {
       const me = res.me

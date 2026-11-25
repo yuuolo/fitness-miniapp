@@ -17,8 +17,13 @@ Page({
   },
 
   onShow() {
-    this.loadChallengeBadge()
-    this.loadSubscribeTickets()
+    // 关掉的功能不再请求，避免每次进页面都吃一次「功能暂未开放」
+    features.ensure().then(f => {
+      if (f.challenge === false) this.setData({ challengeBadge: 0 })
+      else this.loadChallengeBadge()
+      if (f.rank === false && f.challenge === false) this.setData({ subscribeTickets: 0 })
+      else this.loadSubscribeTickets()
+    })
     this.syncTabBar()
     this.load()
   },
