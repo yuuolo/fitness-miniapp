@@ -108,9 +108,14 @@ const INTERNAL_EXPORTS = new Set([
   // rank.js 里除 rankSteps 之外都是内部工具/需 admin 的写操作，不能当公开 action
   'withRanges', 'normalizeMins', 'readSteps', 'describeSteps', 'saveSteps', 'resetSteps', 'clearCache',
   // member.js 的资料完整度判定，只给下面的门禁逻辑用
-  'profileMissing', 'profileReady', 'profileMissingText'
+  'profileMissing', 'profileReady', 'profileMissingText',
+  // 游戏模块内部工具：会话/token 解析、天赋折算、排行榜镜像，不能当公开 action 调用
+  'GAME_SESSION_ACTIONS', 'openidFor', 'talentOf', 'topScorers', 'versionOf',
+  'ATK_PER_STR', 'HP_PER_BMI', 'REGEN_PER_FAT', 'AFFINITY_BONUS',
+  // 竞赛模块的游戏赛登记：由 gameSavePut 内部调用，不能当公开 action
+  'recordGameProgress'
 ])
-const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank']
+const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'game']
 const handlers = {}
 for (const name of MODULES) {
   const file = path.join(__dirname, 'lib', name + '.js')
@@ -126,6 +131,12 @@ for (const name of MODULES) {
   }
 }
 console.log('actions (' + Object.keys(handlers).length + '):', Object.keys(handlers).sort().join(', '))
+
+// 游戏数据链路（M2）：H5 没有 wx code，用 game_token / game_session 解出 openid。
+// 模块缺省时整段跳过，老部署不受影响。
+let game = null
+const gameFile = path.join(__dirname, 'lib', 'game.js')
+if (fs.existsSync(gameFile)) game = require(gameFile)
 
 // ---------- 功能开关：action → 所属模块 ----------
 // 关闭模块后，这些 action 统一返回「功能暂未开放」，防止旧链接/缓存页面绕过界面隐藏。
@@ -183,8 +194,7 @@ const ACTION_FEATURE = {
   mySubscriptions: 'rank',
   clearSubscription: 'rank',
   // 排行榜与竞赛
-  leaderboard: 'rank',
-  listLiftItems: 'rank',
+  leaderboard: 'rank',  listLiftItems: 'rank',
   saveLiftItem: 'rank',
   setLiftItemEnabled: 'rank',
   deleteLiftItem: 'rank',
@@ -196,6 +206,12 @@ const ACTION_FEATURE = {
   competitionEntries: 'rank',
   deleteCompetitionEntry: 'rank',
   myCompetitions: 'rank',
+  // 肉鸽小游戏（M2）：独立开关，可整链路灰度/关闭
+  gameTokenMint: 'webgame',
+  gameSessionExchange: 'webgame',
+  gameSnapshot: 'webgame',
+  gameSaveGet: 'webgame',
+  gameSavePut: 'webgame',
 }
 
 const app = express()
@@ -422,6 +438,25 @@ app.get('/favicon.ico', (req, res) => res.status(204).end())
 app.get('/admin', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'))
 })
+
+// ---------- 游戏页（H5，公开） ----------
+// 由 deploy/scripts/sync-game.sh 从 docs/ 同步到 public/game/（index.html + rogue-sprites-lib.js）。
+// 放在主域名的 /game/ 下：省一张证书、省一条 nginx 反代，web-view 业务域名也能直接复用。
+const GAME_DIR = path.join(__dirname, 'public', 'game')
+app.use('/game', (req, res, next) => {
+  if (!fs.existsSync(path.join(GAME_DIR, 'index.html'))) {
+    return res.status(503).type('text/plain; charset=utf-8')
+      .send('游戏页未部署：请先执行 deploy/scripts/sync-game.sh 再重启服务')
+  }
+  next()
+}, express.static(GAME_DIR, {
+  index: 'index.html',
+  etag: true,
+  setHeaders(res, file) {
+    // 页面不缓存（发版立即生效），素材库可短缓存
+    res.setHeader('cache-control', /\.html$/.test(file) ? 'no-cache' : 'public, max-age=600')
+  }
+}))
 
 function requireAdmin(req, res, next) {
   if (!manage.enabled()) {
@@ -857,7 +892,9 @@ app.post('/api/admin/layout/link', requireAdmin, (req, res) => {
 const PROFILE_FREE_ACTIONS = new Set([
   'home', 'updateProfile', 'bindPhone', 'featureFlags', 'uploadLimits',
   // 段位切点只是一张常量表，不含会员数据；进页面先拉它，免得资料没填完时拿不到、段位画错
-  'rankSteps'
+  'rankSteps',
+  // 游戏链路：H5 内无法补资料，且只读身体数据 + 写自己的游戏存档，不因资料不全中断
+  'gameTokenMint', 'gameSessionExchange', 'gameSnapshot', 'gameSaveGet', 'gameSavePut'
 ])
 
 app.post('/api', async (req, res) => {
@@ -867,7 +904,10 @@ app.post('/api', async (req, res) => {
       ? handlers[action]
       : null
     if (!fn) return res.json({ code: 404, msg: '未知操作' })
-    const openid = await resolveOpenid(req, code)
+    // 游戏链路：H5 没有 wx code，允许用 game_token / game_session 解出 openid；
+    // 其余 action 走原来的 code 换 openid（游戏会话不能调用白名单之外的业务写接口）
+    const gameOpenid = game ? await game.openidFor(action, data || {}) : null
+    const openid = gameOpenid || await resolveOpenid(req, code)
     const me = await ensureMember(openid)
 
     // 资料门禁：头像 / 昵称 / 手机号三项齐全才能使用业务功能

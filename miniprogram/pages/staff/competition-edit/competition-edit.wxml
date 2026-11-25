@@ -10,6 +10,9 @@
         <view class="picker-text">{{liftName}}</view>
       </picker>
     </view>
+    <view wx:if="{{pickedGame}}" class="game-hint">
+      成绩由《炼体者》自动登记：只算竞赛期内新推进的层数，会员进游戏玩一局就自动参赛，不用教练录。
+    </view>
     <view class="form-row">
       <view class="label">开始</view>
       <view class="row grow">

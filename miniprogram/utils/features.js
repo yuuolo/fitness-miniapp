@@ -7,14 +7,17 @@ const DEFAULTS = {
   moments: true,
   poster: true,
   fitness: true,
-  rank: true
+  rank: true,
+  // 肉鸽小游戏《炼体者》入口（服务端 webgame 开关，关掉则首页/我的都不显示）
+  webgame: true
 }
 
 const LABELS = {
   moments: '健身友圈',
   poster: '友圈海报',
   fitness: '健身数据',
-  rank: '力量排行榜'
+  rank: '力量排行榜',
+  webgame: '炼体者小游戏'
 }
 
 let state = Object.assign({}, DEFAULTS)

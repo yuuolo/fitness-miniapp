@@ -1,0 +1,9 @@
+.game-hint {
+  margin: 0 0 18rpx;
+  padding: 16rpx 20rpx;
+  border-radius: var(--r-sm);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-size: 24rpx;
+  line-height: 1.6;
+}

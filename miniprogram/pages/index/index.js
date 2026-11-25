@@ -433,6 +433,11 @@ Page({
     wx.navigateTo({ url: '/pages/rank/rank' })
   },
 
+  // 炼体者小游戏：web-view 承载 H5，票由 /pages/game 页签
+  goGame() {
+    wx.navigateTo({ url: '/pages/game/game' })
+  },
+
   goCompetitions() {
     wx.navigateTo({ url: '/pages/competitions/competitions' })
   },

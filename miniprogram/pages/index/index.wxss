@@ -222,3 +222,18 @@
 .preview-vs { margin-top: 8rpx; font-size: 28rpx; font-weight: 600; }
 .preview-time { margin-top: 4rpx; font-size: 24rpx; }
 .preview-time.result { color: var(--brand-strong); font-weight: 600; }
+
+/* 炼体者入口卡：深色底 + 三道战力条，和游戏画面同一套气质 */
+.q-game {
+  background: linear-gradient(135deg, #241d2c, #161320);
+  box-shadow: 0 8rpx 28rpx rgba(24, 18, 32, 0.22);
+  position: relative;
+  overflow: hidden;
+}
+.q-game .q-t { color: #f6efe8; }
+.q-game .muted { color: #a79aa8; }
+.game-bars { display: flex; align-items: flex-end; height: 56rpx; margin-top: 16rpx; }
+.gb { width: 18rpx; margin-right: 10rpx; border-radius: 6rpx 6rpx 2rpx 2rpx; }
+.gb-a { height: 34rpx; background: linear-gradient(180deg, #f0a184, #e9603a); }
+.gb-b { height: 52rpx; background: linear-gradient(180deg, #f6d08a, #d9a13c); }
+.gb-c { height: 24rpx; background: linear-gradient(180deg, #9ad8f0, #5a9fc0); }

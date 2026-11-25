@@ -5,6 +5,22 @@
   </view>
 
   <block wx:else>
+    <!-- 炼体者：身体数据转战力，游戏赛的进度就是在这里打出来的 -->
+    <view wx:if="{{features.webgame !== false}}" class="card game-entry" bindtap="goGame">
+      <view class="between">
+        <view class="grow">
+          <view class="game-title">炼体者 · 试炼</view>
+          <view class="muted mt">用身体数据打一层层，竞赛期内的进度自动进榜</view>
+        </view>
+        <text class="game-go">进去 ›</text>
+      </view>
+      <view class="game-bars">
+        <view class="gb gb-a"></view>
+        <view class="gb gb-b"></view>
+        <view class="gb gb-c"></view>
+      </view>
+    </view>
+
     <view wx:if="{{loaded && !list.length}}" class="card">
       <view class="muted">还没有竞赛。等教练发起挑战赛，这里就会出现。</view>
     </view>
@@ -15,6 +31,7 @@
           <view>
             <text class="title">{{item.title}}</text>
             <text class="tag {{item.status === 'active' ? 'green' : (item.status === 'upcoming' ? 'orange' : '')}}">{{item.statusName}}</text>
+            <text wx:if="{{item.kind === 'game'}}" class="tag">自动登记</text>
           </view>
           <view class="muted mt">{{item.liftName}} · {{item.rangeText}}</view>
         </view>

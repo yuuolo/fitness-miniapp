@@ -26,7 +26,8 @@
     "pages/challenges/new/new",
     "pages/challenges/detail/detail",
     "pages/staff/challenges/challenges",
-    "pages/manual/manual"
+    "pages/manual/manual",
+    "pages/game/game"
   ],
   "window": {
     "navigationBarBackgroundColor": "@navBgColor",

@@ -160,10 +160,12 @@ create table if not exists competitions (
   id              text primary key,
   title           text not null,
   descr           text not null default '',
+  kind            text not null default 'lift',   -- lift 举铁项目 / game 炼体者闯关（成绩由游戏自动登记）
   lift_key        text not null default '',
   lift_name       text not null default '',
   metric          text not null default 'oneRM',
   unit            text not null default 'kg',
+  base_snapshot   jsonb not null default '{}'::jsonb, -- game 类：建赛时 { openid: bestFloor } 基线
   start_at        bigint not null default 0,
   end_at          bigint not null default 0,
   prize           text not null default '',
@@ -174,6 +176,7 @@ create table if not exists competitions (
   created_at      bigint not null default 0
 );
 create index if not exists idx_competitions_status on competitions (status, end_at desc);
+create index if not exists idx_competitions_kind on competitions (kind, status);
 
 -- ---------- 竞赛成绩（每个参赛者可以有多条，取最好的一条参与排名） ----------
 create table if not exists competition_entries (
@@ -188,11 +191,17 @@ create table if not exists competition_entries (
   video_url      text not null default '',
   video_thumb    text not null default '',
   operator       text not null default '',
+  extra          jsonb not null default '{}'::jsonb, -- game 类：{ floor, base, kills, delta }
   recorded_at    bigint not null default 0,
   created_at     bigint not null default 0
 );
 create index if not exists idx_entries_comp on competition_entries (competition_id, value desc);
 create index if not exists idx_entries_member on competition_entries (competition_id, openid);
+
+-- 早期库补列：竞赛类型与游戏赛基线 / 成绩附加信息
+alter table competitions add column if not exists kind          text  not null default 'lift';
+alter table competitions add column if not exists base_snapshot jsonb not null default '{}'::jsonb;
+alter table competition_entries add column if not exists extra  jsonb not null default '{}'::jsonb;
 
 -- 早期骨架版本建的 members 表缺这些列：补列保证旧库可以平滑升级
 alter table members add column if not exists no_show        int  not null default 0;
@@ -302,3 +311,11 @@ alter table competition_entries add column if not exists video_url text not null
 alter table competition_entries add column if not exists video_thumb text not null default '';
 alter table moments add column if not exists status text not null default 'normal';
 alter table moments add column if not exists short text not null default '';
+
+-- ---------- 游戏进度（M2）：游戏只写这张表，业务表一律只读 ----------
+create table if not exists game_saves (
+  openid     text primary key,
+  data       jsonb not null default '{}'::jsonb,
+  version    int not null default 1,
+  updated_at bigint not null default 0
+);

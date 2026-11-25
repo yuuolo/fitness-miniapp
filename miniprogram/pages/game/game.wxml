@@ -1,0 +1,48 @@
+<!-- 进入游戏：介绍页（拿票后才允许进入，票过期自动重签） -->
+<web-view wx:if="{{stage === 'play' && url}}" src="{{url}}" binderror="onWebError"></web-view>
+
+<view wx:else class="wrap">
+  <view class="hero">
+    <view class="halo"></view>
+    <view class="kicker">ROGUELIKE · 身体数据驱动</view>
+    <view class="title">炼体者</view>
+    <view class="sub">把体脂、相对力量、BMI 折算成战力，一层层打上去</view>
+  </view>
+
+  <view class="pills">
+    <text class="pill">实时同步</text>
+    <text class="pill">无需重新录入</text>
+    <text class="pill">云端存档</text>
+  </view>
+
+  <view class="card">
+    <view class="row">
+      <text class="k">攻击</text><text class="v">← 相对力量分</text>
+    </view>
+    <view class="row">
+      <text class="k">生命</text><text class="v">← BMI 分</text>
+    </view>
+    <view class="row">
+      <text class="k">回复 / 亲和</text><text class="v">← 体脂率 + 三大项</text>
+    </view>
+    <view class="row">
+      <text class="k">起始层</text><text class="v">← 段位 LV</text>
+    </view>
+    <view class="tip">体测或力量成绩一更新，下一层就变强；游戏只读身体数据，绝不回写。</view>
+  </view>
+
+  <view wx:if="{{err}}" class="err">
+    <text class="err-t">进不去</text>
+    <text class="err-d">{{err}}</text>
+    <view class="err-acts">
+      <text class="link" bindtap="retry">重试</text>
+      <text wx:if="{{url}}" class="link" bindtap="copyUrl">复制链接</text>
+    </view>
+  </view>
+
+  <button class="btn-main" loading="{{busy}}" disabled="{{busy || !url}}" bindtap="enter">
+    {{url ? '进入试炼' : '正在准备…'}}
+  </button>
+  <view wx:if="{{url}}" class="meta">登录票剩余 {{tokenLeft}} 秒 · 过期自动重签</view>
+  <view class="foot">设计草稿参考，需团队评审与合规审核</view>
+</view>

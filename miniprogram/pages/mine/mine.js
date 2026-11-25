@@ -92,6 +92,10 @@ Page({
     wx.navigateTo({ url: '/pages/manual/manual' })
   },
 
+  goGame() {
+    wx.navigateTo({ url: '/pages/game/game' })
+  },
+
   goStaff() {
     wx.navigateTo({ url: '/pages/staff/index/index' })
   },

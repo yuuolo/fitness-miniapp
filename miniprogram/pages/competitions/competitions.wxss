@@ -16,3 +16,19 @@
   border-radius: var(--r-lg); padding: 14rpx 20rpx; font-size: 25rpx; margin-bottom: 14rpx;
 }
 .sub-ico { font-size: 26rpx; }
+
+/* 炼体者入口：沿用首页游戏卡的深色气质，深浅模式都可读 */
+.game-entry {
+  background: linear-gradient(135deg, #241d2c, #161320);
+  border: none;
+  box-shadow: 0 8rpx 28rpx rgba(24, 18, 32, 0.22);
+  overflow: hidden;
+}
+.game-title { font-size: 30rpx; font-weight: 600; color: #f6efe8; }
+.game-entry .muted { color: #a79aa8; }
+.game-go { font-size: 24rpx; color: #f6d08a; }
+.game-bars { display: flex; align-items: flex-end; height: 40rpx; margin-top: 14rpx; }
+.gb { width: 16rpx; margin-right: 8rpx; border-radius: 6rpx 6rpx 2rpx 2rpx; }
+.gb-a { height: 24rpx; background: linear-gradient(180deg, #f0a184, #e9603a); }
+.gb-b { height: 38rpx; background: linear-gradient(180deg, #f6d08a, #d9a13c); }
+.gb-c { height: 18rpx; background: linear-gradient(180deg, #9ad8f0, #5a9fc0); }

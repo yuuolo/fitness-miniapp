@@ -38,6 +38,12 @@ const FEATURES = [
     desc: '排行榜、举铁项目、竞赛、挑战赛、订阅通知（一关全停）',
     covers: 'leaderboard / competition* / challenge* / subscribeTopic 等约 50 个接口'
   },
+  {
+    key: 'webgame',
+    name: '肉鸽小游戏入口',
+    desc: '《炼体者》小游戏的数据链路（签发游戏票 / 换会话 / 实时快照 / 存档）；关掉后竞赛里的「炼体者闯关」也收不到成绩',
+    covers: 'gameTokenMint / gameSessionExchange / gameSnapshot / gameSaveGet / gameSavePut'
+  },
 ]
 
 const KEYS = FEATURES.map(f => f.key)

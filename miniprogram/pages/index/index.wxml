@@ -64,6 +64,17 @@
             </view>
           </view>
         </view>
+
+        <!-- 炼体者小游戏：身体数据转战力的肉鸽闯关 -->
+        <view wx:if="{{features.webgame !== false}}" class="q q-game" bindtap="goGame">
+          <view class="q-t">炼体者</view>
+          <view class="muted">用身体数据打一层层</view>
+          <view class="game-bars">
+            <view class="gb gb-a"></view>
+            <view class="gb gb-b"></view>
+            <view class="gb gb-c"></view>
+          </view>
+        </view>
       </view>
 
       <!-- 挑战预览 -->

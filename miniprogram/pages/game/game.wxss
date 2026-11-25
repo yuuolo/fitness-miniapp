@@ -1,0 +1,175 @@
+/* 深色（贴合游戏画面），与小程序主色系保持同一温度：主色沿用品牌橙 */
+page {
+  background: #12101a;
+}
+
+.wrap {
+  min-height: 100vh;
+  padding: 56rpx 40rpx 64rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 标题区 ---------- */
+.hero {
+  position: relative;
+  padding: 40rpx 0 32rpx;
+}
+
+.halo {
+  position: absolute;
+  left: -80rpx;
+  top: -60rpx;
+  width: 420rpx;
+  height: 420rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(233, 96, 58, 0.35) 0%, rgba(233, 96, 58, 0) 68%);
+}
+
+.kicker {
+  position: relative;
+  font-size: 22rpx;
+  letter-spacing: 2rpx;
+  color: #b98a6a;
+}
+
+.title {
+  position: relative;
+  margin-top: 12rpx;
+  font-size: 84rpx;
+  font-weight: 700;
+  letter-spacing: 8rpx;
+  color: #f6efe8;
+  text-shadow: 0 8rpx 32rpx rgba(233, 96, 58, 0.45);
+}
+
+.sub {
+  position: relative;
+  margin-top: 16rpx;
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: #9c948c;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 8rpx 0 32rpx;
+}
+
+.pill {
+  margin: 0 16rpx 16rpx 0;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(233, 96, 58, 0.4);
+  background: rgba(233, 96, 58, 0.12);
+  color: #f0a184;
+  font-size: 22rpx;
+}
+
+/* ---------- 折算说明 ---------- */
+.card {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1rpx solid rgba(255, 255, 255, 0.08);
+  border-radius: 24rpx;
+  padding: 12rpx 28rpx 20rpx;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.06);
+}
+
+.row:last-of-type {
+  border-bottom: none;
+}
+
+.k {
+  font-size: 28rpx;
+  color: #e8e2db;
+}
+
+.v {
+  font-size: 24rpx;
+  color: #9c948c;
+}
+
+.tip {
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  line-height: 1.6;
+  color: #7d766e;
+}
+
+/* ---------- 错误 ---------- */
+.err {
+  margin-top: 28rpx;
+  padding: 24rpx 28rpx;
+  border-radius: 20rpx;
+  border: 1rpx solid rgba(201, 67, 61, 0.5);
+  background: rgba(201, 67, 61, 0.12);
+}
+
+.err-t {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #f0a8a2;
+}
+
+.err-d {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: #d8b7b3;
+}
+
+.err-acts {
+  margin-top: 16rpx;
+}
+
+.link {
+  margin-right: 32rpx;
+  font-size: 24rpx;
+  color: #f0a184;
+  text-decoration: underline;
+}
+
+/* ---------- 主按钮 ---------- */
+.btn-main {
+  margin-top: auto;
+  margin-bottom: 0;
+  height: 96rpx;
+  line-height: 96rpx;
+  border-radius: 999rpx;
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1a1620;
+  background: linear-gradient(135deg, #f18a5f, #e9603a);
+  box-shadow: 0 12rpx 36rpx rgba(233, 96, 58, 0.35);
+}
+
+.btn-main[disabled] {
+  color: #6b645c;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+.meta {
+  margin-top: 20rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #7d766e;
+}
+
+.foot {
+  margin-top: 28rpx;
+  text-align: center;
+  font-size: 20rpx;
+  color: #5b554f;
+}
