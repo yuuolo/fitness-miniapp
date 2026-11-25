@@ -4,6 +4,7 @@
 // 授权到的每个话题各记一张票；票用完要回来再点一次。
 const api = require('../../utils/api')
 const subscribe = require('../../utils/subscribe')
+const features = require('../../utils/features')
 
 const TOPICS = [
   { key: 'moments', name: '友圈新视频', desc: '有人发了带视频的动态' },
@@ -17,6 +18,8 @@ Page({
     topics: [],
     total: 0,
     ready: false,
+    // 「微信提醒」总闸关掉后整页变成提示，不再发请求
+    disabled: false,
     challengeSubscribing: false,
     subscribing: false,
     lastError: ''
@@ -29,7 +32,15 @@ Page({
   },
 
   onShow() {
-    this.loadMine()
+    features.ensure().then(f => {
+      const off = f.notify === false
+      this.setData({ disabled: off })
+      if (off) {
+        this.setData({ topics: [], total: 0 })
+        return
+      }
+      this.loadMine()
+    })
   },
 
   loadMine() {
@@ -59,6 +70,7 @@ Page({
 
   // 把错误码翻译成能看懂的话
   tipOf(reason) {
+    if (reason === 'disabled') return '门店暂时关闭了微信提醒'
     if (reason === 'not-ready') return '模板还在准备，稍等 2 秒再点一次'
     if (reason === 'rejected') return '你点了“取消”，同意后才能收到通知'
     if (reason === 'no-template') return '后台还没配好通知模板'

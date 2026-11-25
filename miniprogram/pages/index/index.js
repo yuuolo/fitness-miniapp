@@ -95,6 +95,8 @@ Page({
   promptSubscribe() {
     if (this._prompted) return
     this._prompted = true
+    // 「微信提醒」总闸关掉时连提示都不弹
+    if (!features.enabled('notify')) return
     api.call('mySubscriptions', {}, { silent: true }).then(r => {
       const topics = (r && r.topics) || {}
       const total = Object.keys(topics).reduce((n, k) => n + (Number(topics[k]) || 0), 0)

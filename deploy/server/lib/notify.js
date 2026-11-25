@@ -1,6 +1,7 @@
 // 微信订阅消息：access_token 缓存 + subscribeMessage.send，失败只记日志不影响业务
 const https = require('https')
 const templates = require('./templates')
+const features = require('./features')
 
 const APPID = process.env.WX_APPID
 const SECRET = process.env.WX_SECRET
@@ -48,9 +49,20 @@ function wrap(fields) {
   return data
 }
 
+// 「微信提醒」总闸：关掉后所有订阅消息都不发（管理页可随时切换，5 秒内生效）
+// 读开关出错时按开启处理——不能因为一次数据库抖动把全店通知停掉
+async function channelOn() {
+  try {
+    return await features.isOn('notify')
+  } catch (e) {
+    return true
+  }
+}
+
 async function notify(kind, openid, values) {
   // 测试环境可关闭发送，避免测试数据打扰真实会员
   if (process.env.NOTIFY_DISABLED === '1') return false
+  if (!(await channelOn())) return false
   const t = templates[kind]
   if (!t || !t.id) return false
   try {

@@ -1,4 +1,4 @@
-// 功能开关：控制 友圈 / 友圈海报 / 健身数据 / 排行榜 是否对外开放
+// 功能开关：控制 友圈 / 友圈海报 / 健身数据 / 微信提醒 / 排行榜 / 会员挑战 / 小游戏 是否对外开放
 //
 // 早期只有一部分功能会用上，开关放在服务器管理页，改完几秒内生效（带 5 秒缓存）。
 // 关闭后：
@@ -31,12 +31,20 @@ const FEATURES = [
     covers: 'saveBodyRecord / saveStrength / saveActivity / myFitness 等'
   },
   {
+    key: 'notify',
+    name: '微信提醒',
+    // 这是「订阅消息」的总闸：管的是发不发，不管内容是哪个模块。
+    // 关掉后服务端一律不推送，小程序也隐藏「微信提醒」入口。
+    desc: '订阅消息总闸：友圈更新、竞赛、排行榜、挑战提醒。关闭后不再向任何会员推送微信消息',
+    covers: 'notifyTemplates / notifyTopicTemplates / subscribeTopic / mySubscriptions / clearSubscription + 服务端发送'
+  },
+  {
     key: 'rank',
     name: '力量排行榜',
-    // desc/covers 要如实写清范围：这个开关管的不只是榜单，
-    // 关掉会把竞赛、订阅通知一起停掉，只写「排行榜」会让人误关。
-    desc: '排行榜、举铁项目、竞赛、订阅通知（一关全停）',
-    covers: 'leaderboard / competition* / subscribeTopic 等约 30 个接口'
+    // desc/covers 要如实写清范围：这个开关管的不只是榜单，关掉会把竞赛一起停掉。
+    // 订阅通知已拆到「微信提醒」，这里不再牵连。
+    desc: '排行榜、举铁项目、竞赛',
+    covers: 'leaderboard / competition* 等约 15 个接口'
   },
   {
     key: 'challenge',
@@ -79,10 +87,16 @@ async function get() {
   return state
 }
 
-/** 只要 6 个布尔开关（给小程序的 featureFlags action 用） */
+/** 只要布尔开关（给小程序的 featureFlags action 用） */
 async function flags() {
   const state = await get()
   return KEYS.reduce((acc, key) => { acc[key] = state[key] !== false; return acc }, {})
+}
+
+/** 单个开关是否开启（布尔判断，不抛错；读不到时按开启处理） */
+async function isOn(key) {
+  const state = await get()
+  return state[key] !== false
 }
 
 /**
@@ -113,11 +127,25 @@ async function set(patch, operator) {
 
 /**
  * 断言某功能已开启，关闭时抛业务错误（会被映射成 code=400）。
- * 传数组表示「任一开启即可」——用于被多个模块共用的能力（如订阅通知同时服务竞赛与挑战）。
+ *
+ * 支持三种写法：
+ *   'rank'                    —— 该开关必须开启
+ *   ['rank', 'challenge']     —— 任一开启即可（被多个模块共用的能力）
+ *   { all: ['notify'], any: ['rank', 'challenge'] }
+ *                             —— all 全部要开，且 any 至少一个开
+ *                                用于「总闸 + 业务侧」的组合，例如微信提醒
  */
-async function assertEnabled(key) {
-  const keys = Array.isArray(key) ? key : [key]
+async function assertEnabled(spec) {
   const state = await get()
+  if (spec && typeof spec === 'object' && !Array.isArray(spec)) {
+    const all = Array.isArray(spec.all) ? spec.all : []
+    const any = Array.isArray(spec.any) ? spec.any : []
+    const closed = all.filter(k => state[k] === false)
+    if (closed.length) fail('「' + labelOf(closed[0]) + '」功能暂未开放')
+    if (any.length && any.every(k => state[k] === false)) fail('相关功能暂未开放')
+    return
+  }
+  const keys = Array.isArray(spec) ? spec : [spec]
   if (keys.every(k => state[k] === false)) {
     fail(keys.length > 1 ? '相关功能暂未开放' : '「' + labelOf(keys[0]) + '」功能暂未开放')
   }
@@ -140,4 +168,4 @@ async function describe() {
   }
 }
 
-module.exports = { FEATURES, KEYS, DEFAULT_STATE, get, flags, set, assertEnabled, describe, labelOf }
+module.exports = { FEATURES, KEYS, DEFAULT_STATE, get, flags, isOn, set, assertEnabled, describe, labelOf }

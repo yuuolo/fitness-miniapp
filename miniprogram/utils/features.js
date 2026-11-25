@@ -7,6 +7,8 @@ const DEFAULTS = {
   moments: true,
   poster: true,
   fitness: true,
+  // 微信提醒（订阅消息总闸）：关掉后不弹订阅授权、不显示提醒入口
+  notify: true,
   rank: true,
   // 会员挑战：与排行榜分开，可以只开赛事不开约战（或反之）
   challenge: true,
@@ -18,6 +20,7 @@ const LABELS = {
   moments: '健身友圈',
   poster: '友圈海报',
   fitness: '健身数据',
+  notify: '微信提醒',
   rank: '力量排行榜',
   challenge: '会员挑战',
   webgame: '炼体者小游戏'

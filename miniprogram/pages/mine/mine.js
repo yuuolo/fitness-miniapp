@@ -21,7 +21,8 @@ Page({
     features.ensure().then(f => {
       if (f.challenge === false) this.setData({ challengeBadge: 0 })
       else this.loadChallengeBadge()
-      if (f.rank === false && f.challenge === false) this.setData({ subscribeTickets: 0 })
+      // 微信提醒总闸关掉（或没有可提醒的业务）时不再请求票数
+      if (f.notify === false || (f.rank === false && f.challenge === false)) this.setData({ subscribeTickets: 0 })
       else this.loadSubscribeTickets()
     })
     this.syncTabBar()

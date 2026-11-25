@@ -47,7 +47,7 @@
       <view wx:if="{{features.webgame !== false}}" class="menu-item" bindtap="goGame">
         <view class="mi mi-game"></view><text class="grow">炼体者（小游戏）</text><text class="chevron">›</text>
       </view>
-      <view wx:if="{{features.rank !== false || features.challenge !== false}}" class="menu-item" bindtap="goSubscribe">
+      <view wx:if="{{features.notify !== false && (features.rank !== false || features.challenge !== false)}}" class="menu-item" bindtap="goSubscribe">
         <view class="mi mi-bell"></view><text class="grow">微信提醒</text>
         <text wx:if="{{subscribeTickets}}" class="tag orange">{{subscribeTickets}}</text>
         <text class="chevron">›</text>

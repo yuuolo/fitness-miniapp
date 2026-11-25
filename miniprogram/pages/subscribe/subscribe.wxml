@@ -1,4 +1,10 @@
 <view class="page">
+  <view wx:if="{{disabled}}" class="feature-off">
+    <view class="t">微信提醒暂未开放</view>
+    <view class="d">门店暂时关闭了微信提醒。已订阅的记录不会丢，等重新开启后继续推送。</view>
+  </view>
+
+  <block wx:else>
   <!-- 顶部说明 -->
   <view class="card hero-sub">
     <view class="hero-title">微信提醒</view>
@@ -49,4 +55,5 @@
     <view class="muted">· 自己发的内容不会提醒自己</view>
     <view class="muted">· 不想收某个话题可以点「清零」</view>
   </view>
+  </block>
 </view>

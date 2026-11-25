@@ -189,12 +189,12 @@ const ACTION_FEATURE = {
   deleteChallengeComment: 'challenge',
   likeChallengeComment: 'challenge',
   challengeBoard: 'challenge',
-  // 订阅通知是竞赛与挑战共用的基础设施：任一侧开着就要能用
-  notifyTemplates: ['rank', 'challenge'],
-  notifyTopicTemplates: ['rank', 'challenge'],
-  subscribeTopic: ['rank', 'challenge'],
-  mySubscriptions: ['rank', 'challenge'],
-  clearSubscription: ['rank', 'challenge'],
+  // 订阅通知：「微信提醒」是总闸（all），竞赛/挑战任一侧开着即可（any）
+  notifyTemplates: { all: ['notify'], any: ['rank', 'challenge'] },
+  notifyTopicTemplates: { all: ['notify'], any: ['rank', 'challenge'] },
+  subscribeTopic: { all: ['notify'], any: ['rank', 'challenge'] },
+  mySubscriptions: { all: ['notify'], any: ['rank', 'challenge'] },
+  clearSubscription: { all: ['notify'], any: ['rank', 'challenge'] },
   // 排行榜与竞赛
   leaderboard: 'rank',  listLiftItems: 'rank',
   saveLiftItem: 'rank',
