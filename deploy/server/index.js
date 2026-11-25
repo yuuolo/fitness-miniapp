@@ -4,6 +4,7 @@ const path = require('path')
 const https = require('https')
 const express = require('express')
 const http = require('http')
+const QRCode = require('qrcode')
 
 const { query, one, pool, ensureSchema } = require('./lib/db')
 const { BizError, getMember } = require('./lib/common')
@@ -110,7 +111,7 @@ const INTERNAL_EXPORTS = new Set([
   // member.js 的资料完整度判定，只给下面的门禁逻辑用
   'profileMissing', 'profileReady', 'profileMissingText',
   // 游戏模块内部工具：会话/token 解析、天赋折算、排行榜镜像，不能当公开 action 调用
-  'GAME_SESSION_ACTIONS', 'openidFor', 'talentOf', 'topScorers', 'versionOf',
+  'GAME_SESSION_ACTIONS', 'openidFor', 'talentOf', 'topScorers', 'versionOf', 'gameUrl',
   'ATK_PER_STR', 'HP_PER_BMI', 'REGEN_PER_FAT', 'AFFINITY_BONUS',
   // 竞赛模块的游戏赛登记：由 gameSavePut 内部调用，不能当公开 action
   'recordGameProgress'
@@ -453,6 +454,28 @@ app.get(/^\/(MP_verify_[A-Za-z0-9_-]+\.txt)$/, (req, res) => {
   }
   res.type('text/plain; charset=utf-8').setHeader('cache-control', 'no-store')
   res.sendFile(file)
+})
+
+// ---------- 游戏二维码（个人主体小程序的唯一入口） ----------
+// 个人主体不能用 web-view（微信不给配业务域名），只能让用户长按识别二维码，
+// 由微信内置浏览器打开 H5。二维码里就是 gameUrl(token)，与 web-view 用的是同一个地址。
+// 只接受票据字符集，URL 由服务端拼，避免被拼成任意跳转。
+app.get('/api/game/qr', async (req, res) => {
+  const token = String(req.query.t || '')
+  if (!/^[A-Za-z0-9_.-]{10,400}$/.test(token) || !game) {
+    return res.status(400).type('text/plain; charset=utf-8').send('票据格式不对')
+  }
+  try {
+    const png = await QRCode.toBuffer(game.gameUrl(token), {
+      type: 'png', width: 520, margin: 2, errorCorrectionLevel: 'M'
+    })
+    res.setHeader('content-type', 'image/png')
+    res.setHeader('cache-control', 'no-store')
+    res.end(png)
+  } catch (e) {
+    console.error('game qr failed', e)
+    res.status(500).type('text/plain; charset=utf-8').send('二维码生成失败')
+  }
 })
 
 // ---------- 游戏页（H5，公开） ----------

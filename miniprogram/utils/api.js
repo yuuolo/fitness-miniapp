@@ -315,6 +315,8 @@ function download(url) {
 
 module.exports = {
   call, upload, uploadVideo, uploadPolicy, download, readFile, resetLogin,
+  // 当前环境的后端根地址（正式 / 体验），拼图片等非 /api 资源时用
+  base: () => BASE,
   // 资料门禁：页面可主动查缓存的 me / 主动跳资料页 / 保存后回填缓存
   cachedMe, setMe, gotoProfile
 }

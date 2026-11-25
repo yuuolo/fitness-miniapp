@@ -210,22 +210,26 @@ async function readSave(openid) {
 
 // ---------- actions ----------
 
-// 小程序内调用（需要 wx 登录态）：签一张 5 分钟一次性票，拼好 web-view 地址
+// 带票的 H5 地址：小程序 web-view 与二维码共用，保证两条入口的 URL 完全一致
+function gameUrl(token) {
+  // 默认与 API 同域：index.js 的 /game 静态路由托管游戏页，无需额外子域名与证书
+  const origin = (process.env.GAME_ORIGIN || 'https://gym.novrein.com/game').replace(/\/+$/, '')
+  // 体验版：页面与接口都留在测试环境，票是本环境签的，拿去正式库换会话会验签失败。
+  // H5 用 ?api= 覆盖默认的 /api。
+  const apiBase = (process.env.GAME_API_BASE || '').replace(/\/+$/, '')
+  return origin + '/?t=' + encodeURIComponent(token) +
+    (apiBase ? '&api=' + encodeURIComponent(apiBase) : '')
+}
+
+// 小程序内调用（需要 wx 登录态）：签一张 5 分钟一次性票，拼好入口地址
 async function gameTokenMint({ me }) {
   need(me, 'member')
   const t = mintToken(me._id, TTL_TOKEN)
-  // 默认与 API 同域：index.js 的 /game 静态路由托管游戏页，无需额外子域名与证书
-  const origin = (process.env.GAME_ORIGIN || 'https://gym.novrein.com/game').replace(/\/+$/, '')
-  // 体验版：页面仍从主域 /game 取（静态文件无环境差异），但票是本环境签的，
-  // H5 必须把接口打回本环境，否则去正式库换会话会验签失败。用 ?api= 覆盖默认的 /api。
-  const apiBase = (process.env.GAME_API_BASE || '').replace(/\/+$/, '')
-  const url = origin + '/?t=' + encodeURIComponent(t.token) +
-    (apiBase ? '&api=' + encodeURIComponent(apiBase) : '')
   return {
     token: t.token,
     exp: t.exp,
     ttl: Math.round(TTL_TOKEN / 1000),
-    url
+    url: gameUrl(t.token)
   }
 }
 
@@ -323,6 +327,7 @@ module.exports = {
   // 内部工具（index.js 的 INTERNAL_EXPORTS 会排除，不注册成 action）
   GAME_SESSION_ACTIONS,
   openidFor,
+  gameUrl,
   talentOf,
   topScorers,
   versionOf,
