@@ -5,12 +5,14 @@ const api = require('./api')
 
 const DEFAULTS = {
   moments: true,
+  poster: true,
   fitness: true,
   rank: true
 }
 
 const LABELS = {
   moments: '健身友圈',
+  poster: '友圈海报',
   fitness: '健身数据',
   rank: '力量排行榜'
 }

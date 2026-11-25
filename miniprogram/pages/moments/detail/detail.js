@@ -1,5 +1,6 @@
 const api = require('../../../utils/api')
 const sfx = require('../../../utils/sfx')
+const features = require('../../../utils/features')
 
 const W = 750
 const H = 1200
@@ -56,11 +57,14 @@ Page({
     // 判断能否上传静态小程序码（员工/教练才行）
     api.call('home', {}, { silent: true }).then(res => {
       const role = res.me && res.me.role
-      const feat = (res && res.features) || {}
+      // home 顺带下发功能开关：写进 features 后统一用 enabled('poster') 判断。
+      // 之前这里是直接读 feat.poster，和别处的 features.enabled() 是两套判断，
+      // 一旦分叉就会出现「开关关了、按钮还在」。
+      if (res && res.features) features.set(res.features)
       this.setData({
         isStaff: !!role && role !== 'member',
         // 管理页可以关掉「友圈海报」
-        posterOn: feat.poster !== false
+        posterOn: features.enabled('poster')
       })
     }, () => {})
     // 扫海报上的小程序码进来：scene 形如 s=xxxxxxxxxx
