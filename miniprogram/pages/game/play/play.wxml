@@ -1,0 +1,166 @@
+<!-- 全屏战斗画布：触摸即摇杆 -->
+<canvas
+  id="stage"
+  type="2d"
+  class="stage"
+  disable-scroll="{{true}}"
+  bindtouchstart="onTouchStart"
+  bindtouchmove="onTouchMove"
+  bindtouchend="onTouchEnd"
+  bindtouchcancel="onTouchEnd"
+></canvas>
+
+<!-- HUD：整层不拦截触摸，只有按钮可点 -->
+<view class="hud" wx:if="{{hud.floor}}" style="padding-top:{{safeTop}}px">
+  <view class="row-top">
+    <view class="back" catchtap="back">‹</view>
+    <view class="hp-track">
+      <view class="hp-fill" style="width:{{hud.hpW}}"></view>
+      <text class="hp-txt">{{hud.hpTxt}}</text>
+    </view>
+  </view>
+
+  <view class="row-chips">
+    <text class="chip">第 <text class="num">{{hud.floor}}</text> 层</text>
+    <text class="chip">击杀 {{hud.kills}}</text>
+    <text class="chip gold">◆ {{hud.cry}}</text>
+  </view>
+  <view class="weap">{{hud.weap}}<text class="weap-data"> · {{hud.data}}</text></view>
+
+  <view class="pad">
+    <view class="bag-btn" catchtap="tapBag">
+      <text class="bicon">🎒</text>
+      <text class="bcnt">{{hud.bagCnt}}/{{hud.bagMax}}</text>
+    </view>
+    <view class="skill {{hud.skReady ? 'ready' : ''}}" catchtap="tapSkill">
+      <view class="fill" style="height:{{hud.skFill}}"></view>
+      <view class="pad-n">{{hud.skName}}</view>
+      <view class="pad-cd" wx:if="{{hud.skCdShow}}">{{hud.skCd}}</view>
+    </view>
+    <view class="jump {{hud.jpReady ? 'ready' : ''}}" catchtap="tapJump">
+      <view class="fill" style="height:{{hud.jpFill}}"></view>
+      <view class="pad-n">{{hud.jpName}}</view>
+      <view class="pad-cd" wx:if="{{hud.jpCdShow}}">{{hud.jpCd}}</view>
+    </view>
+  </view>
+</view>
+
+<!-- 提示条 -->
+<view class="toasts">
+  <block wx:for="{{toasts}}" wx:key="id">
+    <view class="toast"><rich-text nodes="{{item.html}}"></rich-text></view>
+  </block>
+</view>
+
+<!-- ============ 开始页 ============ -->
+<view class="ovl" wx:if="{{panel === 'start'}}">
+  <view class="ovl-body">
+    <view class="kicker">ROGUELIKE · 身体数据驱动</view>
+    <view class="title">炼体者</view>
+    <view class="tag">{{start.tag || '读取身体数据…'}}</view>
+
+    <view class="grid">
+      <view class="st"><text class="k">攻击</text><text class="v">{{start.atk || '—'}}</text></view>
+      <view class="st"><text class="k">生命</text><text class="v">{{start.hp || '—'}}</text></view>
+      <view class="st"><text class="k">暴击</text><text class="v">{{start.crit || '—'}}</text></view>
+      <view class="st"><text class="k">段位</text><text class="v">{{start.rank || '—'}}</text></view>
+      <view class="st"><text class="k">最佳</text><text class="v">{{start.best || '—'}}</text></view>
+      <view class="st"><text class="k">强度</text><text class="v">{{start.world || '—'}}</text></view>
+    </view>
+
+    <view class="note">{{start.data || '本地体态'}} · 结晶 ◆{{start.bank || 0}}</view>
+    <button class="btn-main" bindtap="tapStart">{{start.startText || '进入第 1 层'}}</button>
+    <button class="btn-ghost" wx:if="{{start.hasResume}}" bindtap="tapResume">{{start.resumeText}}</button>
+    <view class="foot">体测与力量成绩更新后，下一层立刻变强；游戏只读身体数据，不回写</view>
+  </view>
+</view>
+
+<!-- ============ 背包 ============ -->
+<view class="ovl" wx:if="{{panel === 'bag' && bag}}">
+  <view class="ovl-body wide">
+    <view class="bag-head">
+      <text class="bag-title">行李包 {{bag.count}}/{{bag.max}}</text>
+      <view class="bag-score">⚔ {{bag.score}}<text class="dim">（武器 {{bag.wsc}} + 部位 {{bag.eqSum}}）</text></view>
+    </view>
+    <view class="ach">🏆 {{bag.ach ? '乾坤袋已激活 · 攻/命/攻速/暴击/幸运全加成' : '负重行者 大背包 ' + bag.bigCnt + '/4'}}</view>
+
+    <scroll-view scroll-y class="scroll">
+      <view class="sec">已穿装备 · 点按收回</view>
+      <view class="slots">
+        <view
+          wx:for="{{bag.slots}}"
+          wx:key="k"
+          class="slot {{item.filled ? 'on' : ''}}"
+          style="{{item.filled ? 'border-color:' + item.color : ''}}"
+          data-k="{{item.k}}"
+          bindtap="tapSlot"
+        >
+          <text class="slot-lb">{{item.label}}</text>
+          <text class="slot-tx" style="{{item.filled ? 'color:' + item.color : ''}}">{{item.txt}}</text>
+          <text class="slot-sc">{{item.filled ? item.score : '—'}}</text>
+        </view>
+      </view>
+
+      <view class="sec">手持 · {{bag.weaponRar}} {{bag.weaponName}}（{{bag.weaponCat}}）</view>
+      <view class="wrow" style="border-color:{{bag.weaponColor}}">
+        <text class="wtx">{{bag.weaponTxt || '基础武器'}} · 技能【{{bag.weaponSk}}】</text>
+        <text class="wsc" style="color:{{bag.weaponColor}}">{{bag.weaponScore}}</text>
+      </view>
+
+      <view class="sec">包内 · 点按穿上</view>
+      <view wx:if="{{!bag.items.length}}" class="empty">空空如也 · 击败怪物捡取掉落</view>
+      <view
+        wx:for="{{bag.items}}"
+        wx:key="i"
+        class="item"
+        style="border-color:{{item.color}}"
+        data-i="{{item.i}}"
+        bindtap="tapItem"
+      >
+        <view class="it-head">
+          <text class="it-name" style="color:{{item.color}}">{{item.name}}</text>
+          <text class="it-sc">评分 {{item.score}}</text>
+        </view>
+        <view class="it-sub">{{item.sub}}</view>
+        <view class="it-delta">
+          <text class="dim">{{item.deltaLabel}}</text>
+          <text style="color:{{item.deltaColor}}">{{item.delta}}</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <button class="btn-main" bindtap="tapCloseBag">继续战斗</button>
+  </view>
+</view>
+
+<!-- ============ 结算 ============ -->
+<view class="ovl" wx:if="{{panel === 'dead' && dead}}">
+  <view class="ovl-body wide">
+    <view class="title dead">力竭倒下</view>
+    <view class="tag">本局炼体成果已折算为结晶</view>
+
+    <view class="grid">
+      <view class="st"><text class="k">到达层数</text><text class="v">{{dead.floor}}</text></view>
+      <view class="st"><text class="k">击杀</text><text class="v">{{dead.kills}}</text></view>
+      <view class="st"><text class="k">用时</text><text class="v">{{dead.time}}</text></view>
+      <view class="st"><text class="k">获得结晶</text><text class="v gold">◆{{dead.gain}}</text></view>
+      <view class="st"><text class="k">结晶银行</text><text class="v">◆{{dead.bank}}</text></view>
+      <view class="st"><text class="k">隐藏天赋</text><text class="v sm">{{dead.ach}}</text></view>
+    </view>
+    <view class="note">{{dead.data}}</view>
+
+    <view class="sec">永久天赋树 · 用结晶加点</view>
+    <scroll-view scroll-y class="scroll tal-scroll">
+      <view wx:for="{{talents}}" wx:key="k" class="tal">
+        <view class="tal-info">
+          <text class="tal-n">{{item.n}}</text>
+          <text class="tal-d">{{item.d}}</text>
+        </view>
+        <text class="tal-lv">Lv {{item.lv}}</text>
+        <view class="tal-btn {{item.can ? '' : 'off'}}" data-k="{{item.k}}" bindtap="tapTalent">◆{{item.cost}}</view>
+      </view>
+    </scroll-view>
+
+    <button class="btn-main" bindtap="tapStart">再次进入</button>
+  </view>
+</view>

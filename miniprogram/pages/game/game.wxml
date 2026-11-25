@@ -9,9 +9,17 @@
     <view class="sub">把体脂、相对力量、BMI 折算成战力，一层层打上去</view>
   </view>
 
-  <!-- 二维码入口 -->
-  <view class="qr-card">
-    <view class="qr-title">长按识别，进入试炼</view>
+  <!-- 原生战斗页入口（推荐） -->
+  <button class="btn-main" bindtap="goPlay">开始试炼</button>
+  <view class="native-hint">原生战斗页 · 不进浏览器 · 触摸摇杆操作</view>
+
+  <!-- 备用：微信内置浏览器打开 H5（长按识别二维码） -->
+  <view class="qr-toggle" bindtap="toggleQr">
+    <text>在微信里打开 H5 版</text>
+    <text class="qr-arrow">{{showQr ? '▾' : '▸'}}</text>
+  </view>
+
+  <view wx:if="{{showQr}}" class="qr-card">
     <view class="qr-box {{expired || busy ? 'dim' : ''}}" bindtap="previewQr">
       <image
         wx:if="{{qrSrc}}"
@@ -28,11 +36,7 @@
     </view>
     <view class="qr-tip">长按上图 → 识别图中二维码</view>
     <view class="qr-meta">{{expired ? '票据已失效，请刷新' : '有效 ' + tokenLeft + ' 秒 · 一次性 · 仅限本人'}}</view>
-  </view>
-
-  <view class="why">
-    <text class="why-t">为什么是二维码</text>
-    <text class="why-d">个人主体小程序不能用页内网页容器，微信不开放这项能力。识别后是在微信里打开游戏页，账号自动关联，进度存云端。</text>
+    <view class="qr-why">个人主体小程序不能用页内网页容器，H5 版只能这样进</view>
   </view>
 
   <view wx:if="{{err}}" class="err">
@@ -67,8 +71,6 @@
     disabled="{{busy || !url}}"
     bindtap="enter"
   >{{url ? '进入试炼' : '正在准备…'}}</button>
-
-  <button wx:else class="btn-ghost" bindtap="copyUrl" disabled="{{!url}}">复制游戏链接</button>
 
   <view class="foot">设计草稿参考，需团队评审与合规审核</view>
 </view>

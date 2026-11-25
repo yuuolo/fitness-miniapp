@@ -14,6 +14,7 @@ Page({
   data: {
     stage: 'intro',       // intro → play（仅 CAN_WEBVIEW 时用）
     canWebview: CAN_WEBVIEW,
+    showQr: false,        // H5 备用入口默认折叠
     url: '',
     qrSrc: '',
     tokenLeft: 0,         // 票据剩余秒数
@@ -70,6 +71,16 @@ Page({
 
   retry() {
     this.mint()
+  },
+
+  // 原生战斗页（推荐入口）：直接用小程序登录态，不需要票
+  goPlay() {
+    wx.navigateTo({ url: '/pages/game/play/play' })
+  },
+
+  toggleQr() {
+    this.setData({ showQr: !this.data.showQr })
+    if (!this.data.showQr && !this.data.qrSrc) this.mint()
   },
 
   // 仅 CAN_WEBVIEW 时有意义：主体变更后再用

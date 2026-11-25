@@ -105,6 +105,40 @@ page {
   color: #7d766e;
 }
 
+/* ---------- 原生入口提示 ---------- */
+.native-hint {
+  margin-top: 14rpx;
+  text-align: center;
+  font-size: 20rpx;
+  color: #7d766e;
+}
+
+/* ---------- H5 备用入口（折叠） ---------- */
+.qr-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 28rpx;
+  padding: 18rpx 0;
+  font-size: 23rpx;
+  color: #9c948c;
+  border-top: 1rpx solid rgba(255, 255, 255, 0.07);
+}
+
+.qr-arrow {
+  margin-left: 10rpx;
+  font-size: 20rpx;
+  color: #6b645c;
+}
+
+.qr-why {
+  margin-top: 14rpx;
+  text-align: center;
+  font-size: 19rpx;
+  line-height: 1.55;
+  color: #4f4a45;
+}
+
 /* ---------- 二维码入口 ---------- */
 .qr-card {
   display: flex;
