@@ -52,7 +52,8 @@ Page({
 
   load() {
     const { lift, period, metric } = this.data
-    return api.call('leaderboard', { lift, period, metric }).then(r => {
+    // 段位徽标要按后端下发的切点算，先确保拿到（拿不到用内置默认表，不阻塞榜单）
+    return rankConfig.ensure().then(() => api.call('leaderboard', { lift, period, metric })).then(r => {
       // 连点切换时丢掉过期的返回
       if (lift !== this.data.lift || period !== this.data.period || metric !== this.data.metric) return
       const board = Object.assign({}, r, { top: withPct(r.top || [], r.metric) })

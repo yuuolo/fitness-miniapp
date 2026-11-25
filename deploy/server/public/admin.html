@@ -96,6 +96,11 @@
   .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 20px; border: 1px solid var(--line); color: var(--muted); }
   .badge.on { color: var(--ok); border-color: rgba(63,185,80,.45); background: rgba(63,185,80,.12); }
   .badge.off { color: var(--muted); }
+  /* 段位切点里的起始分输入框：宽度固定，否则 input 的 width:100% 会把整行撑歪 */
+  .num { width: 88px; flex: none; text-align: center; font-variant-numeric: tabular-nums; }
+  .num:disabled { opacity: .5; }
+  .range { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .range.changed { color: var(--warn); }
   .foot { color: var(--muted); font-size: 12px; text-align: center; margin-top: 26px; }
   .foot a { color: var(--muted); }
   @media (max-width: 620px) {
@@ -300,6 +305,24 @@
       </div>
       <div class="msg" id="featMsg"></div>
       <div class="hint" style="margin-top:12px" id="featUpdated"></div>
+    </div>
+
+    <div class="card" id="rankCard">
+      <h2>段位切点 <span class="tag">分数 → 段位，改完 5 秒生效</span></h2>
+      <div class="hint" style="margin-bottom:10px">
+        段位只影响展示，<strong>不参与评分计算</strong>。这里改的是每段的起始分，
+        保存后会员下次进「健身数据」或「排行榜」就会用新切点，<strong>不用重新发布小程序，也不用过微信审核</strong>。<br>
+        第 1 段固定从 0 分起（0 分也要有段位），最高段上限固定 100。切点目前是推算值，
+        建议先跑两周、按真实综合分分布再回调。
+      </div>
+      <div id="rankList"></div>
+      <div class="actions" style="margin-top:14px">
+        <button class="primary" id="rankSaveBtn">保存切点</button>
+        <button id="rankResetBtn">恢复默认</button>
+        <button id="rankReloadBtn">刷新</button>
+      </div>
+      <div class="msg" id="rankMsg"></div>
+      <div class="hint" style="margin-top:12px" id="rankUpdated"></div>
     </div>
 
         <div class="card" id="activityCard">
@@ -1028,6 +1051,105 @@
     return api('/api/admin/features').then(renderFeatures)
   }
 
+  // ---------- 段位切点 ----------
+  // 只改每段起始分：第 1 段固定 0，最高段上限固定 100。
+  // 保存后服务端 5 秒内生效，小程序不用发版——这是 F1「待验证」能零发版回调的原因。
+  function renderRankSteps(data) {
+    var steps = data.steps || []
+    $('rankList').innerHTML = steps.map(function (s, i) {
+      var first = i === 0
+      return '<div class="feat" style="align-items:center">' +
+        '<div class="grow">' +
+          '<div class="name">LV' + s.lv + ' · ' + esc(s.title) + '</div>' +
+          // 只有第 1 行带说明：其余 9 行重复同一句话只是噪声，规则在上方 hint 里已写清
+          (first ? '<div class="d">固定从 0 分起，0 分也要有段位</div>' : '') +
+        '</div>' +
+        '<span class="range" data-range="' + i + '">' + s.min + '–' + s.max + ' 分</span>' +
+        '<input class="num" type="number" min="0" max="100" step="1" data-i="' + i + '" value="' + s.min + '"' +
+          (first ? ' disabled' : '') + '>' +
+        '</div>'
+    }).join('')
+
+    Array.prototype.forEach.call($('rankList').querySelectorAll('input[data-i]'), function (input) {
+      input.addEventListener('input', function () {
+        refreshRankRanges()
+        hideMsg($('rankMsg'))
+      })
+    })
+    refreshRankRanges()
+    $('rankUpdated').textContent = data.isDefault
+      ? '当前是默认切点（还没按真实综合分分布校准）'
+      : '上次修改：' + fmtTime(data.updatedAt) + '（' + (data.updatedBy || '—') + '）'
+  }
+
+  function collectRankMins() {
+    var inputs = $('rankList').querySelectorAll('input[data-i]')
+    return Array.prototype.map.call(inputs, function (x) { return Number(x.value) })
+  }
+
+  // 边填边算区间：填错了当场标黄，不用等点保存才被服务端打回
+  function refreshRankRanges() {
+    var mins = collectRankMins()
+    Array.prototype.forEach.call($('rankList').querySelectorAll('[data-range]'), function (el) {
+      var i = Number(el.getAttribute('data-range'))
+      var max = i + 1 < mins.length ? mins[i + 1] - 1 : 100
+      var bad = i > 0 && (!isFinite(mins[i]) || mins[i] <= mins[i - 1] || mins[i] > 100)
+      el.textContent = isFinite(mins[i]) ? (mins[i] + '–' + max + ' 分') : '—'
+      el.className = 'range' + (bad ? ' changed' : '')
+    })
+  }
+
+  function checkRankMins(mins) {
+    if (mins.length !== 10) return '切点必须是 10 段'
+    if (mins[0] !== 0) return '第 1 段必须从 0 分起'
+    for (var i = 1; i < mins.length; i++) {
+      if (!Number.isInteger(mins[i])) return '第 ' + (i + 1) + ' 段必须是 0–100 的整数'
+      if (mins[i] > 100) return '第 ' + (i + 1) + ' 段不能超过 100'
+      if (mins[i] <= mins[i - 1]) return '第 ' + (i + 1) + ' 段起始分必须大于第 ' + i + ' 段（' + mins[i - 1] + '）'
+    }
+    return ''
+  }
+
+  function loadRankSteps() {
+    return api('/api/admin/rank-steps').then(renderRankSteps)
+  }
+
+  $('rankSaveBtn').addEventListener('click', function () {
+    var btn = this
+    var mins = collectRankMins()
+    var bad = checkRankMins(mins)
+    hideMsg($('rankMsg'))
+    if (bad) return showMsg($('rankMsg'), bad, 'err')
+    btn.disabled = true
+    api('/api/admin/rank-steps', { method: 'PUT', body: { mins: mins } })
+      .then(function (data) {
+        renderRankSteps(data)
+        showMsg($('rankMsg'), '已保存，5 秒内生效；会员下次进页面就会用新切点。', 'ok')
+      })
+      .catch(function (e) { showMsg($('rankMsg'), e.message, 'err') })
+      .then(function () { btn.disabled = false })
+  })
+
+  $('rankResetBtn').addEventListener('click', function () {
+    var btn = this
+    askConfirm('把段位切点恢复成默认值？会员看到的段位会跟着变，但评分分数不受影响。').then(function (ok) {
+      if (!ok) return
+      btn.disabled = true
+      api('/api/admin/rank-steps/reset', { method: 'POST' })
+        .then(function (data) {
+          renderRankSteps(data)
+          showMsg($('rankMsg'), '已恢复默认切点', 'ok')
+        })
+        .catch(function (e) { showMsg($('rankMsg'), e.message, 'err') })
+        .then(function () { btn.disabled = false })
+    })
+  })
+
+  $('rankReloadBtn').addEventListener('click', function () {
+    hideMsg($('rankMsg'))
+    loadRankSteps().catch(function (e) { showMsg($('rankMsg'), e.message, 'err') })
+  })
+
   // ---------- 首页布局 ----------
   var layoutData = { roles: {}, meta: null }
   var currentRole = 'member'
@@ -1449,7 +1571,7 @@
         showMain()
         loadCleanup().catch(function () {})
         loadChallenges().catch(function () {})
-        return Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadLifts(), loadLayout(), loadLimits(), loadActivity()])
+        return Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()])
       })
       .catch(function (e) { showMsg($('loginMsg'), e.message, 'err') })
       .finally(function () { btn.disabled = false })
@@ -1545,7 +1667,7 @@
   // ---------- 启动 ----------
   if (token()) {
     showMain()
-    Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadLifts(), loadLayout(), loadLimits(), loadActivity()]).catch(function (e) {
+    Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()]).catch(function (e) {
       if (e.message !== '未登录') showMsg($('storageMsg'), e.message, 'err')
     })
     loadCleanup().catch(function () {})

@@ -3,10 +3,12 @@
 // 用法：BASE=http://gym-http-test:3000 DEV_LOGIN_TOKEN=xxx node test/smoke.js
 // 生产库保护：测试会清表，绝不能在 gym 上跑
 require('./_guard')
-const MODULES = ['system', 'member', 'booking', 'entry', 'admin', 'fitness', 'moment']
+const MODULES = ['system', 'member', 'booking', 'entry', 'admin', 'fitness', 'moment', 'rank']
 const INTERNAL = new Set([
   'LIFTS', 'bmiOf', 'oneRM', 'scoreBody', 'publicMe', 'isInitialized',
-  'markNoShows', 'remindClasses', 'remindExpiringCards'
+  'markNoShows', 'remindClasses', 'remindExpiringCards',
+  // rank.js 只有 rankSteps 是公开 action，其余是内部工具/需 admin 的写操作
+  'withRanges', 'normalizeMins', 'readSteps', 'describeSteps', 'saveSteps', 'resetSteps', 'clearCache'
 ])
 
 const BASE = (process.env.BASE || 'http://127.0.0.1:3000').replace(/\/$/, '')
@@ -53,6 +55,7 @@ const SAMPLE = {
   setBodyPublic: {},
   bodyTrend: {},
   leaderboard: {},
+  rankSteps: {},
   postMoment: {},
   momentDetail: {},
   deleteMoment: {},

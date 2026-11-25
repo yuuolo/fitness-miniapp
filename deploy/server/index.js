@@ -18,6 +18,7 @@ const features = require('./lib/features')
 const backup = require('./lib/backup')
 const liftItems = require('./lib/lift-items')
 const layout = require('./lib/layout')
+const rank = require('./lib/rank')
 
 // 管理页没有微信登录态，用一个虚拟管理员身份调用需要权限的模块函数
 const ADMIN_ME = { _id: 'admin-page', openid: 'admin-page', role: 'admin', nickName: '管理页', phone: '' }
@@ -104,10 +105,12 @@ const INTERNAL_EXPORTS = new Set([
   'markNoShows', 'remindClasses', 'remindExpiringCards', 'statusOf',
   // 这些只是 fitness.js 内部复用的小工具，不该注册成可被小程序直接调用的 action
   'sbdOf', 'sbdCountOf', 'sbdMissingOf', 'fatRange',
+  // rank.js 里除 rankSteps 之外都是内部工具/需 admin 的写操作，不能当公开 action
+  'withRanges', 'normalizeMins', 'readSteps', 'describeSteps', 'saveSteps', 'resetSteps', 'clearCache',
   // member.js 的资料完整度判定，只给下面的门禁逻辑用
   'profileMissing', 'profileReady', 'profileMissingText'
 ])
-const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions']
+const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank']
 const handlers = {}
 for (const name of MODULES) {
   const file = path.join(__dirname, 'lib', name + '.js')
@@ -519,6 +522,39 @@ app.put('/api/admin/features', requireAdmin, async (req, res) => {
   }
 })
 
+// ---------- 段位切点（管理页） ----------
+// 切点存在 config 表里，改完 5 秒生效。这是 F1「待验证」的落点：
+// 两周后按真实综合分分布回调切点，只改数据，不用重新发布小程序。
+app.get('/api/admin/rank-steps', requireAdmin, async (req, res) => {
+  try {
+    res.json({ code: 0, data: await rank.describeSteps() })
+  } catch (e) {
+    console.error('admin rank-steps read failed', e)
+    res.json({ code: 500, msg: '读取段位切点失败' })
+  }
+})
+
+app.put('/api/admin/rank-steps', requireAdmin, async (req, res) => {
+  try {
+    const mins = (req.body && req.body.mins) || null
+    const data = await rank.saveSteps({ me: ADMIN_ME, data: { mins } })
+    console.log('rank steps changed ->', JSON.stringify(data.mins))
+    res.json({ code: 0, data, msg: '已保存，5 秒内生效，无需重新发布小程序' })
+  } catch (e) {
+    res.json({ code: 400, msg: e.message })
+  }
+})
+
+app.post('/api/admin/rank-steps/reset', requireAdmin, async (req, res) => {
+  try {
+    const data = await rank.resetSteps({ me: ADMIN_ME })
+    console.log('rank steps reset ->', JSON.stringify(data.mins))
+    res.json({ code: 0, data, msg: '已恢复默认切点' })
+  } catch (e) {
+    res.json({ code: 400, msg: e.message })
+  }
+})
+
 // ---------- 运动记录管理（管理页） ----------
 app.get('/api/admin/activity', requireAdmin, async (req, res) => {
   try {
@@ -819,7 +855,9 @@ app.post('/api/admin/layout/link', requireAdmin, (req, res) => {
 // 资料未完善时仍然允许调用的 action：
 //   首页要能打开（拿 me / 布局 / 功能开关）、资料页要能保存、手机号要能授权绑定
 const PROFILE_FREE_ACTIONS = new Set([
-  'home', 'updateProfile', 'bindPhone', 'featureFlags', 'uploadLimits'
+  'home', 'updateProfile', 'bindPhone', 'featureFlags', 'uploadLimits',
+  // 段位切点只是一张常量表，不含会员数据；进页面先拉它，免得资料没填完时拿不到、段位画错
+  'rankSteps'
 ])
 
 app.post('/api', async (req, res) => {
