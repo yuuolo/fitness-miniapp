@@ -439,6 +439,22 @@ app.get('/admin', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'))
 })
 
+// ---------- 微信业务域名校验文件 ----------
+// web-view 只能打开小程序后台登记过的「业务域名」，登记时微信要求根目录能访问
+// https://<域名>/MP_verify_xxxx.txt。这里按根路径直出，文件放 server/public/verify/ 下即可，
+// 不用改反代配置（Caddy / 外层 nginx 都是整站反代到本服务）。
+const VERIFY_DIR = path.join(__dirname, 'public', 'verify')
+app.get(/^\/(MP_verify_[A-Za-z0-9_-]+\.txt)$/, (req, res) => {
+  const name = req.params[0]
+  const file = path.join(VERIFY_DIR, name)
+  if (!fs.existsSync(file)) {
+    return res.status(404).type('text/plain; charset=utf-8')
+      .send('校验文件未上传：请把微信后台下载的 ' + name + ' 放到 server/public/verify/ 后重启服务')
+  }
+  res.type('text/plain; charset=utf-8').setHeader('cache-control', 'no-store')
+  res.sendFile(file)
+})
+
 // ---------- 游戏页（H5，公开） ----------
 // 由 deploy/scripts/sync-game.sh 从 docs/ 同步到 public/game/（index.html + rogue-sprites-lib.js）。
 // 放在主域名的 /game/ 下：省一张证书、省一条 nginx 反代，web-view 业务域名也能直接复用。
