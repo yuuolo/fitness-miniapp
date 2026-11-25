@@ -25,3 +25,12 @@ deploy/.env
 project.miniapp.json
 miniprogram/app.miniapp.json
 i18n/
+miniapp/
+
+# 调试期间的一次性截图（正式设计图在 docs/ui/）
+docs/_shot-*.png
+
+# 工具脚本的临时产物
+/manual-backups/
+/backups/
+/.tmp/

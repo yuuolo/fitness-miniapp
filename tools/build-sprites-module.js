@@ -1,5 +1,5 @@
 // 一次性工具：把 docs/rogue-sprites-lib.js 转成小程序可 require 的模块
-// 用法：node scripts/build-sprites-module.js
+// 用法：node tools/build-sprites-module.js
 const fs = require('fs')
 const path = require('path')
 
@@ -20,7 +20,7 @@ const uniq = [...new Set(names)]
 
 const header = [
   '// 炼体者 · 程序化素材库（小程序版）',
-  '// 由 scripts/build-sprites-module.js 从 docs/rogue-sprites-lib.js 生成，不要手改。',
+  '// 由 tools/build-sprites-module.js 从 docs/rogue-sprites-lib.js 生成，不要手改。',
   '// 仅去掉 HTML demo 画廊用的 makeCell（依赖 document），绘制函数签名与 H5 完全一致：',
   '//   fn(ctx, cx, cy, size, t, opts)',
   ''

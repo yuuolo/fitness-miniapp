@@ -10,6 +10,9 @@
   bindtouchcancel="onTouchEnd"
 ></canvas>
 
+<!-- 帧数诊断（真机定位用）：数字在涨=JS 循环活着；canvas 冻结但它在涨=呈现问题 -->
+<text wx:if="{{fcnt}}" class="fcnt">F:{{fcnt}}</text>
+
 <!-- HUD：整层不拦截触摸，只有按钮可点 -->
 <view class="hud" wx:if="{{hud.floor}}" style="padding-top:{{safeTop}}px">
   <view class="row-top">

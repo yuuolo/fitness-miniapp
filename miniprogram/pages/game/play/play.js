@@ -15,7 +15,9 @@ Page({
     start: {},
     bag: null,
     dead: null,
-    talents: []
+    talents: [],
+    // 帧数诊断条：engine 每 60 帧经 HOST.ui 推一次（真机排查卡顿用，默认不显示）
+    fcnt: 0
   },
 
   onLoad(query) {
@@ -128,8 +130,8 @@ Page({
   },
 
   onUnload() {
-    // 先停帧循环再断引用，避免页面销毁后仍有 setData
-    if (this.engine) this.engine.pause()
+    // destroy：停帧链并清掉引擎内部的自愈看门狗定时器，避免页面销毁后仍有 setData / 空转 interval
+    if (this.engine) this.engine.destroy()
     this.engine = null
   }
 })

@@ -1,8 +1,8 @@
 // 本地业务流程测试：node test/run.js
 const assert = require('assert')
 const { store, ctx, sent, unsubscribed, setWxacodeFail } = require('./mock-cloud')
-const api = require('../cloudfunctions/api/index')
-const templates = require('../cloudfunctions/api/templates')
+const api = require('../api/index')
+const templates = require('../api/templates')
 
 templates.bookingSuccess.id = 'T_BOOK'
 templates.classReminder.id = 'T_CLASS'

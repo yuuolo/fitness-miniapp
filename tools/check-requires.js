@@ -2,7 +2,7 @@
 const fs = require('fs')
 const path = require('path')
 
-const MP = 'C:/Users/yuuolo/Documents/deepseek/fitness-miniapp/miniprogram'
+const MP = path.join(__dirname, '..', 'miniprogram')
 
 const files = []
 function walk(d) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// scripts/check.js 的自测：故意制造问题，确认检查器真的能抓到。
+// tools/check.js 的自测：故意制造问题，确认检查器真的能抓到。
 //
-//   node scripts/check.selftest.js
+//   node tools/check.selftest.js
 //
 // 如果这个自测通过但 check.js 报错，说明代码真的有问题；
 // 如果自测失败，说明检查器失灵，需要先修检查器。

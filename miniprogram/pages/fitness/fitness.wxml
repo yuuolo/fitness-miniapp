@@ -27,7 +27,7 @@
     <view wx:if="{{rank}}" class="card lv-card">
       <view class="between">
         <view class="row lv-head">
-          <view class="lv-badge {{rank.cur.lv === 10 ? 'lv-badge-10' : ''}}">LV{{rank.cur.lv}}</view>
+          <view class="lv-badge-wrap"><lv-badge level="{{rank.cur.lv}}" /></view>
           <view class="lv-head-text">
             <view class="lv-title">{{rank.cur.title}}</view>
             <view class="muted">综合评分 {{score}} 分</view>

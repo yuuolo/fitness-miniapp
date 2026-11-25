@@ -95,7 +95,9 @@
   @keyframes tin { from { opacity:0; transform:translateY(-8px);} to { opacity:1; transform:none;} }
 
   /* ---- 全屏覆盖层 ---- */
-  .ovl { position:fixed; inset:0; background:rgba(8,10,13,.82); display:flex; align-items:center; justify-content:center; z-index:10; backdrop-filter:blur(3px); }
+  .ovl { position:fixed; top:0; right:0; bottom:0; left:0; background:rgba(8,10,13,.82); display:flex; align-items:center; justify-content:center; z-index:10; -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); }
+  /* 真机错误横幅：z-index 压过一切 UI */
+  #errBanner { position:fixed; top:0; left:0; right:0; z-index:99; background:#7a1f1f; color:#ffd9d9; font:11px/1.5 Menlo,Consolas,monospace; padding:7px 9px; white-space:pre-wrap; word-break:break-all; max-height:45vh; overflow:auto; display:none; }
   body.light .ovl { background:rgba(240,238,232,.88); }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:26px 30px; max-width:400px; width:calc(100vw - 40px); max-height:86vh; overflow:auto; }
   .card h1 { font-size:22px; margin-bottom:4px; letter-spacing:1px; }
@@ -212,14 +214,31 @@
 <script src="rogue-sprites-lib.js"></script>
 <script>
 'use strict'
-window.onerror = function (m, s, l, c) { document.title = 'ERR|' + m + ' @' + l + ':' + c; return false }
+/* 真机错误显示器：任何异常都画成红色横幅（旧机型的 title 看不见），避免静默冻结 */
+function showErr (tag, e) {
+  try {
+    const msg = String((e && (e.stack || e.message)) || e).slice(0, 500)
+    const el = document.getElementById('errBanner') || (() => { const d = document.createElement('div'); d.id = 'errBanner'; (document.body || document.documentElement).appendChild(d); return d })()
+    el.style.display = 'block'
+    el.textContent = (el.textContent ? el.textContent + '\n———\n' : '⚠ 游戏异常（请截图反馈）\n') + tag + ': ' + msg
+    document.title = 'ERR|' + msg.slice(0, 90)
+  } catch (_) {}
+}
+window.addEventListener('error', ev => showErr('window @' + (ev.lineno || '?') + ':' + (ev.colno || '?'), ev.error || ev.message))
+window.addEventListener('unhandledrejection', ev => showErr('promise', ev.reason))
 /* ================= 基础 ================= */
 const isLight = new URLSearchParams(location.search).get('theme') === 'light'
 if (isLight) document.body.classList.add('light')
 const cv = document.getElementById('game'), ctx = cv.getContext('2d')
 const DPR = Math.min(2, window.devicePixelRatio || 1)
 let W = 0, H = 0
-function resize () { W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); if (typeof clampWorld === 'function') clampWorld() }
+function resize () {
+  // iOS 微信 WebView 在工具栏收起/视觉视口变化时会瞬时上报 0 或极小尺寸，
+  // 若此时 resize 会把 W/H 打成 0 并把所有实体钳到 (20,70)（表现：角色卡死左上角）——直接忽略这次事件
+  const w = innerWidth, h = innerHeight
+  if (!(w >= 100 && h >= 120)) return
+  W = w; H = h; cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); if (typeof clampWorld === 'function') clampWorld()
+}
 addEventListener('resize', resize); resize()
 // 横竖屏切换 / 窗口变化：把实体钳回新视口范围（避免刷出屏外）
 function clampWorld () {
@@ -1992,20 +2011,26 @@ function render () {
 let last = performance.now()
 function frame (now) {
   if (STOP) return
-  const dt = Math.min(0.033, (now - last) / 1000); last = now
-  // 命中顿帧：短暂冻结物理（渲染继续），只影响实时模式，仿真不受影响
-  if (HITSTOP > 0) { HITSTOP -= dt; render(); requestAnimationFrame(frame); return }
-  for (let i = 0; i < SIM; i++) update(dt)
-  if (state === 'dying') {        // 倒下动作计时，结束弹结算（特效/尸体继续衰减）
-    P.dieT -= dt
-    for (let i = FX.length - 1; i >= 0; i--) { FX[i].t += dt; if (FX[i].t > (FX[i].life || 0.3)) FX.splice(i, 1) }
-    for (let i = FL.length - 1; i >= 0; i--) { FL[i].t += dt; FL[i].y -= 26 * dt; if (FL[i].t > 0.9) FL.splice(i, 1) }
-    for (let i = PT.length - 1; i >= 0; i--) { const p = PT[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.t > p.life) PT.splice(i, 1) }
-    for (let i = CORPSES.length - 1; i >= 0; i--) { CORPSES[i].t += dt; if (CORPSES[i].t > 1.1) CORPSES.splice(i, 1) }
-    if (P.dieT <= 0) finishDeath()
+  try {
+    const dt = Math.min(0.033, (now - last) / 1000); last = now
+    // 命中顿帧：短暂冻结物理（渲染继续），只影响实时模式，仿真不受影响
+    if (HITSTOP > 0) { HITSTOP -= dt; render(); requestAnimationFrame(frame); return }
+    for (let i = 0; i < SIM; i++) update(dt)
+    if (state === 'dying') {        // 倒下动作计时，结束弹结算（特效/尸体继续衰减）
+      P.dieT -= dt
+      for (let i = FX.length - 1; i >= 0; i--) { FX[i].t += dt; if (FX[i].t > (FX[i].life || 0.3)) FX.splice(i, 1) }
+      for (let i = FL.length - 1; i >= 0; i--) { FL[i].t += dt; FL[i].y -= 26 * dt; if (FL[i].t > 0.9) FL.splice(i, 1) }
+      for (let i = PT.length - 1; i >= 0; i--) { const p = PT[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.t > p.life) PT.splice(i, 1) }
+      for (let i = CORPSES.length - 1; i >= 0; i--) { CORPSES[i].t += dt; if (CORPSES[i].t > 1.1) CORPSES.splice(i, 1) }
+      if (P.dieT <= 0) finishDeath()
+    }
+    render()
+    requestAnimationFrame(frame)
+  } catch (e) {
+    showErr('frame @' + (e && e.lineNumber || '?'), e)
+    last = now
+    requestAnimationFrame(frame)   // 不因异常中断循环；横幅持续可见便于真机反馈
   }
-  render()
-  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
 
@@ -2029,6 +2054,22 @@ $('mBank').textContent = '◆ ' + SAVE.bank
 // mock 分支同步套用（供 ?mock=1&bot=1&sim=N 仿真），真实分支异步换会话后刷新开始页
 renderStartInfo()
 const dataReady = initData()
+
+/* ================= 真机诊断条 ================= */
+// 真实模式或 ?dbg=1 时显示：状态 / 画布尺寸 / 视口 / P 位置 / 怪物数 / 摇杆，用于远程定位真机问题
+setInterval(() => {
+  if (typeof DATA === 'undefined' || (DATA.mode !== 'real' && !Q.get('dbg'))) return
+  let el = document.getElementById('dbgChip')
+  if (!el) {
+    el = document.createElement('div'); el.id = 'dbgChip'
+    el.style.cssText = 'position:fixed;left:8px;bottom:110px;z-index:9;pointer-events:none;font:10px/1.4 Menlo,Consolas,monospace;color:#9fe8a0;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:6px;white-space:pre;'
+    document.body.appendChild(el)
+  }
+  const vv = window.visualViewport
+  el.textContent = 'st=' + state + ' W×H=' + W + '×' + H + ' iW×iH=' + innerWidth + '×' + innerHeight +
+    ' vv=' + (vv ? Math.round(vv.width) + '×' + Math.round(vv.height) : '-') +
+    ' P=' + Math.round(P.x) + ',' + Math.round(P.y) + ' M=' + M.length + ' joy=' + (joy ? 1 : 0)
+}, 500)
 
 /* ================= 调试启动 ================= */
 if (Q.get('floor')) floor = +Q.get('floor')

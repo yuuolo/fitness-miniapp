@@ -1,5 +1,5 @@
 // 炼体者 · 程序化素材库（小程序版）
-// 由 scripts/build-sprites-module.js 从 docs/rogue-sprites-lib.js 生成，不要手改。
+// 由 tools/build-sprites-module.js 从 docs/rogue-sprites-lib.js 生成，不要手改。
 // 仅去掉 HTML demo 画廊用的 makeCell（依赖 document），绘制函数签名与 H5 完全一致：
 //   fn(ctx, cx, cy, size, t, opts)
 const clamp01 = v => Math.min(1, Math.max(0, v))

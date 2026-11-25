@@ -1,6 +1,6 @@
 // 炼体者 · 战斗引擎（小程序版）
 //
-// 由 scripts/build-engine-module.js 从 docs/rogue-game-m1.html 迁移而来。
+// 由 tools/build-engine-module.js 从 docs/rogue-game-m1.html 迁移而来。
 // 业务逻辑与 H5 完全一致；差异只在宿主层（canvas 注入、无 DOM、无 WebAudio、触摸代替键盘）。
 // **迁移之后以本文件为准**，不要再跑脚本覆盖。
 //
@@ -291,10 +291,15 @@ function weaponSys (kind) {
 }
 async function apiPost (action, data) {
   const r = await HOST.request({ action, data: data || {} })
-  let j = null
-  try { j = await r.json() } catch (e) { throw new Error('接口返回不是 JSON') }
-  if (!j || j.code !== 0) throw new Error((j && j.msg) || ('接口失败 HTTP ' + r.status))
-  return j.data
+  // 双契约：H5 fetch 返回 Response（要 .json() 解包）；
+  // 小程序 api.call 直接 resolve 业务数据（code!==0 已在内部 reject 成 Error）
+  if (r && typeof r.json === 'function') {
+    let j = null
+    try { j = await r.json() } catch (e) { throw new Error('接口返回不是 JSON') }
+    if (!j || j.code !== 0) throw new Error((j && j.msg) || ('接口失败 HTTP ' + r.status))
+    return j.data
+  }
+  return r
 }
 function updateDataChip () {
   const el = $('hData'); if (!el) return
@@ -410,7 +415,12 @@ function mockSnapshot (bonus) {
     ]
   }
 }
+let INITD = false
 async function initData () {
+  // 幂等守卫：start() 与模块底部各调一次（H5 遗留），只允许真正执行一次，
+  // 避免双倍快照请求与重复 toast
+  if (INITD) return
+  INITD = true
   // 模拟模式：?mock=1&score=82 —— 演示完整「天赋来自身体数据」链路，无需后端
   if (Q.get('mock')) {
     DATA.mode = 'mock'
@@ -419,7 +429,27 @@ async function initData () {
     return
   }
   const ticket = Q.get('t')
-  if (!ticket) { renderStartInfo(); return }   // 无票：本地体态（M1 行为）
+  if (!ticket) {
+    // 原生页路径：小程序登录态直连（/api 每次调用都由 code 解出会员身份）。
+    // gameSnapshot/gameSaveGet/gameSavePut 服务端只依赖 me，不需要票会话；
+    // DATA.session 用占位值满足引擎内部守卫（refreshData/cloudSave），服务端不读它。
+    try {
+      const s = await apiPost('gameSnapshot', {})
+      DATA.session = 'native-login'; DATA.mode = 'real'
+      applySnapshot(s)
+      if (!s.ready) toast('📡 还没有身体数据，天赋保持中性 · 建议先在小程序录入体测')
+      else toast('📡 已接入真实身体数据 · ' + DATA.name + ' ' + DATA.score + ' 分 · ' + DATA.title)
+      if (s.save && s.save.data && s.save.data.bestFloor > 0) toast('☁ 云端存档：最佳第 ' + s.save.data.bestFloor + ' 层')
+      mergeCloudSave(s.save)
+      if (runOfSave()) toast('☁ 上次没打完：第 ' + runOfSave().floor + ' 层可继续（装备与背包已在存档里）')
+    } catch (e) {
+      DATA.mode = 'local'
+      console.warn('DATA-ERR|' + e.message)
+      toast('📡 真实数据链路不可用，已使用本地体态：' + e.message)
+    }
+    renderStartInfo()
+    return
+  }
   try {
     const ex = await apiPost('gameSessionExchange', { token: ticket })
     DATA.session = ex.session; DATA.save = ex.save || null
@@ -557,7 +587,16 @@ const SFX = {
 
 let joy = null // {ox,oy,dx,dy}
 // 摇杆输入由页面 bindtouch* 调 onPointerDown/Move/Up 转发（见文件末尾导出）
-function onPointerDown (x, y) { joy = { ox: x, oy: y, dx: 0, dy: 0 } }
+function onPointerDown (x, y) {
+  // 触摸即复活：用户能摸到屏幕 = 页面必然可见。若因 onShow 未触发（开发者工具焦点切换、
+  // iOS 生命周期怪癖）导致 pause 后卡在 STOP=true，这里直接把帧链拉起来，杜绝无声冻结
+  if (STOP && STARTED) {
+    STOP = false
+    last = Date.now()
+    scheduleFrame()
+  }
+  joy = { ox: x, oy: y, dx: 0, dy: 0 }
+}
 function onPointerMove (x, y) { if (joy) { joy.dx = x - joy.ox; joy.dy = y - joy.oy } }
 function onPointerUp () { joy = null }
 function inputDir () {
@@ -1804,28 +1843,91 @@ function render () {
     ctx.fillStyle = 'rgba(255,255,255,0.3)'
     ctx.beginPath(); ctx.arc(joy.ox + (l ? joy.dx / l * cl : 0), joy.oy + (l ? joy.dy / l * cl : 0), 14, 0, 7); ctx.fill()
   }
-  ctx.restore()
+  // —— 真机诊断条：帧数持续增长=循环存活；冻结不动=调度链死亡（截图定位用） ——
+  FRAMES++
+  try {
+    ctx.fillStyle = 'rgba(140,255,160,.7)'
+    ctx.font = '10px sans-serif'
+    ctx.fillText('F:' + FRAMES + ' st:' + state + ' P:' + Math.round(P.x) + ',' + Math.round(P.y) + ' E:' + FRAME_ERR, 8, 14)
+  } catch (_) {}
+  // 每 60 帧把帧数推到 WXML（setData 通道与 canvas 上屏无关）：
+  // 若 WXML 数字在涨而 canvas 冻结 → JS 循环活着，是 canvas 呈现问题；若都不动 → 调度链死亡
+  if (FRAMES % 60 === 1) { try { HOST.ui({ fcnt: FRAMES }) } catch (_) {} }
   hud()
 }
 
 /* ================= 主循环 ================= */
 let last = Date.now()
+let FRAME_ERR = 0
+// —— 帧链调度守卫：无论调度源（canvas rAF / setTimeout）哪一环被系统吞掉，
+//    下方 watchdog 都会在 ≤1.6s 内自动续链，杜绝「画面永久冻结」这类静默死亡 ——
+let FRAMES = 0               // 已渲染帧数（画在画面上，真机冻结时可直接看出循环是否存活）
+let SCHED_PENDING = false    // 已有一帧在排队（防止重复链导致双倍速度）
+let SCHED_AT = 0             // 排队时刻（用于识别「回调被吞、pending 卡死」）
+function scheduleFrame () {
+  if (SCHED_PENDING || STOP || !STARTED) return
+  SCHED_PENDING = true
+  SCHED_AT = Date.now()
+  HOST.raf(now => {
+    SCHED_PENDING = false
+    frame(now)
+  })
+}
+let WATCHDOG = null
+// 暂停提示：画一帧覆盖层，让「页面被 onHide 暂停」可见（而不是无声冻结）
+function drawPaused () {
+  try {
+    ctx.save()
+    ctx.fillStyle = 'rgba(8,10,13,.55)'
+    ctx.fillRect(0, H / 2 - 34, W, 68)
+    ctx.fillStyle = '#e8c060'
+    ctx.font = '14px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('⏸ 已暂停 · 点按屏幕继续', W / 2, H / 2 + 5)
+    ctx.restore()
+  } catch (_) {}
+}
+function startWatchdog () {
+  if (WATCHDOG) return
+  WATCHDOG = setInterval(() => {
+    if (STOP) return
+    const now = Date.now()
+    if (SCHED_PENDING) {
+      // 排队超过 1.5s 仍未执行：回调被系统吞了，放弃这次排队重新调度
+      if (now - SCHED_AT > 1500) SCHED_PENDING = false
+      else return
+    }
+    if (now - last > 1000) scheduleFrame()   // 帧链断了（last 长时间未刷新）→ 自动复活
+  }, 600)
+}
 function frame (now) {
   if (STOP) return
-  const dt = Math.min(0.033, (now - last) / 1000); last = now
-  // 命中顿帧：短暂冻结物理（渲染继续），只影响实时模式，仿真不受影响
-  if (HITSTOP > 0) { HITSTOP -= dt; render(); HOST.raf(frame); return }
-  for (let i = 0; i < SIM; i++) update(dt)
-  if (state === 'dying') {        // 倒下动作计时，结束弹结算（特效/尸体继续衰减）
-    P.dieT -= dt
-    for (let i = FX.length - 1; i >= 0; i--) { FX[i].t += dt; if (FX[i].t > (FX[i].life || 0.3)) FX.splice(i, 1) }
-    for (let i = FL.length - 1; i >= 0; i--) { FL[i].t += dt; FL[i].y -= 26 * dt; if (FL[i].t > 0.9) FL.splice(i, 1) }
-    for (let i = PT.length - 1; i >= 0; i--) { const p = PT[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.t > p.life) PT.splice(i, 1) }
-    for (let i = CORPSES.length - 1; i >= 0; i--) { CORPSES[i].t += dt; if (CORPSES[i].t > 1.1) CORPSES.splice(i, 1) }
-    if (P.dieT <= 0) finishDeath()
+  try {
+    const dt = Math.min(0.033, (now - last) / 1000); last = now
+    // 命中顿帧：短暂冻结物理（渲染继续），只影响实时模式，仿真不受影响
+    if (HITSTOP > 0) { HITSTOP -= dt; render(); scheduleFrame(); return }
+    for (let i = 0; i < SIM; i++) update(dt)
+    if (state === 'dying') {        // 倒下动作计时，结束弹结算（特效/尸体继续衰减）
+      P.dieT -= dt
+      for (let i = FX.length - 1; i >= 0; i--) { FX[i].t += dt; if (FX[i].t > (FX[i].life || 0.3)) FX.splice(i, 1) }
+      for (let i = FL.length - 1; i >= 0; i--) { FL[i].t += dt; FL[i].y -= 26 * dt; if (FL[i].t > 0.9) FL.splice(i, 1) }
+      for (let i = PT.length - 1; i >= 0; i--) { const p = PT[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.t > p.life) PT.splice(i, 1) }
+      for (let i = CORPSES.length - 1; i >= 0; i--) { CORPSES[i].t += dt; if (CORPSES[i].t > 1.1) CORPSES.splice(i, 1) }
+      if (P.dieT <= 0) finishDeath()
+    }
+    render()
+    scheduleFrame()
+  } catch (e) {
+    // 单帧异常不再断链：画在画面上（真机 vConsole 可能看不到），循环继续
+    FRAME_ERR++
+    console.error('frame error', e)
+    try {
+      ctx.setFontSize && ctx.setFontSize(12)
+      ctx.fillStyle = '#ff8888'; ctx.fillText('⚠ ' + (e.message || e) + ' ×' + FRAME_ERR, 12, 24)
+    } catch (_) {}
+    last = now
+    scheduleFrame()
   }
-  render()
-  HOST.raf(frame)
 }
 
 /* ================= 启动（页面 onReady 拿到 canvas 后调用一次） ================= */
@@ -1838,7 +1940,8 @@ function start () {
   if (MUTED) $('btnMute').textContent = '🔇'
   renderStartInfo()
   initData()
-  HOST.raf(frame)
+  startWatchdog()     // 秒级自愈看门狗：任何原因导致的帧链断裂都会被自动续上
+  scheduleFrame()
 }
 
 /* ================= 调试启动 ================= */
@@ -1910,12 +2013,20 @@ if (Q.get('sim')) {
     start,
     resize,
     // 页面切后台/被盖住时暂停，回来再续（避免后台空转渲染）
-    pause: () => { STOP = true },
+    pause: () => {
+      if (STOP) return
+      STOP = true
+      drawPaused()          // 画面上留可见提示；触摸屏幕（onPointerDown）会自动复活
+    },
     resume: () => {
       if (!STOP) return
       STOP = false
       last = Date.now()
-      HOST.raf(frame)
+      scheduleFrame()
+    },
+    destroy: () => {           // 页面卸载：停看门狗 + 停帧链，页面可置空 engine 引用
+      STOP = true
+      if (WATCHDOG) { clearInterval(WATCHDOG); WATCHDOG = null }
     },
     // 输入
     onPointerDown,

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 小程序静态自检：不需要微信开发者工具，也不需要连服务器。
 //
-//   node scripts/check.js
+//   node tools/check.js
 //
 // 检查项：
 //   1. 所有 .json 文件可解析
@@ -181,7 +181,7 @@ function check(root) {
   const serverActions = () => {
     const actions = new Set()
     // 只统计真正的 action 模块；common/db/cron/notify/templates/lift-items 是内部工具
-    const MODULES = ['system', 'member', 'booking', 'entry', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions']
+    const MODULES = ['system', 'member', 'booking', 'entry', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'game']
     const internal = new Set([
       'LIFTS', 'bmiOf', 'oneRM', 'scoreBody', 'publicMe', 'isInitialized',
       'markNoShows', 'remindClasses', 'remindExpiringCards', 'statusOf',
@@ -190,7 +190,10 @@ function check(root) {
     ])
     for (const file of fs.readdirSync(SERVER_LIB).filter(f => f.endsWith('.js'))) {
       if (!MODULES.includes(file.slice(0, -3))) continue
+      // 先去掉注释：导出列表里常有「// 说明」插在中间，会把 key 变成注释+函数名
       const text = read(path.join(SERVER_LIB, file))
+        .replace(/\/\/[^\n]*/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
       const start = /module\.exports\s*=\s*\{/.exec(text)
       if (!start) continue
       let i = start.index + start[0].length

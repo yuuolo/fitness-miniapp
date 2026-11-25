@@ -2,7 +2,7 @@
 const fs = require('fs')
 const path = require('path')
 
-const MP = 'C:/Users/yuuolo/Documents/deepseek/fitness-miniapp/miniprogram'
+const MP = path.join(__dirname, '..', 'miniprogram')
 const VOID = new Set(['image', 'input', 'icon', 'progress', 'switch', 'slider', 'textarea',
   'audio', 'video', 'camera', 'live-player', 'live-pusher', 'map', 'canvas', 'web-view',
   'ad', 'official-account', 'open-data', 'cover-image', 'radio', 'checkbox'])

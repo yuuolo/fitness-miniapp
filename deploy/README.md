@@ -53,27 +53,35 @@ services:
 ```
 deploy/
   docker-compose.yml            db + server（+ 可选的 caddy）
+  docker-compose.staging.yml    体验版测试环境（独立库 gym_staging、端口 8081）
   docker-compose.override.yml   server 映射到宿主机 80，caddy 不启动
   Caddyfile                     备用：没有现成反代时由 Caddy 自动申请证书
-  .env.example                  环境变量样例
   server/
     index.js                    HTTP 入口：登录、action 路由、上传、媒体、定时任务
     schema.sql                  PostgreSQL 表结构（幂等，启动时自动执行）
     lib/system.js               初始化与示例数据
-    lib/member.js               资料、我的卡、首页
-    lib/booking.js              约课、娱乐预约、取消
-    lib/entry.js                入场码生成与核验
-    lib/admin.js                员工与管理员操作
-    lib/fitness.js              身体/力量/运动数据、排行榜
+    lib/member.js               资料、首页、角色
+    lib/admin.js                员工与管理员操作、功能开关、首页布局、存储
+    lib/fitness.js              身体/力量/运动数据、体测报告解析
     lib/moment.js               健身友圈、海报小程序码
+    lib/competition.js          竞赛与竞赛榜（含炼体者闯关赛登记）
+    lib/challenge.js            会员挑战（约战、裁判、视频、判决）
+    lib/subscriptions.js        订阅票（内容更新提醒）
+    lib/game.js                 炼体者数据链路（票据、会话、快照、存档）
+    lib/rank.js                 段位切点
     lib/cron.js                 定时任务
-    lib/notify.js               订阅消息
+    lib/notify.js               订阅消息发送
     lib/templates.js            订阅消息模板映射
     lib/common.js / db.js       公共工具、行映射、连接池
-    test/run.js                 集成测试（55 项断言）
+    test/                       集成测试（独立测试库）
+  ocr/                          体测报告识别服务
   client-api-http.js            早期示例封装（已由 miniprogram/utils/api.js 取代）
-  scripts/                      prepare.ps1 / setup-server.sh 等部署辅助脚本
+  scripts/                      部署、备份、审计、验证脚本
+  scripts/oneoff/               历史一次性脚本（仅存档）
 ```
+
+> 本目录全部在小程序包外：`project.config.json` 的 `miniprogramRoot` 只指向 `miniprogram/`，
+> 改后端、脚本、文档都不会影响小程序体积，也不需要重新上传。
 
 ## 环境变量（/opt/gym/.env）
 
@@ -544,7 +552,7 @@ OCR_TIMEOUT=20000
 ### 配色
 
 所有颜色走 `miniprogram/app.wxss` 里的 27 个设计变量，页面样式只用 `var()`，
-不再写死色值（`scripts/check-wxss-health.js` 会检查是否有残留）：
+不再写死色值（`tools/check-wxss-health.js` 会检查是否有残留）：
 
 | 类别 | 变量 |
 | --- | --- |
@@ -588,14 +596,14 @@ OCR_TIMEOUT=20000
 ### 自查工具
 
 ```bash
-node scripts/check.js                # 页面/绑定/action 一致性
-node scripts/check-wxss-health.js    # 变量引用、括号、硬编码色值
-node scripts/check-wxml-health.js    # 重复属性、{{ }} 成对、内联 style
-node scripts/find-unstyled-classes.js # 用了但没样式的类（抓过排行榜 tabs 的问题）
-node scripts/analyze-ui.js           # 颜色/圆角/字号/类复用统计
-node scripts/browser/palette-preview.js  # 生成配色样张
-node scripts/browser/dark-preview.js     # 生成浅色/深色对比图
-node scripts/browser/before-after.js     # 生成改造前后对比图
+node tools/check.js                # 页面/绑定/action 一致性
+node tools/check-wxss-health.js    # 变量引用、括号、硬编码色值
+node tools/check-wxml-health.js    # 重复属性、{{ }} 成对、内联 style
+node tools/find-unstyled-classes.js # 用了但没样式的类（抓过排行榜 tabs 的问题）
+node tools/analyze-ui.js           # 颜色/圆角/字号/类复用统计
+node tools/browser/palette-preview.js  # 生成配色样张
+node tools/browser/dark-preview.js     # 生成浅色/深色对比图
+node tools/browser/before-after.js     # 生成改造前后对比图
 ```
 
 ## 常见问题

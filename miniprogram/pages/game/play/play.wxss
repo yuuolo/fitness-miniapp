@@ -557,3 +557,14 @@ page {
   color: #6B645C;
   background: rgba(255, 255, 255, 0.08);
 }
+
+/* 帧数诊断条（真机定位用，随 fcnt 出现） */
+.fcnt {
+  position: fixed;
+  right: 12rpx;
+  bottom: 8rpx;
+  font-size: 20rpx;
+  color: rgba(140, 255, 160, .6);
+  z-index: 99;
+  pointer-events: none;
+}

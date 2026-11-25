@@ -5,7 +5,7 @@
 // 转换只做「宿主 API 替换 + 包装成工厂函数」，业务逻辑一行不动；
 // 之后所有维护都直接改 engine.js，不要重跑本脚本（会覆盖手改）。
 //
-// 用法：node scripts/build-engine-module.js
+// 用法：node tools/build-engine-module.js
 const fs = require('fs')
 const path = require('path')
 
@@ -100,7 +100,7 @@ const names = exportLine[1].split(',').map(s => s.trim()).filter(Boolean)
 
 const header = `// 炼体者 · 战斗引擎（小程序版）
 //
-// 由 scripts/build-engine-module.js 从 docs/rogue-game-m1.html 迁移而来。
+// 由 tools/build-engine-module.js 从 docs/rogue-game-m1.html 迁移而来。
 // 业务逻辑与 H5 完全一致；差异只在宿主层（canvas 注入、无 DOM、无 WebAudio、触摸代替键盘）。
 // **迁移之后以本文件为准**，不要再跑脚本覆盖。
 //

@@ -123,10 +123,27 @@ function createHost(opts) {
       return Promise.reject(new Error('未配置后端请求'))
     },
 
-    // ---- 帧循环：小程序 canvas node 自带 requestAnimationFrame ----
+    // ---- 帧循环 ----
+    // ⚠ 微信真机的调度源都不可单独信任：
+    //   · canvas.requestAnimationFrame：iOS 在 onHide/onShow、页面切换后会静默丢弃回调（不报错，链条断掉）
+    //   · setTimeout：PC/工具上稳定，但部分 iOS 环境与屏幕合成存在同步风险
+    //   策略：每帧优先挂 canvas rAF（它能保证与合成器同步上屏），同时挂 300ms 看门狗——
+    //   rAF 正常回调就清掉看门狗；rAF 被吞（无回调）则由看门狗用 setTimeout 接管。
+    //   引擎侧另有秒级自愈看门狗（见 engine.js scheduleFrame），双保险。
     raf(fn) {
-      if (host.canvas && typeof host.canvas.requestAnimationFrame === 'function') {
-        return host.canvas.requestAnimationFrame(fn)
+      const c = this.canvas
+      if (c && typeof c.requestAnimationFrame === 'function') {
+        let done = false
+        let watch = null
+        const finish = t => {
+          if (done) return
+          done = true
+          if (watch) clearTimeout(watch)
+          fn(typeof t === 'number' && t > 0 ? t : Date.now())
+        }
+        try { c.requestAnimationFrame(t => finish(t)) } catch (e) { /* 看门狗兜底 */ }
+        watch = setTimeout(() => finish(Date.now()), 300)
+        return
       }
       return setTimeout(() => fn(Date.now()), 16)
     },

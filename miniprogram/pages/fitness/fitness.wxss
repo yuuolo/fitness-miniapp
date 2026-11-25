@@ -174,24 +174,17 @@
 /* ============================================================
    段位卡（F2）
    颜色全部走 app.wxss 变量，深色模式自动切换。
-   唯一需要动脑的一处是 LV 徽章的字色：用 var(--surface) 而不是 #fff ——
-   浅色下 surface 是白（深橙底 + 白字），深色下 surface 是深色（浅橙底 + 深字），
-   一个变量两种模式都保持足够对比；写死 #fff 会在深色下变成浅橙底 + 白字，看不清。
+   LV 徽标已改为 <lv-badge> 组件（canvas 程序化绘制，见 utils/lv-badge.js）：
+   这里只负责给容器一个尺寸，徽标本身的配色/描边/字色由算法按段位决定，
+   深浅色由组件读系统主题自动重绘，不需要 CSS 参与。
    ============================================================ */
 .lv-head { flex: 1; min-width: 0; }
 
-.lv-badge {
+/* 104rpx 方块 = 组件画布尺寸；尺寸由宿主控制，组件内部不写死宽高 */
+.lv-badge-wrap {
   width: 104rpx; height: 104rpx; flex: none;
   margin-right: 20rpx;
-  border-radius: var(--r-md);
-  background: var(--brand-strong);
-  color: var(--surface);
-  font-size: 36rpx; font-weight: 500;
-  letter-spacing: -1rpx;
-  display: flex; align-items: center; justify-content: center;
 }
-/* LV10 是四个字符，104rpx 方框里用 36rpx 会贴边，单独降一档 */
-.lv-badge-10 { font-size: 28rpx; letter-spacing: -1.5rpx; }
 
 .lv-head-text { min-width: 0; }
 .lv-title {

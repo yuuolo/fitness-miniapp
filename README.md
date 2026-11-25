@@ -4,7 +4,7 @@
 这一阶段**不接在线支付**：会员在前台线下付款，由前台在小程序里开卡。
 
 > 后端已从「微信云开发」全量迁移到自建服务（2026-11）。云函数版本仍保留在 `cloudfunctions/` 作为回滚参考，
-> 小程序侧云开发封装保留为 `miniprogram/utils/api-cloud.js`。
+> 小程序侧的云开发请求封装备份在 `cloudfunctions/legacy/api-cloud.js`。
 
 ## 功能
 
@@ -28,36 +28,52 @@
 
 ## 目录
 
-```
-miniprogram/                小程序前端
-  pages/                    会员页面：首页、约课、娱乐、我的、入场码、会员卡、我的预约、健身数据、友圈
-  pages/staff/              员工页面：工作台、排课、上课名单、娱乐核销、会员、卡种、娱乐项目、录入数据
-  utils/api.js              调用自建后端（https://gym.novrein.com/api）+ 文件上传
-  utils/api-cloud.js        旧版云开发封装（回滚用，正常不再引用）
+**只有 `miniprogram/` 会被打进小程序包**（`project.config.json` 的 `miniprogramRoot`）。
+后端、脚本、文档、素材都在包外，改它们不影响小程序体积，也不需要重新上传。
 
-deploy/                     自建后端部署包（当前生产）
-  docker-compose.yml        db(Postgres 16) + server(Node 20)
-  docker-compose.override.yml  把 server 映射到宿主机 80，交给前置 nginx 反代
-  Caddyfile                 备用：没有现成反代时由 Caddy 自动签发证书
-  server/index.js           HTTP 入口：登录换 openid、action 路由、上传、媒体读取、定时任务
-  server/lib/*.js           业务模块（按云函数一一对应）
-    system.js               初始化与示例数据
-    member.js               资料、我的卡、积分、首页
-    booking.js              约课、娱乐预约、取消
-    entry.js                入场码生成与核验
-    admin.js                员工与管理员操作
-    fitness.js              身体/力量/运动数据、排行榜、隐私
-    moment.js               健身友圈、分享海报小程序码
-    cron.js                 定时任务：自动记缺席、课前提醒、到期提醒
-    notify.js               订阅消息发送（access_token 缓存）
-    templates.js            订阅消息模板 ID 与字段映射
+```
+miniprogram/                小程序源码（唯一上传内容）
+  pages/                    会员与员工页面
+  components/               自定义组件（含自定义 tabBar）
+  utils/api.js              调自建后端 + 文件上传
+  utils/features.js         功能开关状态
+  assets/sfx/               音效素材
+  app.js / app.json / app.wxss
+
+art/                        小程序美术素材源（徽标等，不打包）
+tools/                      小程序开发工具（不打包、不上传）
+  build-engine-module.js    由 H5 战斗页生成原生引擎（一次性迁移用）
+  build-sprites-module.js   生成精灵绘制模块
+  check.js                  页面/事件/action 一致性检查
+  check-wxml-*.js           WXML 结构检查
+  check-wxss-health.js      WXSS 语法与硬编码色值检查
+  check-requires.js         require 路径可解析检查
+  test-engine.js            战斗引擎逻辑测试
+  automator/                开发者工具自动化回归
+  browser/                  截图与配色样张
+  legacy/                   历史一次性改造脚本（仅存档，路径基于旧目录）
+
+deploy/                     自建后端与运维（当前生产）
+  server/index.js           HTTP 入口：登录换 openid、action 路由、上传、媒体、定时任务
+  server/lib/*.js           业务模块：system / member / admin / fitness / moment /
+                            competition / challenge / subscriptions / game …
+  server/public/            管理页 admin.html、H5 版游戏、微信校验文件
   server/schema.sql         PostgreSQL 表结构（幂等，启动时自动执行）
-  server/test/run.js        后端集成测试（直连测试库，55 项断言）
-  scripts/                  部署辅助脚本
+  server/test/              后端集成测试
+  docker-compose.yml        db(Postgres 16) + server(Node 20)
+  docker-compose.staging.yml 体验版专用测试环境（独立库、端口 8081）
+  ocr/                      体测报告识别服务
+  scripts/                  部署、备份、审计、验证脚本
+  scripts/oneoff/           历史一次性脚本（仅存档）
 
-cloudfunctions/api/         旧云开发后端（保留用于回滚，不再部署）
-test/                       旧云开发本地测试（内存数据库模拟）
+docs/                       设计与实现文档、截图（32MB，不打包）
+cloudfunctions/             旧云开发后端（回滚用，不部署）
+  test/                     旧云开发的本地流程测试（内存数据库模拟）
+  legacy/                   旧云开发的请求封装备份
+
+project.config.json         微信工程配置（miniprogramRoot → miniprogram/）
 ```
+
 
 ## 部署步骤
 
@@ -112,37 +128,37 @@ ssh gym 'bash /tmp/run-tests.sh'    # 会自动建 gym_test 库、重建镜像�
 
 ## 日常使用
 
-- **办卡**：会员在前台付款 → 前台进入「会员与办卡」→ 用手机号搜索 → 点「办卡」→ 选择卡种，填写实收金额和收款方式。每笔收款都记在 `offline_payments` 表里，方便对账。
-- **入场**：会员打开「出示入场码」→ 前台在工作台点「扫码核验入场」。
-- **娱乐项目**：会员在线预约时段 → 到店付款 → 前台在「娱乐预约核销」里核销（只能核销当天的预约）。
-- **上课**：教练或前台在「排课与签到」里打开课程 → 逐个签到或标记缺席。
+- **录数据**：教练在会员详情里录身体数据与力量成绩，也可以直接拍体测报告识别后核对保存
+- **看榜单**：会员在首页看综合评分榜与力量榜；教练在员工台维护排行榜项目、发起竞赛并录成绩
+- **约战**：会员在「会员挑战」发起挑战并指定教练裁判，对方应战、双方上传视频、裁判判决
+- **发友圈**：会员发照片/视频动态，教练可代会员发布
 
 ## 本地测试
 
 ### 小程序静态自检（最快，不用开开发者工具）
 
 ```bash
-node scripts/check.js
+node tools/check.js
 ```
 
-检查 22 个页面的：JSON 是否合法、**wxml 绑定的 157 个事件在 JS 里是否都存在**、
-tabBar 图标文件是否缺失、wxml 引用的字段有没有拼错、小程序调的 49 个 action 后端是否都实现了。
+检查 29 个页面的：JSON 是否合法、**wxml 绑定的 275 个事件在 JS 里是否都存在**、
+tabBar 图标文件是否缺失、wxml 引用的字段有没有拼错、小程序调的 62 个 action 后端是否都实现了。
 改动小程序后建议先跑这个，能在打开开发者工具之前拦下大部分低级错误。
 
 检查器本身有自测（确保它真的能抓到问题，而不是永远通过）：
 
 ```bash
-node scripts/check.selftest.js
+node tools/check.selftest.js
 ```
 
 ### 小程序自动化回归（模拟器里真跑）
 
-用微信开发者工具的自动化接口驱动小程序，详见 [scripts/automator/README.md](scripts/automator/README.md)。
+用微信开发者工具的自动化接口驱动小程序，详见 [tools/automator/README.md](tools/automator/README.md)。
 覆盖：真实 `wx.login` → 自建后端建档、订阅模板读取、8 个页面打开、点击预约、发友圈、
 入场码生成 + 前台扫码核验扣次。
 
 ```bash
-cd scripts/automator
+cd tools/automator
 $env:NODE_PATH = "$PWD\node_modules"
 node regression.js      # 页面级
 node interaction.js     # 交互级（真点按钮）
@@ -171,7 +187,7 @@ DATABASE_URL=postgres://postgres:pw@127.0.0.1:5432/gym_test node deploy/server/t
 不需要微信环境，用内存数据库模拟云开发：
 
 ```bash
-node test/run.js
+node cloudfunctions/test/run.js
 ```
 
 ## 服务器管理页
@@ -181,7 +197,7 @@ node test/run.js
 能看到运行状态与业务数据，并且**切换上传文件的存储位置**：服务器数据库（默认）/
 腾讯云 COS / 阿里云 OSS。点「测试连接」会真传一个探针文件再删掉，通过才算配好。
 
-还能按模块**隐藏/打开功能**（会员卡、团课、娱乐预约、友圈、健身数据、排行榜），
+还能按模块**隐藏/打开功能**（友圈、友圈海报、健身数据、微信提醒、排行榜、会员挑战、小游戏），
 改完几秒生效、不用重新发布小程序。
 
 - 切换存储只影响新上传的文件，已存在的文件仍可通过原地址访问
