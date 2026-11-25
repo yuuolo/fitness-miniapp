@@ -105,19 +105,76 @@ Page({
   },
 
   copyUrl() {
-    if (!this.data.url) return
+    if (!this.data.url) { this.mint(); return }
     wx.setClipboardData({
       data: this.data.url,
-      success: () => wx.showToast({ title: '链接已复制（5 分钟内有效）', icon: 'none' })
+      success: () => wx.showModal({
+        title: '链接已复制',
+        content: '粘贴到「文件传输助手」或任意聊天里，点开即可进入游戏（5 分钟内有效）。',
+        showCancel: false,
+        confirmText: '知道了'
+      })
     })
   },
 
-  // 长按二维码本身由微信提供「识别图中二维码」，这里只补一个手动入口
+  // 放大看。微信只对「小程序码」保证长按出识别菜单，普通二维码要看机型/版本，
+  // 所以这里不承诺识别，真正的兜底是下面的 saveQr
   previewQr() {
-    if (!this.data.qrSrc) return
-    wx.previewImage({
-      urls: [this.data.qrSrc],
-      success: () => wx.showToast({ title: '长按图片可识别二维码', icon: 'none' })
+    if (!this.data.qrSrc) { this.mint(); return }
+    wx.previewImage({ urls: [this.data.qrSrc] })
+  },
+
+  // 保底路径：存到相册 → 微信「扫一扫」→ 右上角相册 → 选中这张图
+  saveQr() {
+    if (!this.data.qrSrc) { this.mint(); return }
+    if (this.data.expired) {
+      wx.showToast({ title: '二维码已过期，正在刷新', icon: 'none' })
+      this.mint()
+      return
+    }
+    wx.showLoading({ title: '保存中', mask: true })
+    wx.downloadFile({
+      url: this.data.qrSrc,
+      success: res => {
+        if (res.statusCode !== 200) {
+          wx.hideLoading()
+          wx.showToast({ title: '下载失败（' + res.statusCode + '）', icon: 'none' })
+          return
+        }
+        wx.saveImageToPhotosAlbum({
+          filePath: res.tempFilePath,
+          success: () => {
+            wx.hideLoading()
+            wx.showModal({
+              title: '已存到相册',
+              content: '打开微信「扫一扫」→ 点右上角相册按钮 → 选中这张二维码，就能进游戏。',
+              showCancel: false,
+              confirmText: '知道了'
+            })
+          },
+          fail: err => { wx.hideLoading(); this.onSaveFail(err) }
+        })
+      },
+      fail: err => {
+        wx.hideLoading()
+        console.error('download qr fail', err)
+        wx.showToast({ title: '下载失败，可长按图片试试', icon: 'none' })
+      }
     })
+  },
+
+  onSaveFail(err) {
+    const msg = (err && err.errMsg) || ''
+    if (msg.indexOf('auth') >= 0) {
+      wx.showModal({
+        title: '需要相册权限',
+        content: '保存二维码要先允许「保存到相册」。去设置里打开后回来重试。',
+        confirmText: '去设置',
+        success: r => { if (r.confirm) wx.openSetting({}) }
+      })
+    } else {
+      console.error('save qr fail', err)
+      wx.showToast({ title: '保存失败，可长按图片试试', icon: 'none' })
+    }
   }
 })

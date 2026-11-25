@@ -34,9 +34,15 @@
         <text class="qr-mask-d">点此刷新</text>
       </view>
     </view>
-    <view class="qr-tip">长按上图 → 识别图中二维码</view>
+    <view class="qr-tip">长按图片试试「识别图中二维码」</view>
     <view class="qr-meta">{{expired ? '票据已失效，请刷新' : '有效 ' + tokenLeft + ' 秒 · 一次性 · 仅限本人'}}</view>
-    <view class="qr-why">个人主体小程序不能用页内网页容器，H5 版只能这样进</view>
+
+    <view class="qr-acts">
+      <view class="qr-act primary" bindtap="saveQr">保存到相册</view>
+      <view class="qr-act" bindtap="copyUrl">复制链接</view>
+    </view>
+
+    <view class="qr-why">识别不出来就走这条：保存到相册 → 微信「扫一扫」→ 右上角相册 → 选中这张二维码。个人主体小程序不能用页内网页容器，H5 版只能这样进。</view>
   </view>
 
   <view wx:if="{{err}}" class="err">
