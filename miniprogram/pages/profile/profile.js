@@ -16,7 +16,6 @@ Page({
     // force = 被资料门禁强行拉过来的：三项不填完不让走
     force: false,
     from: '',
-    gotPhone: false,
     // 还缺哪几项（avatar / nickName / phone），用于页面上的提示
     missing: [],
     missText: '',
@@ -50,8 +49,7 @@ Page({
     this.setData({
       avatar: v.avatar,
       nickName: v.nickName,
-      phone: v.phone,
-      gotPhone: !!v.phone
+      phone: v.phone
     })
     this.paintMissing(me.profileMissing || this.missingOf(v))
   },
@@ -78,14 +76,33 @@ Page({
     return miss
   },
 
-  // 微信「头像昵称填写能力」：用户点一下才会把头像给到小程序
-  onChooseAvatar(e) {
-    const url = e.detail && e.detail.avatarUrl
-    if (!url) return
+  // 手动选头像：相册或拍照。微信的 chooseAvatar 依赖认证与基础库，
+  // 个人主体上经常点不动，所以统一走 chooseMedia，行为和普通上传一致。
+  chooseAvatar() {
+    if (this.data.uploading) return
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sizeType: ['compressed'],
+      sourceType: ['album', 'camera'],
+      success: res => {
+        const f = (res.tempFiles || [])[0]
+        if (f && f.tempFilePath) this.uploadAvatar(f.tempFilePath)
+      },
+      fail: err => {
+        // 用户点取消不提示
+        const msg = String((err && err.errMsg) || '')
+        if (msg.indexOf('cancel') >= 0) return
+        wx.showToast({ title: '打开相册失败，请重试', icon: 'none' })
+      }
+    })
+  },
+
+  uploadAvatar(filePath) {
     this.setData({ uploading: true })
     wx.showLoading({ title: '上传中', mask: true })
-    const ext = (url.match(/\.[a-zA-Z0-9]+$/) || ['.jpg'])[0]
-    api.upload(url, ext).then(fileID => {
+    const ext = (filePath.match(/\.[a-zA-Z0-9]+$/) || ['.jpg'])[0]
+    api.upload(filePath, ext).then(fileID => {
       wx.hideLoading()
       this.setData({ avatar: fileID, uploading: false })
       // 选完立刻只保存头像：这时昵称/手机号可能还空着，带上空值会被整体校验拦掉
@@ -103,45 +120,6 @@ Page({
 
   onPhone(e) {
     this.setData({ phone: e.detail.value })
-  },
-
-  // 一键获取微信绑定手机号（需要小程序已认证）
-  onGetPhone(e) {
-    const detail = e.detail || {}
-    if (!detail.code) {
-      // 用户拒绝，或主体未认证 / 基础库不支持，都会走到这里
-      const msg = String(detail.errMsg || '')
-      if (msg.indexOf('deny') >= 0 || msg.indexOf('cancel') >= 0) {
-        return wx.showToast({ title: '已取消授权', icon: 'none' })
-      }
-      return wx.showModal({
-        title: '无法一键获取',
-        content: '这个能力需要小程序完成微信认证。可以手动填写手机号，同样可以使用。',
-        showCancel: false
-      })
-    }
-    wx.showLoading({ title: '获取中', mask: true })
-    api.call('bindPhone', { code: detail.code }, { silent: true }).then(me => {
-      wx.hideLoading()
-      this.setData({
-        phone: me.phone,
-        gotPhone: true
-      })
-      const left = me.profileMissing || this.missingOf({
-        avatar: this.data.avatar, nickName: this.data.nickName, phone: me.phone
-      })
-      this.paintMissing(left)
-      wx.showToast({ title: '手机号已获取' })
-      // 三项都齐了才自动返回；还缺头像/昵称就留在本页继续补，避免回去又被门禁拉回来
-      if (!this.data.force && !left.length) this.afterSaved()
-    }, err => {
-      wx.hideLoading()
-      wx.showModal({
-        title: '获取失败',
-        content: (err && err.message ? err.message + '。' : '') + '可以直接手动填写手机号。',
-        showCancel: false
-      })
-    })
   },
 
   // 局部保存：只提交传进来的字段，不校验其它项（选完头像自动存）

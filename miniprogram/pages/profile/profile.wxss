@@ -7,14 +7,11 @@
 .avatar-btn {
   width: 120rpx;
   height: 120rpx;
-  padding: 0;
+  flex: none;
   margin: 0 24rpx 0 0;
-  background: transparent;
   border-radius: 50%;
-  line-height: 1;
   overflow: hidden;
 }
-.avatar-btn::after { border: none; }
 .avatar {
   width: 120rpx;
   height: 120rpx;
