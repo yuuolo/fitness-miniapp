@@ -21,7 +21,7 @@
 
     <view class="actions mt">
       <button wx:if="{{item.status !== 'ended' && item.status !== 'cancelled' && item.kind !== 'game'}}" class="btn" data-id="{{item._id}}" catchtap="goEntry">录入成绩</button>
-      <button wx:if="{{item.status !== 'ended' && item.status !== 'cancelled'}}" class="btn ghost" data-id="{{item._id}}" catchtap="goEdit">修改</button>
+      <button wx:if="{{item.status !== 'ended' && item.status !== 'cancelled' && item.kind !== 'game'}}" class="btn ghost" data-id="{{item._id}}" catchtap="goEdit">修改</button>
       <button wx:if="{{item.status === 'active'}}" class="btn gray" data-id="{{item._id}}" catchtap="endIt">结束</button>
       <button wx:if="{{item.status !== 'cancelled' && item.status !== 'ended'}}" class="btn gray" data-id="{{item._id}}" catchtap="cancelIt">取消</button>
     </view>

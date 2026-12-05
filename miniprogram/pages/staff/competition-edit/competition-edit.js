@@ -1,9 +1,6 @@
 const api = require('../../../utils/api')
 const features = require('../../../utils/features')
 
-// 炼体者闯关赛：不是举铁项目，成绩由游戏存档自动登记（后端会识别这个 key）
-const GAME_ITEM = { key: 'game', name: '炼体者闯关', unit: '层', metric: 'floor', game: true }
-
 function pad(n) { return String(n).padStart(2, '0') }
 function dateOf(ms) {
   const d = new Date(ms)
@@ -24,7 +21,6 @@ Page({
     lifts: [],
     liftIndex: 0,
     liftName: '选择项目',
-    pickedGame: false,
     form: {
       title: '',
       desc: '',
@@ -56,10 +52,8 @@ Page({
       features.ensure()
     ]).then(([items, f]) => {
       const lifts = ((items && items.items) || []).slice()
-      // 2.0：旧肉鸽已下线，不再提供「炼体者闯关」竞赛项目（GAME_ITEM 留着只为兼容编辑老竞赛）
       this.setData({
         lifts,
-        pickedGame: !!(lifts[0] && lifts[0].game),
         liftName: lifts.length ? lifts[0].name + '（' + lifts[0].unit + '）' : '没有可用项目'
       })
       if (!this.data.id) return
@@ -69,7 +63,6 @@ Page({
         const picked = lifts[idx]
         this.setData({
           liftIndex: idx,
-          pickedGame: !!(picked && picked.game),
           liftName: picked ? picked.name + '（' + picked.unit + '）' : '没有可用项目',
           form: { title: c.title, desc: c.desc, prize: c.prize, rules: c.rules },
           startDate: dateOf(c.startAt),
@@ -91,7 +84,6 @@ Page({
     const picked = this.data.lifts[idx]
     this.setData({
       liftIndex: idx,
-      pickedGame: !!(picked && picked.game),
       liftName: picked ? picked.name + '（' + picked.unit + '）' : '选择项目'
     })
   },
