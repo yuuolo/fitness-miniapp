@@ -1,0 +1,55 @@
+<view class="page-s">
+  <view wx:if="{{book}}" class="head">
+    <view class="h-row">
+      <view>
+        <view class="h-k">{{book.realmName}} · 法术槽</view>
+        <view class="h-v">{{book.loadout.length}} / {{book.slots}}</view>
+      </view>
+      <view class="h-r">
+        <view class="h-k">灵石</view>
+        <view class="h-v gold">{{book.wallet.stones}}</view>
+      </view>
+    </view>
+    <view class="h-tip">身法「缩地成寸」人人都有、不占槽。法术槽：练气 2 个、筑基 3 个、金丹 4 个。</view>
+    <!-- 已携带 -->
+    <view class="eq">
+      <view wx:for="{{book.equipped}}" wx:key="key" class="eq-chip" style="border-color:{{item.color}}" data-key="{{item.key}}" bindtap="toggle">
+        <text class="el" style="background:{{item.color}}">{{item.elem}}</text>{{item.name}} <text class="lv">Lv{{item.level}}</text><text class="x">×</text>
+      </view>
+      <view wx:for="{{book.free}}" wx:key="*this" class="eq-chip empty">空槽</view>
+    </view>
+  </view>
+
+  <!-- 五行相克 -->
+  <view class="ring">
+    <view class="r-t">五行相克</view>
+    <view class="r-row">
+      <block wx:for="{{ring}}" wx:key="e">
+        <text class="r-e" style="color:{{item.color}}">{{item.e}}</text>
+        <text class="r-a">克</text>
+      </block>
+      <text class="r-e" style="color:{{ring[0].color}}">金</text>
+    </view>
+    <view class="r-sub">打被你克的属性伤害 +30%，打克你的属性伤害 -15%。渡劫前会告诉你心魔是什么属性。</view>
+  </view>
+
+  <!-- 法术库 -->
+  <view class="list">
+    <view wx:for="{{book.spells}}" wx:key="key" class="sp {{item.unlocked ? '' : 'locked'}} {{item.equipped ? 'on' : ''}}">
+      <view class="sp-top">
+        <text class="el big" style="background:{{item.color}}">{{item.elem}}</text>
+        <view class="sp-mid">
+          <view class="sp-name">{{item.name}} <text wx:if="{{item.unlocked}}" class="lv">Lv{{item.level}}</text></view>
+          <view class="sp-desc">{{item.desc}} · 冷却 {{item.cd}} 秒<text wx:if="{{item.level > 1}}"> · 效果 {{item.power}}%</text></view>
+        </view>
+      </view>
+      <view wx:if="{{item.unlocked}}" class="sp-acts">
+        <view class="btn {{item.equipped ? 'ghost' : ''}}" data-key="{{item.key}}" bindtap="toggle">{{item.equipped ? '卸下' : '携带'}}</view>
+        <view wx:if="{{item.level < book.maxLv}}" class="btn up" data-key="{{item.key}}" bindtap="upgrade">升级 · {{item.cost}} 灵石</view>
+        <view wx:else class="btn max">已满级</view>
+      </view>
+      <view wx:else class="sp-lock">{{item.unlockName}}解锁</view>
+    </view>
+  </view>
+  <view class="foot">以后秘境会掉落法术残卷，解锁更多法术。</view>
+</view>

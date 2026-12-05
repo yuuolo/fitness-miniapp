@@ -33,7 +33,8 @@
     "pages/game/ach/ach",
     "pages/game/help/help",
     "pages/xiu/xiu",
-    "pages/trib/trib"
+    "pages/trib/trib",
+    "pages/spells/spells"
   ],
   "window": {
     "navigationBarBackgroundColor": "@navBgColor",
