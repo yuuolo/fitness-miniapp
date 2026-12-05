@@ -184,12 +184,12 @@ function toSvg(series, opts) {
   // 网格：外框 + 两圈内环
   let svg = ''
   ;[1, 0.66, 0.33].forEach(r => {
-    svg += '<polygon points="' + poly(r) + '" fill="none" stroke="#c9c2ba" stroke-width="1" opacity="0.55"/>'
+    svg += '<polygon points="' + poly(r) + '" fill="none" stroke="#98a1b0" stroke-width="1" opacity="0.55"/>'
   })
   for (let i = 0; i < N; i++) {
     const p = point(i, 1)
     svg += '<line x1="' + C + '" y1="' + C + '" x2="' + p[0].toFixed(1) + '" y2="' + p[1].toFixed(1) +
-      '" stroke="#c9c2ba" stroke-width="1" opacity="0.45"/>'
+      '" stroke="#98a1b0" stroke-width="1" opacity="0.45"/>'
   }
 
   // 数据多边形：每个 series 一层（单人一条，比对两条）
@@ -199,8 +199,8 @@ function toSvg(series, opts) {
       return p[0].toFixed(1) + ',' + p[1].toFixed(1)
     }).join(' ')
     const opacity = s.fillOpacity == null ? 0.3 : s.fillOpacity
-    svg += '<polygon points="' + pts + '" fill="' + (s.color || '#e9603a') + '" fill-opacity="' + opacity +
-      '" stroke="' + (s.color || '#e9603a') + '" stroke-width="' + (list.length > 1 ? 1.6 : 2) +
+    svg += '<polygon points="' + pts + '" fill="' + (s.color || '#ff5a1f') + '" fill-opacity="' + opacity +
+      '" stroke="' + (s.color || '#ff5a1f') + '" stroke-width="' + (list.length > 1 ? 1.6 : 2) +
       '" stroke-linejoin="round"/>'
   })
 
@@ -212,7 +212,7 @@ function toSvg(series, opts) {
     svg += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" ' +
       'text-anchor="middle" dominant-baseline="middle" font-size="' + font + '" ' +
       'font-family="-apple-system, PingFang SC, Microsoft YaHei, sans-serif" ' +
-      'fill="#9c948c">' + v.label + '</text>'
+      'fill="#8a92a0">' + v.label + '</text>'
   })
 
   const out = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + size + ' ' + size + '">' + svg + '</svg>'
@@ -221,7 +221,7 @@ function toSvg(series, opts) {
 
 // 两个人的配色：主色（品牌橙）给「主角」，辅色（蓝）给对照方。
 // 首页单人图主角是我；会员比对页把两者对调（对方橙、我蓝），由页面自己决定传入哪个色。
-const COLOR_ME = '#e9603a'
+const COLOR_ME = '#ff5a1f'
 const COLOR_OTHER = '#2f7de1'
 
 module.exports = {

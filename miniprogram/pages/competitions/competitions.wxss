@@ -29,6 +29,6 @@
 .game-go { font-size: 24rpx; color: #f6d08a; }
 .game-bars { display: flex; align-items: flex-end; height: 40rpx; margin-top: 14rpx; }
 .gb { width: 16rpx; margin-right: 8rpx; border-radius: 6rpx 6rpx 2rpx 2rpx; }
-.gb-a { height: 24rpx; background: linear-gradient(180deg, #f0a184, #e9603a); }
+.gb-a { height: 24rpx; background: linear-gradient(180deg, #ff9a42, #ff5a1f); }
 .gb-b { height: 38rpx; background: linear-gradient(180deg, #f6d08a, #d9a13c); }
 .gb-c { height: 18rpx; background: linear-gradient(180deg, #9ad8f0, #5a9fc0); }

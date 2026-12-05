@@ -7,7 +7,7 @@
   border-radius: 50%;
   background: var(--fill);
   flex-shrink: 0;
-  box-shadow: 0 0 0 3rpx var(--surface), 0 0 0 5rpx var(--brand-line);
+  box-shadow: 0 0 0 4rpx var(--hero-b), 0 0 0 7rpx var(--brand), 0 0 24rpx 6rpx var(--brand-glow);
 }
 .avatar-empty {
   display: flex;
@@ -17,8 +17,20 @@
   color: var(--ph);
 }
 
-.profile-card { padding: 28rpx; }
-.profile-card:active { background: var(--line-soft); }
+/* 个人卡：与首页欢迎卡同一套深色门面（深浅模式都保持深底） */
+.profile-card {
+  padding: 34rpx 30rpx;
+  background:
+    radial-gradient(circle at 92% 0%, rgba(255, 106, 43, 0.45), rgba(255, 106, 43, 0) 240rpx),
+    linear-gradient(150deg, var(--hero-a), var(--hero-b));
+  border: 1rpx solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 12rpx 36rpx rgba(10, 12, 16, 0.28);
+}
+.profile-card:active { opacity: 0.92; }
+.profile-card .title { color: var(--hero-ink); font-size: 36rpx; }
+.profile-card .muted { color: var(--hero-sub); font-family: var(--num); letter-spacing: 1rpx; }
+.profile-card .chevron { color: var(--hero-sub); }
+.profile-card .tag.orange { background: rgba(255, 106, 43, 0.2); color: #ffb38a; }
 
 /* 菜单：每行带图标，右侧统一箭头 */
 .menu { padding: 8rpx 28rpx; }

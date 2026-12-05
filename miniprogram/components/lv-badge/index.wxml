@@ -1,0 +1,1 @@
+<canvas type="2d" id="badge" class="badge" aria-label="段位 LV{{level}}"></canvas>

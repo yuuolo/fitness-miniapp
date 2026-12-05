@@ -5,8 +5,8 @@
 .head-num .unit { font-size: 24rpx; color: var(--sub); }
 .head-cmp { display: flex; align-items: center; gap: 16rpx; margin-top: 12rpx; }
 .delta { font-size: 26rpx; font-weight: 600; }
-.delta.good { color: #2e9e5b; }
-.delta.bad { color: #d9534f; }
+.delta.good { color: var(--ok); }
+.delta.bad { color: var(--danger); }
 .delta.flat { color: var(--muted); }
 .chart {
   margin-top: 16rpx; height: 300rpx; width: 100%;

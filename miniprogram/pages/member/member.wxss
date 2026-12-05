@@ -180,7 +180,7 @@
 /* 和 utils/radar.js 里的 COLOR_ME / COLOR_OTHER 保持一致，但两边对调：
    比对页里对方是主色（橙），我是辅色（蓝） */
 .pk-dot.me { background: #2f7de1; }
-.pk-dot.other { background: #e9603a; }
+.pk-dot.other { background: #ff5a1f; }
 .pk-lg-t {
   font-size: 22rpx;
   color: var(--sub);

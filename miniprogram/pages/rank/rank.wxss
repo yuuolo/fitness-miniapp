@@ -14,13 +14,15 @@
   background: var(--surface);
   color: var(--sub);
   font-size: 26rpx;
-  box-shadow: var(--shadow);
+  font-weight: 600;
+  border: 1rpx solid var(--card-border);
 }
 .tab.on {
-  background: var(--brand);
+  background: linear-gradient(135deg, var(--brand-grad-a), var(--brand-grad-b));
   color: #fff;
-  font-weight: 600;
-  box-shadow: 0 4rpx 14rpx rgba(233, 96, 58, 0.25);
+  font-weight: 700;
+  border-color: transparent;
+  box-shadow: 0 6rpx 18rpx var(--brand-glow);
 }
 
 /* 前三名给一点区分度 */
@@ -28,11 +30,14 @@
   width: 70rpx;
   flex: none;
   text-align: center;
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 30rpx;
+  font-family: var(--num);
   color: var(--muted);
 }
 .rank-no.top {
   color: var(--brand);
+  text-shadow: 0 0 16rpx var(--brand-glow);
 }
 
 .board-empty {
@@ -44,7 +49,7 @@
 /* 条形图：用 view 宽度百分比画，不引图表库 */
 .rank-row { align-items: flex-start; }
 .bar-track {
-  height: 10rpx;
+  height: 12rpx;
   border-radius: var(--r-pill);
   background: var(--fill);
   /* 上间距留够，第一名的火焰要从名字底下烧出来，别和进度条粘在一起 */
