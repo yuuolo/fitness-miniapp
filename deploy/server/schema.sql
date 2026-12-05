@@ -407,3 +407,156 @@ create table if not exists game_runs (
   created_at bigint not null
 );
 create index if not exists idx_game_runs_member on game_runs (openid, created_at desc);
+
+-- ---------- 炼体宗 · 修为与境界（修仙版第一步） ----------
+-- 修为账本：由业务表推导（lib/xiu.js），id = 会员:来源:日期或记录 id，同一来源同一天 / 同一条记录只有一条；
+-- 原记录删除后重新同步会把对应条目删掉（= 修为扣回）。date 为业务日期（北京时间），week 为该日期所在周的周一。
+create table if not exists xiu_ledger (
+  id         text primary key,
+  openid     text not null,
+  source     text not null,
+  ref        text not null default '',
+  amount     int  not null,
+  date       text not null,
+  week       text not null,
+  note       text not null default '',
+  created_at bigint not null default 0
+);
+create index if not exists idx_xiu_ledger_member on xiu_ledger (openid, date desc);
+create index if not exists idx_xiu_ledger_week on xiu_ledger (week, openid);
+
+-- 会员修为汇总 + 已经看过的突破动画（seen_level = 境界 * 3 + 层；welcomed = 看过「入宗」补算动画）
+create table if not exists xiu_state (
+  openid     text primary key,
+  total      int    not null default 0,
+  seen_level int    not null default 0,
+  welcomed   boolean not null default false,
+  synced_at  bigint not null default 0
+);
+-- 会员自选的修士形象：m 男修 / f 女修 / '' 跟随资料里的性别（不改 members.gender，体测评分要用它）
+alter table xiu_state add column if not exists figure text not null default '';
+-- 第二步：洞府闭关从这个时间点开始累积（0 = 还没开始，第一次打开修炼页时设为当前时间）
+alter table xiu_state add column if not exists idle_from bigint not null default 0;
+
+-- 收获与花费流水：闭关收取、（以后的）秘境 / 斗法奖励、学法术花费……
+-- xp > 0 的行会作为修为条目并入账本（来源 = kind）；灵石 / 灵草余额 = 各自求和（花费记负数）。
+-- ref 唯一，用来防重复领取（如 idle:openid:时间戳）。
+create table if not exists xiu_claims (
+  id         text primary key,
+  openid     text not null,
+  kind       text not null,
+  xp         int  not null default 0,
+  stones     int  not null default 0,
+  herbs      int  not null default 0,
+  note       text not null default '',
+  ref        text not null default '',
+  created_at bigint not null default 0
+);
+create index if not exists idx_xiu_claims_member on xiu_claims (openid, created_at desc);
+create unique index if not exists uq_xiu_claims_ref on xiu_claims (ref) where ref <> '';
+
+-- 第二步 · 渡劫：已渡过天劫解锁到的最高大境界（-1 = 还没初始化；上线时按当时修为一次性定好，老会员不降级）
+alter table xiu_state add column if not exists realm_cap int not null default -1;
+alter table xiu_state add column if not exists cap_at    text not null default '';   -- 上次突破大境界的日期：之后拿到的机缘才可用
+alter table xiu_state add column if not exists trib_fails int not null default 0;   -- 连续渡劫失败次数
+alter table xiu_state add column if not exists talisman  int not null default 0;    -- 护体雷符（连败 3 次送一道）
+alter table xiu_state add column if not exists last_fail_at bigint not null default 0;
+
+-- 渡劫记录：开始时发一张票（id），结束时凭票结算，一票只结算一次
+create table if not exists xiu_trib (
+  id          text primary key,
+  openid      text not null,
+  tier        int  not null,            -- 目标大境界（2 = 筑基 三九小天劫，3 = 金丹 雷火劫）
+  status      text not null default 'started',   -- started / win / lose
+  ms          int  not null default 0,
+  note        text not null default '',
+  params      jsonb not null default '{}'::jsonb,
+  started_at  bigint not null default 0,
+  finished_at bigint not null default 0
+);
+create index if not exists idx_xiu_trib_member on xiu_trib (openid, started_at desc);
+create index if not exists idx_xiu_trib_win on xiu_trib (status, finished_at desc);
+
+-- 第二步 · 法术：已升级的法术等级（没有行 = 1 级）+ 当前携带的法术
+create table if not exists xiu_spells (
+  openid     text not null,
+  key        text not null,
+  level      int  not null default 1,
+  updated_at bigint not null default 0,
+  primary key (openid, key)
+);
+alter table xiu_state add column if not exists loadout jsonb not null default '[]'::jsonb;
+
+-- 第二步 · 秘境：法术残卷（可代替灵石升一级法术）也记在收获流水里
+alter table xiu_claims add column if not exists scrolls int not null default 0;
+create table if not exists xiu_mijing (
+  id          text primary key,
+  openid      text not null,
+  chapter     int  not null,
+  status      text not null default 'started',   -- started / win / lose
+  stars       int  not null default 0,
+  ms          int  not null default 0,
+  hp_pct      int  not null default 0,
+  floor       int  not null default 0,
+  note        text not null default '',
+  date        text not null,                       -- 北京时间，按天数次数
+  params      jsonb not null default '{}'::jsonb,
+  started_at  bigint not null default 0,
+  finished_at bigint not null default 0
+);
+create index if not exists idx_xiu_mijing_member on xiu_mijing (openid, date);
+
+-- 第二步 · 斗法台：排名梯子（有修为的会员自动入榜，分身由 AI 代打）+ 道号 + 每场记录
+create table if not exists xiu_ladder (
+  openid      text primary key,
+  rank        int  not null,
+  daohao      text not null default '',
+  wins        int  not null default 0,
+  losses      int  not null default 0,
+  defends     int  not null default 0,     -- 分身守住的次数
+  def_seen_at bigint not null default 0,   -- 最后一次看防守记录的时间（之后的算「新」）
+  updated_at  bigint not null default 0
+);
+create index if not exists idx_xiu_ladder_rank on xiu_ladder (rank);
+create table if not exists xiu_duel (
+  id          text primary key,
+  openid      text not null,               -- 挑战者
+  defender    text not null,
+  status      text not null default 'started',   -- started / win / lose
+  chal_rank   int  not null default 0,
+  def_rank    int  not null default 0,
+  cross_tier  boolean not null default false,
+  ms          int  not null default 0,
+  note        text not null default '',
+  date        text not null,
+  params      jsonb not null default '{}'::jsonb,
+  started_at  bigint not null default 0,
+  finished_at bigint not null default 0
+);
+create index if not exists idx_xiu_duel_member on xiu_duel (openid, date);
+create index if not exists idx_xiu_duel_def on xiu_duel (defender, finished_at desc);
+
+-- 第二步 · 法宝：头冠 / 法袍 / 护臂 / 腰坠 / 战靴，每个部位穿一件；储物袋上限 30 件
+create table if not exists xiu_items (
+  id         text primary key,
+  openid     text not null,
+  slot       text not null,               -- head / body / arms / waist / legs
+  quality    int  not null default 0,     -- 0 凡品 1 灵品 2 玄品 3 地品 4 天品
+  name       text not null,
+  stats      jsonb not null default '{}'::jsonb,   -- { atk, hp, cd, elem, spd }（百分比）
+  equipped   boolean not null default false,
+  source     text not null default '',    -- mijing / chest / legacy
+  created_at bigint not null default 0
+);
+create index if not exists idx_xiu_items_member on xiu_items (openid, equipped);
+-- 旧肉鸽装备是否已熔炼成法宝（一次性）
+alter table xiu_state add column if not exists legacy_done boolean not null default false;
+
+-- 被教练 / 管理员判为无效的打卡动态（不计打卡、不计点赞修为）
+create table if not exists xiu_void (
+  moment_id  text primary key,
+  openid     text not null,
+  operator   text not null default '',
+  reason     text not null default '',
+  created_at bigint not null default 0
+);

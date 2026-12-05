@@ -124,7 +124,7 @@ const INTERNAL_EXPORTS = new Set([
 // race（本周步赛）已下线：门店没有实际运营，前端入口与成绩上交全部移除，
 // 这里不再注册 raceInfo / raceSubmit；lib/race.js 与历史成绩表保留，随时可恢复。
 // 游戏内排行改由 achievement 模块提供（成就 + 多维排行榜）。
-const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'game', 'achievement']
+const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'game', 'achievement', 'xiu']
 const handlers = {}
 for (const name of MODULES) {
   const file = path.join(__dirname, 'lib', name + '.js')
@@ -222,6 +222,30 @@ const ACTION_FEATURE = {
   gameSnapshot: 'webgame',
   gameSaveGet: 'webgame',
   gameSavePut: 'webgame',
+  // 炼体宗 · 修为与境界（修仙版）
+  xiuMe: 'xiuxian',
+  xiuSeen: 'xiuxian',
+  xiuLedger: 'xiuxian',
+  xiuBoard: 'xiuxian',
+  xiuVoid: 'xiuxian',
+  xiuFigure: 'xiuxian',
+  xiuIdleClaim: 'xiuxian',
+  xiuTribStart: 'xiuxian',
+  xiuTribFinish: 'xiuxian',
+  xiuSpells: 'xiuxian',
+  xiuSpellEquip: 'xiuxian',
+  xiuSpellUpgrade: 'xiuxian',
+  xiuMijing: 'xiuxian',
+  xiuMijingStart: 'xiuxian',
+  xiuMijingFinish: 'xiuxian',
+  xiuDuel: 'xiuxian',
+  xiuDuelStart: 'xiuxian',
+  xiuDuelFinish: 'xiuxian',
+  xiuDaohao: 'xiuxian',
+  xiuBag: 'xiuxian',
+  xiuItemEquip: 'xiuxian',
+  xiuItemUnequip: 'xiuxian',
+  xiuItemSalvage: 'xiuxian',
 }
 
 const app = express()
@@ -506,6 +530,17 @@ app.use('/game', (req, res, next) => {
   }
 }))
 
+// ---------- 炼体宗美术素材（境界立绘 / 洞府背景 / 法相）：放服务器，不进小程序包 ----------
+// 文件名带版本参数 ?v=，换图时改 lib/xiu.js 的 ART_VERSION，这里可以放心长缓存
+const XIU_DIR = path.join(__dirname, 'public', 'xiu')
+app.use('/xiu', express.static(XIU_DIR, {
+  index: false,
+  etag: true,
+  setHeaders(res) {
+    res.setHeader('cache-control', 'public, max-age=604800')
+  }
+}))
+
 function requireAdmin(req, res, next) {
   if (!manage.enabled()) {
     return res.status(503).json({ code: 503, msg: '未配置 ADMIN_PASSWORD，管理入口已关闭' })
@@ -592,41 +627,6 @@ app.get('/api/admin/features', requireAdmin, async (req, res) => {
   }
 })
 
-app.put('/api/admin/features', requireAdmin, async (req, res) => {
-  try {
-    const patch = (req.body && req.body.state) || {}
-    await features.set(patch, 'admin')
-    const data = await features.describe()
-    const off = data.features.filter(f => !f.enabled).map(f => f.name)
-    console.log('features changed ->', JSON.stringify(data.state))
-    res.json({ code: 0, data: Object.assign({}, data, { summary: off.length ? '已关闭：' + off.join('、') : '全部功能已开启' }) })
-  } catch (e) {
-    res.json({ code: 400, msg: e.message })
-  }
-})
-
-// ---------- 段位切点（管理页） ----------
-// 切点存在 config 表里，改完 5 秒生效。这是 F1「待验证」的落点：
-// 两周后按真实综合分分布回调切点，只改数据，不用重新发布小程序。
-app.get('/api/admin/rank-steps', requireAdmin, async (req, res) => {
-  try {
-    res.json({ code: 0, data: await rank.describeSteps() })
-  } catch (e) {
-    console.error('admin rank-steps read failed', e)
-    res.json({ code: 500, msg: '读取段位切点失败' })
-  }
-})
-
-app.put('/api/admin/rank-steps', requireAdmin, async (req, res) => {
-  try {
-    const mins = (req.body && req.body.mins) || null
-    const data = await rank.saveSteps({ me: ADMIN_ME, data: { mins } })
-    console.log('rank steps changed ->', JSON.stringify(data.mins))
-    res.json({ code: 0, data, msg: '已保存，5 秒内生效，无需重新发布小程序' })
-  } catch (e) {
-    res.json({ code: 400, msg: e.message })
-  }
-})
 // ---------- 练体者小游戏管理：合作房间列表 / 解散 ----------
 app.get('/api/admin/game-rooms', requireAdmin, (req, res) => {
   try {
@@ -672,6 +672,65 @@ app.post('/api/admin/game-settings', requireAdmin, async (req, res) => {
   }
 })
 
+app.put('/api/admin/features', requireAdmin, async (req, res) => {
+  try {
+    const patch = (req.body && req.body.state) || {}
+    await features.set(patch, 'admin')
+    const data = await features.describe()
+    const off = data.features.filter(f => !f.enabled).map(f => f.name)
+    console.log('features changed ->', JSON.stringify(data.state))
+    res.json({ code: 0, data: Object.assign({}, data, { summary: off.length ? '已关闭：' + off.join('、') : '全部功能已开启' }) })
+  } catch (e) {
+    res.json({ code: 400, msg: e.message })
+  }
+})
+
+// ---------- 炼体宗修炼规则（修为来源数值、境界门槛）：改完 5 秒生效，整店修为按新规则重算 ----------
+app.get('/api/admin/xiu-rules', requireAdmin, async (req, res) => {
+  try {
+    const xiu = require('./lib/xiu').internal
+    res.json({ code: 0, data: Object.assign({ rules: await xiu.rulesGet() }, xiu.rulesDescribe()) })
+  } catch (e) {
+    console.error('admin xiu-rules read failed', e)
+    res.json({ code: 500, msg: '读取修炼规则失败' })
+  }
+})
+
+app.post('/api/admin/xiu-rules', requireAdmin, async (req, res) => {
+  try {
+    const xiu = require('./lib/xiu').internal
+    const rules = await xiu.rulesSet(req.body || {})
+    await xiu.syncAll(true)
+    res.json({ code: 0, data: { rules }, msg: '已保存，全部会员的修为已按新规则重算' })
+  } catch (e) {
+    if (e instanceof BizError) return res.json({ code: 400, msg: e.message })
+    console.error('admin xiu-rules save failed', e)
+    res.json({ code: 500, msg: '保存修炼规则失败' })
+  }
+})
+
+// ---------- 段位切点（管理页） ----------
+// 切点存在 config 表里，改完 5 秒生效。这是 F1「待验证」的落点：
+// 两周后按真实综合分分布回调切点，只改数据，不用重新发布小程序。
+app.get('/api/admin/rank-steps', requireAdmin, async (req, res) => {
+  try {
+    res.json({ code: 0, data: await rank.describeSteps() })
+  } catch (e) {
+    console.error('admin rank-steps read failed', e)
+    res.json({ code: 500, msg: '读取段位切点失败' })
+  }
+})
+
+app.put('/api/admin/rank-steps', requireAdmin, async (req, res) => {
+  try {
+    const mins = (req.body && req.body.mins) || null
+    const data = await rank.saveSteps({ me: ADMIN_ME, data: { mins } })
+    console.log('rank steps changed ->', JSON.stringify(data.mins))
+    res.json({ code: 0, data, msg: '已保存，5 秒内生效，无需重新发布小程序' })
+  } catch (e) {
+    res.json({ code: 400, msg: e.message })
+  }
+})
 
 app.post('/api/admin/rank-steps/reset', requireAdmin, async (req, res) => {
   try {
@@ -1057,6 +1116,9 @@ function startCron() {
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err)
   const status = err.status || err.statusCode || 500
+  if (status === 413) {
+    return res.status(413).json({ code: 413, msg: '文件太大，超过单次上传上限' })
+  }
   if (status >= 400 && status < 500) {
     return res.status(status).json({ code: status, msg: '请求格式不正确' })
   }
@@ -1116,9 +1178,6 @@ ensureSchema()
           preq.on('error', () => socket.destroy())
           preq.end()
         })
-  if (status === 413) {
-    return res.status(413).json({ code: 413, msg: '文件太大，超过单次上传上限' })
-  }
       }
       srv.listen(PORT, () => console.log('listening on ' + PORT + ' (api + coop ws /ws)'))
     } catch (e) {

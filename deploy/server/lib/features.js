@@ -58,6 +58,12 @@ const FEATURES = [
     desc: '《炼体者》小游戏的数据链路（签发游戏票 / 换会话 / 实时快照 / 存档）；关掉后竞赛里的「炼体者闯关」也收不到成绩',
     covers: 'gameTokenMint / gameSessionExchange / gameSnapshot / gameSaveGet / gameSavePut'
   },
+  {
+    key: 'xiuxian',
+    name: '炼体宗修炼',
+    desc: '修仙版养成：训练和友圈打卡换修为、境界突破、宗门周榜与境界墙（首页修炼卡 / 修炼页）',
+    covers: 'xiuMe / xiuSeen / xiuLedger / xiuBoard / xiuVoid / xiuFigure / xiuIdleClaim / xiuTribStart / xiuTribFinish / xiuSpells / xiuSpellEquip / xiuSpellUpgrade / xiuMijing / xiuMijingStart / xiuMijingFinish / xiuDuel / xiuDuelStart / xiuDuelFinish / xiuDaohao / xiuBag / xiuItemEquip / xiuItemUnequip / xiuItemSalvage'
+  },
 ]
 
 const KEYS = FEATURES.map(f => f.key)

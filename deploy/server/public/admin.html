@@ -375,6 +375,22 @@
       </div>
     </div>
 
+    <div class="card" id="xiuCard">
+      <h2>炼体宗修炼规则 <span class="tag">修为来源数值 · 境界门槛 · 保存后全店重算</span></h2>
+      <div class="hint" style="margin-bottom:10px">
+        修为全部由业务数据推导：友圈打卡（带照片或视频，每天算一次）、力量 / 体测 / 运动记录、挑战、竞赛、点赞。
+        改数值后点保存，所有会员的修为会按新规则重新计算（历史记录同样适用）。功能总开关在上方「功能开关」（xiuxian）。
+      </div>
+      <div id="xiuFields" style="display:flex;flex-wrap:wrap;gap:10px 18px"></div>
+      <h3 style="margin:16px 0 8px">境界门槛 <span class="tag">进入该境界所需累计修为，每个境界平均分初 / 中 / 后三层</span></h3>
+      <div id="xiuThresholds" style="display:flex;flex-wrap:wrap;gap:10px 18px"></div>
+      <div class="actions" style="margin-top:14px">
+        <button class="primary" id="xiuSaveBtn">保存并重算</button>
+        <button id="xiuDefaultBtn">填入默认值</button>
+      </div>
+      <div class="msg" id="xiuMsg"></div>
+    </div>
+
     <div class="card" id="rankCard">
       <h2>段位切点 <span class="tag">分数 → 段位，改完 5 秒生效</span></h2>
       <div class="hint" style="margin-bottom:10px">
@@ -1200,6 +1216,54 @@
       .finally(function () { btn.disabled = false })
   })
 
+  // ---------- 炼体宗修炼规则 ----------
+  var xiuMeta = null
+  function fillXiu(rules) {
+    if (!xiuMeta) return
+    xiuMeta.fields.forEach(function (f) {
+      var el = $('xiu_' + f.key)
+      if (el) el.value = rules[f.key]
+    })
+    ;(rules.thresholds || []).forEach(function (v, i) {
+      var el = $('xiu_t' + i)
+      if (el) el.value = v
+    })
+  }
+  function loadXiuRules() {
+    return api('/api/admin/xiu-rules').then(function (d) {
+      xiuMeta = d
+      $('xiuFields').innerHTML = d.fields.map(function (f) {
+        return '<label style="display:inline-flex;align-items:center;gap:8px">' + esc(f.name) +
+          '<input type="number" id="xiu_' + f.key + '" min="' + f.min + '" max="' + f.max + '" style="width:80px"></label>'
+      }).join('')
+      $('xiuThresholds').innerHTML = d.realms.map(function (name, i) {
+        return '<label style="display:inline-flex;align-items:center;gap:8px">' + esc(name) +
+          '<input type="number" id="xiu_t' + i + '" min="0" style="width:96px"' + (i === 0 ? ' disabled' : '') + '></label>'
+      }).join('')
+      fillXiu(d.rules)
+    })
+  }
+  $('xiuDefaultBtn').addEventListener('click', function () {
+    if (!xiuMeta) return
+    fillXiu(xiuMeta.defaults)
+    showMsg($('xiuMsg'), '已填入默认值，记得点「保存并重算」', 'info')
+  })
+  $('xiuSaveBtn').addEventListener('click', function () {
+    if (!xiuMeta) return
+    var btn = this
+    var body = { thresholds: [] }
+    xiuMeta.fields.forEach(function (f) { body[f.key] = Number($('xiu_' + f.key).value) })
+    xiuMeta.realms.forEach(function (n, i) { body.thresholds.push(Number($('xiu_t' + i).value)) })
+    btn.disabled = true
+    api('/api/admin/xiu-rules', { method: 'POST', body: body })
+      .then(function (d) {
+        if (d && d.rules) fillXiu(d.rules)
+        showMsg($('xiuMsg'), '已保存，全部会员的修为已按新规则重算', 'ok')
+      })
+      .catch(function (e) { showMsg($('xiuMsg'), e.message, 'err') })
+      .finally(function () { btn.disabled = false })
+  })
+
   // ---------- 段位切点 ----------
   // 只改每段起始分：第 1 段固定 0，最高段上限固定 100。
   // 保存后服务端 5 秒内生效，小程序不用发版——这是 F1「待验证」能零发版回调的原因。
@@ -1720,7 +1784,7 @@
         showMain()
         loadCleanup().catch(function () {})
         loadChallenges().catch(function () {})
-        return Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadGameRooms().catch(function () {}), loadGameSettings().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()])
+        return Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadGameRooms().catch(function () {}), loadGameSettings().catch(function () {}), loadXiuRules().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()])
       })
       .catch(function (e) { showMsg($('loginMsg'), e.message, 'err') })
       .finally(function () { btn.disabled = false })
@@ -1820,7 +1884,7 @@
   // ---------- 启动 ----------
   if (token()) {
     showMain()
-    Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadGameRooms().catch(function () {}), loadGameSettings().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()]).catch(function (e) {
+    Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadGameRooms().catch(function () {}), loadGameSettings().catch(function () {}), loadXiuRules().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()]).catch(function (e) {
       if (e.message !== '未登录') showMsg($('storageMsg'), e.message, 'err')
     })
     loadCleanup().catch(function () {})
