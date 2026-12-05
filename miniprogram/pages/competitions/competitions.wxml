@@ -16,7 +16,7 @@
           <view>
             <text class="title">{{item.title}}</text>
             <text class="tag {{item.status === 'active' ? 'green' : (item.status === 'upcoming' ? 'orange' : '')}}">{{item.statusName}}</text>
-            <text wx:if="{{item.kind === 'game'}}" class="tag">自动登记</text>
+            <text wx:if="{{item.kind === 'game'}}" class="tag">旧版闯关</text>
           </view>
           <view class="muted mt">{{item.liftName}} · {{item.rangeText}}</view>
         </view>

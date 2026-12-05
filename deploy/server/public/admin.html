@@ -307,81 +307,14 @@
       <div class="hint" style="margin-top:12px" id="featUpdated"></div>
     </div>
 
-    <div class="card" id="gameCard">
-      <h2>练体者小游戏 <span class="tag">合作闯关 · 房间管理</span></h2>
-      <div class="hint" style="margin-bottom:10px">
-        游戏总开关在上方「功能开关」（webgame）。这里管理实时合作房间：
-        房间人数上限由下方「游戏设置」决定（0 = 不限），45 秒无消息自动回收。解散房间后成员会立即收到提示并退回开始页。
-      </div>
-      <div id="gameStats" class="hint">—</div>
-      <div id="gameRooms"></div>
-      <div class="actions" style="margin-top:14px">
-        <button id="gameReloadBtn">刷新房间</button>
-      </div>
-      <div class="msg" id="gameMsg"></div>
-
-      <div style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.08)">
-        <h3 style="margin:0 0 8px">游戏设置 <span class="tag">保存后游戏内下一层生效</span></h3>
-        <label style="display:inline-flex;align-items:center;gap:8px">
-          装备穿戴上限（1~5 件）
-          <input type="number" id="gearCapInput" min="1" max="5" style="width:64px">
-        </label>
-        <label style="display:inline-flex;align-items:center;gap:8px;margin-left:18px">
-          人物装备外观
-          <select id="gearVisSelect" style="min-width:130px">
-            <option value="simple">精简</option>
-            <option value="full">完整</option>
-          </select>
-        </label>
-        <div class="actions" style="margin-top:10px">
-          <button class="primary" id="gearCapSaveBtn">保存设置</button>
-        </div>
-        <div class="hint" style="margin-top:6px">游戏共 5 个部位（头 / 身 / 臂 / 腰 / 腿），每部位一件。调低后超出的装备开局自动收进仓库，不会丢。外观选项：5 件以内两种效果相同（都全部画出），保留只为兼容旧设置。</div>
-
-        <h3 style="margin:18px 0 8px">房间与怪物参数 <span class="tag">保存后下一层生效</span></h3>
-        <div style="display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center">
-          <label style="display:inline-flex;align-items:center;gap:8px">
-            房间人数上限（0 = 不限）
-            <input type="number" id="roomMaxInput" min="0" max="99" style="width:72px">
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:8px">
-            每层怪物数量（0 = 内置公式；同屏最多 28，超出自动分批）
-            <input type="number" id="monCountInput" min="0" max="80" style="width:72px">
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:8px">
-            出现方式
-            <select id="monModeSelect" style="min-width:120px">
-              <option value="all">全局一次性出现</option>
-              <option value="wave">逐批出现</option>
-            </select>
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:8px">
-            攻击积极性
-            <select id="monAggroSelect" style="min-width:110px">
-              <option value="normal">普通</option>
-              <option value="frenzy">狂暴</option>
-            </select>
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:8px">
-            首领体积倍数（1~4）
-            <input type="number" id="bossScaleInput" min="1" max="4" step="0.1" style="width:72px">
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:8px">
-            伤害基数倍率（0.2~5）
-            <input type="number" id="dmgBaseInput" min="0.2" max="5" step="0.1" style="width:72px">
-          </label>
-        </div>
-        <div class="hint" style="margin-top:6px">人数上限改成 0 即取消人数限制；房间一旦有人开打，其他会员在「进行中的房间」列表里点申请、房主同意一次即可加入，之后断线重连自动放行。怪物参数随身体数据快照下发到小程序与 H5 两端引擎，保存后玩家进入下一层生效。「逐批出现」把本层怪物分成 3 批按时间放出，避免开局被围。</div>
-      </div>
-    </div>
-
     <div class="card" id="xiuCard">
-      <h2>炼体宗修炼规则 <span class="tag">修为来源数值 · 境界门槛 · 保存后全店重算</span></h2>
+      <h2>炼体宗 <span class="tag">修为 · 闭关 · 渡劫 · 秘境 · 斗法台 · 法宝</span></h2>
       <div class="hint" style="margin-bottom:10px">
-        修为全部由业务数据推导：友圈打卡（带照片或视频，每天算一次）、力量 / 体测 / 运动记录、挑战、竞赛、点赞。
-        改数值后点保存，所有会员的修为会按新规则重新计算（历史记录同样适用）。功能总开关在上方「功能开关」（xiuxian）。
+        修为全部由业务数据推导：友圈打卡（带照片或视频，每天算一次）、力量 / 体测 / 运动记录、挑战、竞赛、点赞，再加闭关产出。
+        改数值后点保存，所有会员的修为会按新规则重新计算（历史记录同样适用）；闭关 / 秘境 / 斗法台的次数与奖励改完立即生效。
+        功能总开关在上方「功能开关」（xiuxian）。
       </div>
-      <div id="xiuFields" style="display:flex;flex-wrap:wrap;gap:10px 18px"></div>
+      <div id="xiuFields"></div>
       <h3 style="margin:16px 0 8px">境界门槛 <span class="tag">进入该境界所需累计修为，每个境界平均分初 / 中 / 后三层</span></h3>
       <div id="xiuThresholds" style="display:flex;flex-wrap:wrap;gap:10px 18px"></div>
       <div class="actions" style="margin-top:14px">
@@ -389,6 +322,10 @@
         <button id="xiuDefaultBtn">填入默认值</button>
       </div>
       <div class="msg" id="xiuMsg"></div>
+      <details style="margin-top:16px">
+        <summary style="cursor:pointer;font-weight:600">现在上线的玩法内容 <span class="tag">写在代码里，改动要发版，这里只读</span></summary>
+        <div id="xiuCatalog" style="margin-top:10px"></div>
+      </details>
     </div>
 
     <div class="card" id="rankCard">
@@ -625,6 +562,9 @@
       <div class="kv"><span class="k">配置加密</span><span class="v">云存储密钥用 AES-256-GCM 加密后存库（密钥来自 CONFIG_SECRET）</span></div>
       <div class="kv"><span class="k">备份</span><span class="v">每天北京时间 04:17 自动备份到 /opt/gym/backups</span></div>
       <div class="kv"><span class="k">日志</span><span class="v">ssh gym 'cd /opt/gym &amp;&amp; docker compose logs -f server'</span></div>
+      <div class="kv"><span class="k">测试环境</span><span class="v">/test-api/admin 管理的是测试库，与正式库的配置互不影响</span></div>
+      <div class="kv"><span class="k">炼体宗素材</span><span class="v">境界立绘、场景、法宝图标放在服务器 /xiu/ 下（public/xiu），换图不用发小程序</span></div>
+      <div class="kv"><span class="k">已下线</span><span class="v">旧肉鸽小游戏「炼体者」（含合作房间、成就、周赛、闯关赛）已在 2.0 下线，代码在仓库 archive/game-roguelike，历史数据表保留</span></div>
     </div>
 
     <div class="actions" style="justify-content:flex-end">
@@ -1017,7 +957,6 @@
       ['小程序 AppID', c.appid || '未配置'],
       ['AppSecret', c.hasSecret ? '已配置' : '未配置'],
       ['跳转版本', c.miniprogramState],
-      ['场地地址', c.shopAddress || '—'],
       ['上传地址前缀', c.publicBaseUrl || '—'],
       ['最近定时任务', cronText]
     ]
@@ -1135,87 +1074,6 @@
     return api('/api/admin/features').then(renderFeatures)
   }
 
-  // ---------- 练体者小游戏：合作房间管理 ----------
-  function renderGameRooms(data) {
-    var stats = data.stats || {}
-    $('gameStats').textContent = '当前房间 ' + (stats.rooms || 0) + ' 个 · 房间内玩家 ' + (stats.players || 0) + ' 人'
-    var rooms = data.rooms || []
-    if (!rooms.length) { $('gameRooms').innerHTML = '<div class="hint">当前没有进行中的合作房间</div>'; return }
-    $('gameRooms').innerHTML = rooms.map(function (r) {
-      var list = r.members || []
-      var online = list.filter(function (m) { return !m.down }).length
-      var down = list.length - online
-      var ms = list.map(function (m) {
-        return '<span style="margin-right:12px">' + (m.host ? '👑 ' : '') + esc(m.name) +
-          '（第 ' + m.floor + ' 层' + (m.down ? ' · ⏳离线待归 ' + m.downSec + 's' : '') + '）</span>'
-      }).join('')
-      return '<div class="feat" style="align-items:center">' +
-        '<div class="grow">' +
-          '<div class="name">房间 ' + esc(r.code) + ' · 在线 ' + online + ' 人' + (down ? ' · 待归 ' + down + ' 人' : '') + (r.started ? ' · 已开局' : '') + ' · 静默 ' + r.idleMin + ' 分钟</div>' +
-          '<div class="d">' + ms + '</div>' +
-        '</div>' +
-        '<button data-code="' + esc(r.code) + '" class="game-dissolve">解散</button>' +
-      '</div>'
-    }).join('')
-    Array.prototype.forEach.call($('gameRooms').querySelectorAll('.game-dissolve'), function (btn) {
-      btn.addEventListener('click', function () {
-        var code = btn.getAttribute('data-code')
-        if (!confirm('确定解散房间 ' + code + '？成员会立即收到提示。')) return
-        api('/api/admin/game-rooms/dissolve', { method: 'POST', body: { code: code } })
-          .then(function (d) {
-            showMsg($('gameMsg'), d.msg || (d.code === 0 ? '已解散' : '操作失败'), d.code === 0 ? 'ok' : 'err')
-            loadGameRooms().catch(function () {})
-          })
-          .catch(function (e) { showMsg($('gameMsg'), e.message, 'err') })
-      })
-    })
-  }
-  function loadGameRooms() {
-    return api('/api/admin/game-rooms').then(renderGameRooms)
-  }
-
-  // ---------- 游戏设置：装备穿戴上限 + 人物外观精简 ----------
-  function loadGameSettings() {
-    return api('/api/admin/game-settings').then(function (d) {
-      $('gearCapInput').value = Math.min(5, (d && d.gearCap) || 5)
-      $('gearVisSelect').value = (d && d.gearVis === 'full') ? 'full' : 'simple'
-      $('roomMaxInput').value = (d && d.roomMax != null) ? d.roomMax : 0
-      $('monCountInput').value = (d && d.monCount != null) ? d.monCount : 0
-      $('monModeSelect').value = (d && d.monMode === 'wave') ? 'wave' : 'all'
-      $('monAggroSelect').value = (d && d.monAggro === 'frenzy') ? 'frenzy' : 'normal'
-      $('bossScaleInput').value = (d && d.bossScale != null) ? d.bossScale : 1.5
-      $('dmgBaseInput').value = (d && d.dmgBase != null) ? d.dmgBase : 1
-    })
-  }
-
-  $('gearCapSaveBtn').addEventListener('click', function () {
-    var btn = this
-    var n = parseInt($('gearCapInput').value, 10)
-    if (!(n >= 1 && n <= 5)) { showMsg($('gameMsg'), '装备上限须在 1~5 之间（共 5 个部位）', 'err'); return }
-    btn.disabled = true
-    api('/api/admin/game-settings', { method: 'POST', body: {
-      gearCap: n, gearVis: $('gearVisSelect').value,
-      roomMax: $('roomMaxInput').value, monCount: $('monCountInput').value,
-      monMode: $('monModeSelect').value, monAggro: $('monAggroSelect').value,
-      bossScale: $('bossScaleInput').value, dmgBase: $('dmgBaseInput').value
-    } })
-      .then(function (d) {
-        showMsg($('gameMsg'), d.msg || '已保存', d.code === 0 ? 'ok' : 'err')
-        $('gearCapInput').value = (d.data && d.data.gearCap) || n
-        if (d.data && d.data.gearVis) $('gearVisSelect').value = d.data.gearVis
-        if (d.data) {
-          $('roomMaxInput').value = d.data.roomMax
-          $('monCountInput').value = d.data.monCount
-          $('monModeSelect').value = d.data.monMode
-          $('monAggroSelect').value = d.data.monAggro
-          $('bossScaleInput').value = d.data.bossScale
-          $('dmgBaseInput').value = d.data.dmgBase
-        }
-      })
-      .catch(function (e) { showMsg($('gameMsg'), e.message, 'err') })
-      .finally(function () { btn.disabled = false })
-  })
-
   // ---------- 炼体宗修炼规则 ----------
   var xiuMeta = null
   function fillXiu(rules) {
@@ -1232,16 +1090,48 @@
   function loadXiuRules() {
     return api('/api/admin/xiu-rules').then(function (d) {
       xiuMeta = d
-      $('xiuFields').innerHTML = d.fields.map(function (f) {
-        return '<label style="display:inline-flex;align-items:center;gap:8px">' + esc(f.name) +
-          '<input type="number" id="xiu_' + f.key + '" min="' + f.min + '" max="' + f.max + '" style="width:80px"></label>'
+      var byKey = {}
+      d.fields.forEach(function (f) { byKey[f.key] = f })
+      var groups = d.groups || [{ name: '', hint: '', keys: d.fields.map(function (f) { return f.key }) }]
+      $('xiuFields').innerHTML = groups.map(function (g) {
+        return '<h3 style="margin:14px 0 6px">' + esc(g.name) + (g.hint ? ' <span class="tag">' + esc(g.hint) + '</span>' : '') + '</h3>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:10px 18px">' + g.keys.map(function (k) {
+            var f = byKey[k]
+            if (!f) return ''
+            // 组标题已经说明了模块，字段名里「闭关：」「秘境：」这类前缀去掉
+            var label = String(f.name).replace(/^[^：]{1,4}：/, '')
+            return '<label style="display:inline-flex;align-items:center;gap:8px" title="默认 ' + esc(f.def) + '，范围 ' + f.min + '–' + f.max + '">' + esc(label) +
+              '<input type="number" id="xiu_' + f.key + '" min="' + f.min + '" max="' + f.max + '" style="width:80px"></label>'
+          }).join('') + '</div>'
       }).join('')
+      renderXiuCatalog(d.catalog)
       $('xiuThresholds').innerHTML = d.realms.map(function (name, i) {
         return '<label style="display:inline-flex;align-items:center;gap:8px">' + esc(name) +
           '<input type="number" id="xiu_t' + i + '" min="0" style="width:96px"' + (i === 0 ? ' disabled' : '') + '></label>'
       }).join('')
       fillXiu(d.rules)
     })
+  }
+  function renderXiuCatalog(c) {
+    if (!c) { $('xiuCatalog').innerHTML = ''; return }
+    function table(head, rows) {
+      return '<table style="width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 12px">' +
+        '<tr>' + head.map(function (h) { return '<th style="text-align:left;padding:4px 6px;border-bottom:1px solid #ddd;color:#888;font-weight:500">' + esc(h) + '</th>' }).join('') + '</tr>' +
+        rows.map(function (r) {
+          return '<tr>' + r.map(function (v) { return '<td style="padding:4px 6px;border-bottom:1px solid #f0f0f0">' + esc(v) + '</td>' }).join('') + '</tr>'
+        }).join('') + '</table>'
+    }
+    var it = c.items || {}
+    $('xiuCatalog').innerHTML =
+      '<div class="name">渡劫（进入该境界前要过的天劫）</div>' +
+      table(['境界', '天劫', '心魔', '五行', '雷击数'], (c.tribs || []).map(function (t) { return [t.realm, t.name, t.boss, t.elem, t.strikes] })) +
+      '<div class="name">法术</div><div class="hint">' + esc(c.spellRule || '') + '</div>' +
+      table(['法术', '五行', '解锁', '冷却(秒)', '效果'], (c.spells || []).map(function (x) { return [x.name, x.elem, x.realm, x.cd, x.desc] })) +
+      '<div class="name">秘境章节</div>' +
+      table(['章', '名称', '五行', '建议境界', '首领', '地形'], (c.mijing || []).map(function (m) { return [m.chapter, m.name, m.elem, m.realm, m.boss, m.terrain || '—'] })) +
+      '<div class="name">法宝</div><div class="hint">品质：' + esc((it.quality || []).join(' / ')) +
+        '；分解得灵石：' + esc((it.salvage || []).join(' / ')) + '；储物袋上限 ' + esc(it.bagCap) + ' 件</div>' +
+      table(['部位', '主属性', '各品质数值 %'], (it.slots || []).map(function (x) { return [x.name, x.stat, (x.vals || []).join(' / ')] }))
   }
   $('xiuDefaultBtn').addEventListener('click', function () {
     if (!xiuMeta) return
@@ -1784,7 +1674,7 @@
         showMain()
         loadCleanup().catch(function () {})
         loadChallenges().catch(function () {})
-        return Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadGameRooms().catch(function () {}), loadGameSettings().catch(function () {}), loadXiuRules().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()])
+        return Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadXiuRules().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()])
       })
       .catch(function (e) { showMsg($('loginMsg'), e.message, 'err') })
       .finally(function () { btn.disabled = false })
@@ -1830,10 +1720,6 @@
       })
       .catch(function (e) { showMsg($('featMsg'), e.message, 'err') })
       .finally(function () { btn.disabled = false })
-  })
-
-  $('gameReloadBtn').addEventListener('click', function () {
-    loadGameRooms().then(function () { showMsg($('gameMsg'), '已刷新', 'ok') }).catch(function (e) { showMsg($('gameMsg'), e.message, 'err') })
   })
 
   $('featReloadBtn').addEventListener('click', function () {
@@ -1884,7 +1770,7 @@
   // ---------- 启动 ----------
   if (token()) {
     showMain()
-    Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadGameRooms().catch(function () {}), loadGameSettings().catch(function () {}), loadXiuRules().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()]).catch(function (e) {
+    Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadXiuRules().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()]).catch(function (e) {
       if (e.message !== '未登录') showMsg($('storageMsg'), e.message, 'err')
     })
     loadCleanup().catch(function () {})

@@ -12,9 +12,7 @@ const DEFAULTS = {
   rank: true,
   // 会员挑战：与排行榜分开，可以只开赛事不开约战（或反之）
   challenge: true,
-  // 肉鸽小游戏《炼体者》入口（服务端 webgame 开关，关掉则首页/我的都不显示）
-  webgame: true,
-  // 2.0 炼体宗修炼（修为 / 境界 / 宗门周榜）
+  // 2.0 炼体宗（修为 / 境界 / 闭关 / 渡劫 / 法术 / 秘境 / 斗法台 / 法宝）
   xiuxian: true
 }
 
@@ -25,7 +23,6 @@ const LABELS = {
   notify: '微信提醒',
   rank: '力量排行榜',
   challenge: '会员挑战',
-  webgame: '无尽试炼小游戏',
   xiuxian: '炼体宗修炼'
 }
 

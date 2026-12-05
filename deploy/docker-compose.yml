@@ -23,12 +23,13 @@ services:
       WX_SECRET: ${WX_SECRET}
       PORT: 3000
       # 订阅消息（模板 ID 留空则不发送该类通知）
-      WX_TPL_BOOKING_SUCCESS: ${WX_TPL_BOOKING_SUCCESS:-}
-      WX_TPL_CLASS_REMINDER: ${WX_TPL_CLASS_REMINDER:-}
-      WX_TPL_CARD_EXPIRE: ${WX_TPL_CARD_EXPIRE:-}
+      WX_TPL_MOMENTS_NEW: ${WX_TPL_MOMENTS_NEW:-}
+      WX_TPL_COMPETITION_NEW: ${WX_TPL_COMPETITION_NEW:-}
+      WX_TPL_RANK_UPDATE: ${WX_TPL_RANK_UPDATE:-}
+      WX_TPL_CHALLENGE_INVITE: ${WX_TPL_CHALLENGE_INVITE:-}
+      WX_TPL_CHALLENGE_START: ${WX_TPL_CHALLENGE_START:-}
+      WX_TPL_CHALLENGE_RESULT: ${WX_TPL_CHALLENGE_RESULT:-}
       WX_MP_STATE: ${WX_MP_STATE:-developer}
-      # 课前提醒里的「场地地址」，按门店实际填写
-      SHOP_ADDRESS: ${SHOP_ADDRESS:-前台签到}
       # 上传文件对外地址前缀（小程序要能直接访问）
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://gym.novrein.com}
       # 服务器管理页 /admin 的密码；留空则管理入口关闭

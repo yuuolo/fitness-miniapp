@@ -53,15 +53,9 @@ const FEATURES = [
     covers: 'createChallenge / respondChallenge / submitChallengeVideo / judgeChallenge / challengeList 等 21 个接口'
   },
   {
-    key: 'webgame',
-    name: '肉鸽小游戏入口',
-    desc: '（2.0 已下线：小程序里不再有入口，旧装备已熔炼成法宝）《炼体者》小游戏的数据链路（签发游戏票 / 换会话 / 实时快照 / 存档）',
-    covers: 'gameTokenMint / gameSessionExchange / gameSnapshot / gameSaveGet / gameSavePut'
-  },
-  {
     key: 'xiuxian',
     name: '炼体宗修炼',
-    desc: '修仙版养成：训练和友圈打卡换修为、境界突破、宗门周榜与境界墙（首页修炼卡 / 修炼页）',
+    desc: '修仙版养成与玩法：打卡换修为、境界、洞府闭关、渡劫、法术、秘境、斗法台、法宝储物袋（首页修炼卡 / 秘境格子 / 修炼页）',
     covers: 'xiuMe / xiuSeen / xiuLedger / xiuBoard / xiuVoid / xiuFigure / xiuIdleClaim / xiuTribStart / xiuTribFinish / xiuSpells / xiuSpellEquip / xiuSpellUpgrade / xiuMijing / xiuMijingStart / xiuMijingFinish / xiuDuel / xiuDuelStart / xiuDuelFinish / xiuDaohao / xiuBag / xiuItemEquip / xiuItemUnequip / xiuItemSalvage'
   },
 ]

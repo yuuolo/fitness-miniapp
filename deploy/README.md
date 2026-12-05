@@ -90,11 +90,8 @@ deploy/
 | `DOMAIN` | 对外域名（仅 Caddy 方案使用） |
 | `POSTGRES_PASSWORD` | 数据库密码，首次部署随机生成 |
 | `WX_APPID` / `WX_SECRET` | 小程序 AppID / AppSecret（登录换 openid 用） |
-| `WX_TPL_BOOKING_SUCCESS` | 预约成功通知模板 ID，留空则不发送 |
-| `WX_TPL_CLASS_REMINDER` | 开课前提醒模板 ID |
-| `WX_TPL_CARD_EXPIRE` | 会员卡到期提醒模板 ID |
+| `WX_TPL_MOMENTS_NEW` 等 6 个 | 订阅消息模板 ID（友圈更新 / 竞赛开赛 / 排行榜更新 / 挑战邀请 / 挑战开始 / 挑战结果），都有内置默认值，换模板才需要填 |
 | `WX_MP_STATE` | 跳转版本：`developer`（开发版）/ `trial`（体验版）/ `formal`（正式版） |
-| `SHOP_ADDRESS` | 课前提醒里的「场地地址」 |
 | `PUBLIC_BASE_URL` | 上传文件对外地址前缀，默认 `https://gym.novrein.com` |
 | `DEV_LOGIN_TOKEN` | **仅测试用**：设置后可用 `code=dev:<openid>` + 请求头 `x-dev-token` 绕过微信登录。生产不要设置 |
 
