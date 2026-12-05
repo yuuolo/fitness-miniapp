@@ -34,3 +34,16 @@ docs/_shot-*.png
 /manual-backups/
 /backups/
 /.tmp/
+
+# 本机自动化测试脚本（miniprogram-automator 截图 / 一次性迁移脚本）
+.autotest/
+
+# 开发者工具预览二维码、仿真截图等临时产物
+docs/_preview-*
+docs/_sim*.png
+
+# 根目录误生成的空文件
+/app.js
+
+# 旧肉鸽音效（可由 scripts/gen-game-audio.js 重新生成）
+archive/game-roguelike/audio/
