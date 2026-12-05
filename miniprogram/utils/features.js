@@ -25,7 +25,7 @@ const LABELS = {
   notify: '微信提醒',
   rank: '力量排行榜',
   challenge: '会员挑战',
-  webgame: '炼体者小游戏',
+  webgame: '无尽试炼小游戏',
   xiuxian: '炼体宗修炼'
 }
 

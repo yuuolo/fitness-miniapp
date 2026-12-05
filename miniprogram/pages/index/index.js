@@ -60,7 +60,9 @@ Page({
     heroFigSize: 78,
     figureState: '',
     // 2.0 炼体宗修炼卡
-    xiu: null
+    xiu: null,
+    // 快捷入口：秘境格子
+    mjTile: null
   },
 
   // 首页挑战模块：待办数字 + 进行中预览
@@ -323,7 +325,18 @@ Page({
     }
     // 快捷入口里的友圈缩略图：即使没有「友圈预览」模块也要拉
     if (hasBlock.quick && feat.moments !== false && !hasBlock.moments) this.loadMoments()
+    // 快捷入口里的秘境格子（2.0 取代原「炼体者 / 无尽试炼」肉鸽格子）
+    if (hasBlock.quick && feat.xiuxian !== false) this.loadMijingTile()
   },
+
+  loadMijingTile() {
+    return api.call('xiuMijing', {}, { silent: true }).then(r => {
+      const open = (r.chapters || []).filter(c => c.unlocked)
+      const stars = (r.chapters || []).reduce((a, c) => a + (c.stars || 0), 0)
+      this.setData({ mjTile: { left: r.attempts ? r.attempts.left : 0, open: open.length, stars, next: open.length ? open[open.length - 1].name : '' } })
+    }, () => {})
+  },
+
 
   // 炼体宗修炼卡：境界、再练几次突破、本周名次（lite：不带明细）
   loadXiu() {
@@ -469,9 +482,8 @@ Page({
     wx.navigateTo({ url: '/pages/rank/rank' })
   },
 
-  // 炼体者小游戏：web-view 承载 H5，票由 /pages/game 页签
-  goGame() {
-    wx.navigateTo({ url: '/pages/game/game' })
+  goMijingTile() {
+    wx.navigateTo({ url: '/pages/mijing/mijing' })
   },
 
 

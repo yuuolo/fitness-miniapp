@@ -80,14 +80,14 @@
           </view>
         </view>
 
-        <!-- 炼体者小游戏：身体数据转战力的肉鸽闯关 -->
-        <view wx:if="{{features.webgame !== false}}" class="q q-game" bindtap="goGame">
-          <view class="q-t">炼体者</view>
-          <view class="muted">用身体数据打一层层</view>
-          <view class="game-bars">
-            <view class="gb gb-a"></view>
-            <view class="gb gb-b"></view>
-            <view class="gb gb-c"></view>
+        <!-- 秘境（2.0 取代原「炼体者」肉鸽格子）：章节制，今日次数 / 已开章节 / 星数 -->
+        <view wx:if="{{features.xiuxian !== false}}" class="q q-game" bindtap="goMijingTile">
+          <view class="q-t">秘境</view>
+          <view class="muted">五层闯关，掉法宝</view>
+          <view class="mj-tile">
+            <view class="mj-n">{{mjTile ? mjTile.left : '-'}}<text class="mj-s"> 次</text></view>
+            <view class="mj-k">今日可闯</view>
+            <view class="mj-k">{{mjTile ? '已开 ' + mjTile.open + ' 章 · ★' + mjTile.stars : '练气开放'}}</view>
           </view>
         </view>
       </view>

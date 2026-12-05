@@ -55,7 +55,7 @@ const FEATURES = [
   {
     key: 'webgame',
     name: '肉鸽小游戏入口',
-    desc: '《炼体者》小游戏的数据链路（签发游戏票 / 换会话 / 实时快照 / 存档）；关掉后竞赛里的「炼体者闯关」也收不到成绩',
+    desc: '（2.0 已下线：小程序里不再有入口，旧装备已熔炼成法宝）《炼体者》小游戏的数据链路（签发游戏票 / 换会话 / 实时快照 / 存档）',
     covers: 'gameTokenMint / gameSessionExchange / gameSnapshot / gameSaveGet / gameSavePut'
   },
   {

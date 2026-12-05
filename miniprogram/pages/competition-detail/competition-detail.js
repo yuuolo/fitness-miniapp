@@ -89,9 +89,5 @@ Page({
     wx.navigateTo({
       url: '/pages/staff/competition-edit/competition-edit?id=' + this.data.id
     })
-  },
-
-  goGame() {
-    wx.navigateTo({ url: '/pages/game/game' })
   }
 })

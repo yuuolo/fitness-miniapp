@@ -56,8 +56,7 @@ Page({
       features.ensure()
     ]).then(([items, f]) => {
       const lifts = ((items && items.items) || []).slice()
-      // 「炼体者闯关」排在举铁项目之后：教练多数时候还是办举铁赛
-      if (f.webgame !== false) lifts.push(GAME_ITEM)
+      // 2.0：旧肉鸽已下线，不再提供「炼体者闯关」竞赛项目（GAME_ITEM 留着只为兼容编辑老竞赛）
       this.setData({
         lifts,
         pickedGame: !!(lifts[0] && lifts[0].game),

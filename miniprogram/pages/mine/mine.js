@@ -101,10 +101,6 @@ Page({
     wx.navigateTo({ url: '/pages/manual/manual' })
   },
 
-  goGame() {
-    wx.navigateTo({ url: '/pages/game/game' })
-  },
-
   // 炼体宗：菜单右侧显示当前境界
   loadXiu() {
     api.call('xiuMe', { lite: true }, { silent: true }).then(r => {

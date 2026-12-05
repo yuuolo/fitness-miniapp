@@ -35,9 +35,5 @@ Page({
   goDetail(e) {
     const id = e.currentTarget.dataset.id
     wx.navigateTo({ url: '/pages/competition-detail/competition-detail?id=' + id })
-  },
-
-  goGame() {
-    wx.navigateTo({ url: '/pages/game/game' })
   }
 })

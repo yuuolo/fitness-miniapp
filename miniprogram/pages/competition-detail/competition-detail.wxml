@@ -33,15 +33,7 @@
         </view>
       </view>
 
-      <view wx:if="{{isGame && features.webgame !== false}}" class="card game-cta" bindtap="goGame">
-        <view class="between">
-          <view class="grow">
-            <view class="game-title">去炼体者打一层</view>
-            <view class="game-sub">成绩自动登记，不用找教练录</view>
-          </view>
-          <text class="game-go">开始 ›</text>
-        </view>
-      </view>
+      <view wx:if="{{isGame}}" class="card muted">这是旧版闯关小游戏的竞赛，小游戏已下线，成绩只做留档展示。</view>
 
       <view class="card">
         <view class="between section-title">
@@ -75,7 +67,7 @@
           <text>最好名次 第 {{myRank.rank}} 名</text>
           <text class="price">{{myRank.valueText}}</text>
         </view>
-        <view wx:else class="muted">{{isGame ? '还没参赛，进炼体者玩一局就自动登记。' : '你还没有成绩，可以找教练帮你录一次。'}}</view>
+        <view wx:else class="muted">{{isGame ? '没有参赛记录。' : '你还没有成绩，可以找教练帮你录一次。'}}</view>
 
         <block wx:if="{{myEntries.length}}">
           <view class="muted mt">{{isGame ? '我的最好一次' : '全部记录'}}</view>
