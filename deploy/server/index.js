@@ -4,7 +4,6 @@ const path = require('path')
 const https = require('https')
 const express = require('express')
 const http = require('http')
-const QRCode = require('qrcode')
 
 const { query, one, pool, ensureSchema } = require('./lib/db')
 const { BizError, getMember } = require('./lib/common')
@@ -16,7 +15,6 @@ const video = require('./lib/video')
 const { receiveToFile } = require('./lib/receive')
 const manage = require('./lib/manage')
 const features = require('./lib/features')
-let COOP_WS = null   // coop-ws 模块引用（attach 后可用：管理接口读房间/解散房间）
 const backup = require('./lib/backup')
 const liftItems = require('./lib/lift-items')
 const layout = require('./lib/layout')
@@ -111,20 +109,10 @@ const INTERNAL_EXPORTS = new Set([
   'withRanges', 'normalizeMins', 'readSteps', 'describeSteps', 'saveSteps', 'resetSteps', 'clearCache',
   // member.js 的资料完整度判定，只给下面的门禁逻辑用
   'profileMissing', 'profileReady', 'profileMissingText',
-  // 游戏模块内部工具：会话/token 解析、天赋折算、排行榜镜像，不能当公开 action 调用
-  'GAME_SESSION_ACTIONS', 'openidFor', 'talentOf', 'topScorers', 'versionOf', 'gameUrl',
-  // 游戏设置读写只走管理接口（/api/admin/game-settings），不作为公开 action
-  'gameSettings', 'gameSettingsSet',
-  'ATK_PER_STR', 'HP_PER_BMI', 'REGEN_PER_FAT', 'AFFINITY_BONUS',
-  // 竞赛模块的游戏赛登记：由 gameSavePut 内部调用，不能当公开 action
-  'recordGameProgress',
-  // 周赛（race.js）内部工具：期号/种子/计分，不注册成 action
-  'weekOf', 'seedOfWeek', 'scoreOf'
 ])
-// race（本周步赛）已下线：门店没有实际运营，前端入口与成绩上交全部移除，
-// 这里不再注册 raceInfo / raceSubmit；lib/race.js 与历史成绩表保留，随时可恢复。
-// 游戏内排行改由 achievement 模块提供（成就 + 多维排行榜）。
-const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'game', 'achievement', 'xiu']
+// 2.0：旧肉鸽「炼体者」及其成就 / 合作房间 / 周赛已下线，相关模块移到仓库 archive/game-roguelike/server/；
+// 历史数据表（game_saves / member_wardrobe / member_achievements / game_stats …）保留并照常备份。
+const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'xiu']
 const handlers = {}
 for (const name of MODULES) {
   const file = path.join(__dirname, 'lib', name + '.js')
@@ -140,12 +128,6 @@ for (const name of MODULES) {
   }
 }
 console.log('actions (' + Object.keys(handlers).length + '):', Object.keys(handlers).sort().join(', '))
-
-// 游戏数据链路（M2）：H5 没有 wx code，用 game_token / game_session 解出 openid。
-// 模块缺省时整段跳过，老部署不受影响。
-let game = null
-const gameFile = path.join(__dirname, 'lib', 'game.js')
-if (fs.existsSync(gameFile)) game = require(gameFile)
 
 // ---------- 功能开关：action → 所属模块 ----------
 // 关闭模块后，这些 action 统一返回「功能暂未开放」，防止旧链接/缓存页面绕过界面隐藏。
@@ -216,12 +198,6 @@ const ACTION_FEATURE = {
   competitionEntries: 'rank',
   deleteCompetitionEntry: 'rank',
   myCompetitions: 'rank',
-  // 肉鸽小游戏（M2）：独立开关，可整链路灰度/关闭
-  gameTokenMint: 'webgame',
-  gameSessionExchange: 'webgame',
-  gameSnapshot: 'webgame',
-  gameSaveGet: 'webgame',
-  gameSavePut: 'webgame',
   // 炼体宗 · 修为与境界（修仙版）
   xiuMe: 'xiuxian',
   xiuSeen: 'xiuxian',
@@ -489,48 +465,7 @@ app.get(/^\/(MP_verify_[A-Za-z0-9_-]+\.txt)$/, (req, res) => {
   res.sendFile(file)
 })
 
-// ---------- 游戏二维码（个人主体小程序的唯一入口） ----------
-// 个人主体不能用 web-view（微信不给配业务域名），只能让用户长按识别二维码，
-// 由微信内置浏览器打开 H5。二维码里就是 gameUrl(token)，与 web-view 用的是同一个地址。
-// 只接受票据字符集，URL 由服务端拼，避免被拼成任意跳转。
-app.get('/api/game/qr', async (req, res) => {
-  const token = String(req.query.t || '')
-  if (!/^[A-Za-z0-9_.-]{10,400}$/.test(token) || !game) {
-    return res.status(400).type('text/plain; charset=utf-8').send('票据格式不对')
-  }
-  try {
-    const png = await QRCode.toBuffer(game.gameUrl(token), {
-      type: 'png', width: 520, margin: 2, errorCorrectionLevel: 'M'
-    })
-    res.setHeader('content-type', 'image/png')
-    res.setHeader('cache-control', 'no-store')
-    res.end(png)
-  } catch (e) {
-    console.error('game qr failed', e)
-    res.status(500).type('text/plain; charset=utf-8').send('二维码生成失败')
-  }
-})
-
-// ---------- 游戏页（H5，公开） ----------
-// 由 deploy/scripts/sync-game.sh 从 docs/ 同步到 public/game/（index.html + rogue-sprites-lib.js）。
-// 放在主域名的 /game/ 下：省一张证书、省一条 nginx 反代，web-view 业务域名也能直接复用。
-const GAME_DIR = path.join(__dirname, 'public', 'game')
-app.use('/game', (req, res, next) => {
-  if (!fs.existsSync(path.join(GAME_DIR, 'index.html'))) {
-    return res.status(503).type('text/plain; charset=utf-8')
-      .send('游戏页未部署：请先执行 deploy/scripts/sync-game.sh 再重启服务')
-  }
-  next()
-}, express.static(GAME_DIR, {
-  index: 'index.html',
-  etag: true,
-  setHeaders(res, file) {
-    // 页面不缓存（发版立即生效），素材库可短缓存
-    res.setHeader('cache-control', /\.html$/.test(file) ? 'no-cache' : 'public, max-age=600')
-  }
-}))
-
-// ---------- 炼体宗美术素材（境界立绘 / 洞府背景 / 法相）：放服务器，不进小程序包 ----------
+// ---------- 炼体宗美术素材（境界立绘 / 洞府背景 / 法相 / 场景 / 法宝图标）：放服务器，不进小程序包 ----------
 // 文件名带版本参数 ?v=，换图时改 lib/xiu.js 的 ART_VERSION，这里可以放心长缓存
 const XIU_DIR = path.join(__dirname, 'public', 'xiu')
 app.use('/xiu', express.static(XIU_DIR, {
@@ -624,51 +559,6 @@ app.get('/api/admin/features', requireAdmin, async (req, res) => {
   } catch (e) {
     console.error('admin features read failed', e)
     res.json({ code: 500, msg: '读取功能开关失败' })
-  }
-})
-
-// ---------- 练体者小游戏管理：合作房间列表 / 解散 ----------
-app.get('/api/admin/game-rooms', requireAdmin, (req, res) => {
-  try {
-    if (!COOP_WS) return res.json({ code: 503, msg: '合作服务未启动' })
-    res.json({ code: 0, data: { stats: COOP_WS.stats(), rooms: COOP_WS.roomsInfo() } })
-  } catch (e) {
-    console.error('admin game-rooms read failed', e)
-    res.json({ code: 500, msg: '读取房间列表失败' })
-  }
-})
-
-app.post('/api/admin/game-rooms/dissolve', requireAdmin, (req, res) => {
-  try {
-    if (!COOP_WS) return res.json({ code: 503, msg: '合作服务未启动' })
-    const code = String((req.body || {}).code || '').toUpperCase().trim()
-    if (!code) return res.json({ code: 400, msg: '缺少房间码' })
-    const ok = COOP_WS.dissolveRoom(code)
-    res.json({ code: ok ? 0 : 404, msg: ok ? '房间 ' + code + ' 已解散，成员已收到通知' : '房间不存在或已结束' })
-  } catch (e) {
-    console.error('admin game-rooms dissolve failed', e)
-    res.json({ code: 500, msg: '解散房间失败' })
-  }
-})
-
-// ---------- 练体者小游戏设置：装备穿戴上限等 ----------
-app.get('/api/admin/game-settings', requireAdmin, async (req, res) => {
-  try {
-    res.json({ code: 0, data: await game.gameSettings() })
-  } catch (e) {
-    console.error('admin game-settings read failed', e)
-    res.json({ code: 500, msg: '读取游戏设置失败' })
-  }
-})
-
-app.post('/api/admin/game-settings', requireAdmin, async (req, res) => {
-  try {
-    const data = await game.gameSettingsSet(req.body || {})
-    try { COOP_WS && COOP_WS.refreshRoomMax && COOP_WS.refreshRoomMax() } catch (e) {}
-    res.json({ code: 0, data, msg: '已保存，游戏内下一层生效' })
-  } catch (e) {
-    console.error('admin game-settings save failed', e)
-    res.json({ code: e.code || 400, msg: e.message || '保存游戏设置失败' })
   }
 })
 
@@ -1044,11 +934,7 @@ app.post('/api/admin/layout/link', requireAdmin, (req, res) => {
 const PROFILE_FREE_ACTIONS = new Set([
   'home', 'updateProfile', 'bindPhone', 'featureFlags', 'uploadLimits',
   // 段位切点只是一张常量表，不含会员数据；进页面先拉它，免得资料没填完时拿不到、段位画错
-  'rankSteps',
-  // 游戏链路：H5 内无法补资料，且只读身体数据 + 写自己的游戏存档/档案，不因资料不全中断
-  'gameTokenMint', 'gameSessionExchange', 'gameSnapshot', 'gameSaveGet', 'gameSavePut',
-  // 角色档案与成就：练体者内的页面（H5 / 小程序共用），同属游戏链路
-  'wardrobeGet', 'wardrobeSave', 'wardrobeBoard', 'achReport', 'achBoard'
+  'rankSteps'
 ])
 
 app.post('/api', async (req, res) => {
@@ -1058,10 +944,7 @@ app.post('/api', async (req, res) => {
       ? handlers[action]
       : null
     if (!fn) return res.json({ code: 404, msg: '未知操作' })
-    // 游戏链路：H5 没有 wx code，允许用 game_token / game_session 解出 openid；
-    // 其余 action 走原来的 code 换 openid（游戏会话不能调用白名单之外的业务写接口）
-    const gameOpenid = game ? await game.openidFor(action, data || {}) : null
-    const openid = gameOpenid || await resolveOpenid(req, code)
+    const openid = await resolveOpenid(req, code)
     const me = await ensureMember(openid)
 
     // 资料门禁：头像 / 昵称 / 手机号三项齐全才能使用业务功能
@@ -1134,56 +1017,7 @@ ensureSchema()
     } catch (e) {
       console.error('lift items seed failed', e)
     }
-    // 双人合作 WebSocket（M-C1）：与 /api 共用同一 HTTP server，路径 /ws
-    try {
-      const srv = http.createServer(app)
-      COOP_WS = require('./lib/coop-ws')
-      COOP_WS.attach(srv)
-      // 体验版 WS：/test-api/ws 升级请求转发给 staging 容器（HTTP 代理不管 upgrade，这里手动接管）
-      if (process.env.STAGING_PROXY_URL) {
-        const stagingUrl = new URL(process.env.STAGING_PROXY_URL)
-        srv.on('upgrade', (req, socket, head) => {
-          if (!String(req.url || '').startsWith('/test-api/ws')) return   // 其余路径归 coop-ws
-          const preq = http.request({
-            hostname: stagingUrl.hostname,
-            port: stagingUrl.port || 80,
-            path: String(req.url).replace(/^\/test-api/, ''),
-            method: req.method,
-            headers: Object.assign({}, req.headers, { host: stagingUrl.host })
-          })
-          preq.on('upgrade', (pres, psocket, phead) => {
-            const lines = ['HTTP/1.1 101 Switching Protocols']
-            for (const [k, v] of Object.entries(pres.headers)) lines.push(k + ': ' + v)
-            socket.write(lines.join('\r\n') + '\r\n\r\n')
-            // 关键：Node 的 http.request 把「101 响应之后紧跟的字节」当作 phead 交回来，
-            // 它已经从 socket 里被读走，不在 psocket 的缓冲里，必须显式写回客户端。
-            // staging 在 connection 回调里立刻发的 hi 帧，高并发时常与 101 落在同一个 TCP 包里 →
-            // 旧实现忽略 phead，导致部分客户端握手成功却永远收不到 hi（表现：只有房主能进，
-            // 其他人一直「连接超时」）。这里补齐 phead，同时把客户端侧的 head 写给上游。
-            if (phead && phead.length) socket.write(phead)
-            if (head && head.length) psocket.write(head)
-            psocket.pipe(socket); socket.pipe(psocket)
-            psocket.on('error', () => socket.destroy())
-            socket.on('error', () => psocket.destroy())
-          })
-          // 上游没给 101（404/502/鉴权失败）：把响应原样回给客户端并关链，
-          // 否则 socket 一直挂住，客户端只能等到 8s 超时。
-          preq.on('response', pres => {
-            const lines = ['HTTP/1.1 ' + pres.statusCode + ' ' + (pres.statusMessage || '')]
-            for (const [k, v] of Object.entries(pres.headers)) lines.push(k + ': ' + v)
-            socket.write(lines.join('\r\n') + '\r\n\r\n')
-            pres.pipe(socket)
-            pres.on('end', () => { try { socket.end() } catch (e) {} })
-          })
-          preq.on('error', () => socket.destroy())
-          preq.end()
-        })
-      }
-      srv.listen(PORT, () => console.log('listening on ' + PORT + ' (api + coop ws /ws)'))
-    } catch (e) {
-      console.warn('coop ws 不可用，仅 API：' + e.message)
-      app.listen(PORT, () => console.log('listening on ' + PORT))
-    }
+    app.listen(PORT, () => console.log('listening on ' + PORT))
     startCron()
   })
   .catch(err => {

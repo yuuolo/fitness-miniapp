@@ -15,15 +15,15 @@ PRESET=${1:-all-on}
 
 case "$PRESET" in
   all-on)
-    STATE='{"moments":true,"poster":true,"fitness":true,"notify":true,"rank":true,"challenge":true,"webgame":true}' ;;
+    STATE='{"moments":true,"poster":true,"fitness":true,"notify":true,"rank":true,"challenge":true,"xiuxian":true}' ;;
   core-only)
-    STATE='{"moments":true,"poster":true,"fitness":false,"notify":false,"rank":false,"challenge":false,"webgame":false}' ;;
+    STATE='{"moments":true,"poster":true,"fitness":false,"notify":false,"rank":false,"challenge":false,"xiuxian":false}' ;;
   challenges-off)
-    STATE='{"moments":true,"poster":true,"fitness":true,"notify":true,"rank":true,"challenge":false,"webgame":true}' ;;
+    STATE='{"moments":true,"poster":true,"fitness":true,"notify":true,"rank":true,"challenge":false,"xiuxian":true}' ;;
   rank-off)
-    STATE='{"moments":true,"poster":true,"fitness":true,"notify":true,"rank":false,"challenge":true,"webgame":true}' ;;
+    STATE='{"moments":true,"poster":true,"fitness":true,"notify":true,"rank":false,"challenge":true,"xiuxian":true}' ;;
   notify-off)
-    STATE='{"moments":true,"poster":true,"fitness":true,"notify":false,"rank":true,"challenge":true,"webgame":true}' ;;
+    STATE='{"moments":true,"poster":true,"fitness":true,"notify":false,"rank":true,"challenge":true,"xiuxian":true}' ;;
   *)
     echo "未知预设：$PRESET"; exit 1 ;;
 esac
