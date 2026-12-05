@@ -1,4 +1,10 @@
 const api = require('../../utils/api')
+// 六边形能力图：和首页共用一套取值规则，这里画两条（我 + TA）
+const radar = require('../../utils/radar')
+
+// 比对页的配色和首页对调：对方用主色橙，我用辅色蓝（图例与表格列序一致：左 TA 右我）
+const PK_COLOR_THEIRS = radar.COLOR_ME
+const PK_COLOR_ME = radar.COLOR_OTHER
 
 // 设备报告里的指标，有值才显示
 const METRICS = [
@@ -75,6 +81,23 @@ function buildPk(mine, theirs) {
 
   const myScore = a.score == null ? 0 : a.score
   const theirScore = b.score == null ? 0 : b.score
+
+  // 六边形：两张图叠在一张里，TA 画在下层、我画在上层，用颜色区分
+  // 比对页配色与首页相反：对方用主色（橙），我用辅色（蓝），以图例为准
+  let radarSvg = ''
+  let radarEstimated = false
+  try {
+    const theirsAxes = radar.axesOf(theirs)
+    const mineAxes = radar.axesOf(mine)
+    radarEstimated = theirsAxes.estimated || mineAxes.estimated
+    if (!theirsAxes.empty || !mineAxes.empty) {
+      radarSvg = radar.toSvg([
+        { values: theirsAxes.values, color: PK_COLOR_THEIRS, fillOpacity: 0.16 },
+        { values: mineAxes.values, color: PK_COLOR_ME, fillOpacity: 0.22 }
+      ], { size: 150, font: 12 })
+    }
+  } catch (e) {}
+
   return {
     ready: rows.length > 0,
     hasMine: true,
@@ -87,7 +110,9 @@ function buildPk(mine, theirs) {
     scoreGap: round1(theirScore - myScore),
     verdict: myScore === theirScore ? 'tie' : (myScore > theirScore ? 'me' : 'them'),
     myDate: a.date || '',
-    theirDate: b.date || ''
+    theirDate: b.date || '',
+    radar: radarSvg,
+    radarEstimated
   }
 }
 
@@ -102,6 +127,7 @@ Page({
     scoreDetail: [],
     metrics: [],
     bestList: [],
+    strengthList: [],
     bodyList: [],
     actList: [],
     showAllHistory: false,
@@ -148,6 +174,22 @@ Page({
           const b = f.bestLift[l.key]
           return { key: l.key, name: l.name, oneRM: b ? b.oneRM : 0, has: !!b }
         }),
+        // 力量成绩历史：所有会员都能看，每条带当时的视频
+        strengthList: ((f && f.strengthHistory) || []).map(s => {
+          const l = ((f && f.lifts) || []).find(x => x.key === s.lift) || {}
+          const best = f && f.bestLift ? f.bestLift[s.lift] : null
+          return {
+            id: s._id,
+            liftName: l.name || s.lift,
+            isReps: l.metric === 'reps',
+            date: s.date,
+            weight: s.weight,
+            reps: s.reps,
+            oneRM: s.oneRM,
+            videoUrl: s.videoUrl || '',
+            isBest: !!(best && Number(best.oneRM) === Number(s.oneRM))
+          }
+        }),
         actList: ((f && f.activity) || []).map(a => {
           const names = { walk: '步行', run: '跑步', cycling: '骑行', swim: '游泳', strength: '力量训练', class: '团课', other: '其他' }
           const parts = []
@@ -185,5 +227,12 @@ Page({
 
   toggleHistory() {
     this.setData({ showAllHistory: !this.data.showAllHistory })
+  },
+
+  // 力量成绩对应的视频（任何会员都能看）
+  playStrengthVideo(e) {
+    const src = e && e.currentTarget && e.currentTarget.dataset.src
+    if (!src) return
+    wx.previewMedia({ sources: [{ url: src, type: 'video' }] })
   }
 })

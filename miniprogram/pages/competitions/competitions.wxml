@@ -5,6 +5,7 @@
   </view>
 
   <block wx:else>
+
     <view wx:if="{{loaded && !list.length}}" class="card">
       <view class="muted">还没有竞赛。等教练发起挑战赛，这里就会出现。</view>
     </view>
@@ -15,6 +16,7 @@
           <view>
             <text class="title">{{item.title}}</text>
             <text class="tag {{item.status === 'active' ? 'green' : (item.status === 'upcoming' ? 'orange' : '')}}">{{item.statusName}}</text>
+            <text wx:if="{{item.kind === 'game'}}" class="tag">自动登记</text>
           </view>
           <view class="muted mt">{{item.liftName}} · {{item.rangeText}}</view>
         </view>

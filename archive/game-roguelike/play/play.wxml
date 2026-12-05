@@ -1,0 +1,342 @@
+<!-- 全屏战斗画布：触摸即摇杆 -->
+<canvas
+  id="stage"
+  type="2d"
+  class="stage"
+  disable-scroll="{{true}}"
+  bindtouchstart="onTouchStart"
+  bindtouchmove="onTouchMove"
+  bindtouchend="onTouchEnd"
+  bindtouchcancel="onTouchEnd"
+></canvas>
+
+<!-- 帧数诊断（真机定位用）：数字在涨=JS 循环活着；canvas 冻结但它在涨=呈现问题 -->
+<text wx:if="{{fcnt}}" class="fcnt">F:{{fcnt}}</text>
+<text wx:if="{{ferr}}" class="ferr">{{ferr}}</text>
+
+<!-- HUD：整层不拦截触摸，只有按钮可点 -->
+<view class="hud" wx:if="{{hud.floor}}" style="padding-top:{{safeTop}}px">
+  <!-- 1.8.0：右上角完全空出（微信胶囊占位），不再放任何按钮 -->
+  <view class="row-top">
+    <view class="back" catchtap="back">‹</view>
+    <view class="hp-track">
+      <view class="hp-fill" style="width:{{hud.hpW}}"></view>
+      <text class="hp-txt">{{hud.hpTxt}}</text>
+    </view>
+  </view>
+
+  <view class="row-chips">
+    <text class="chip">第 <text class="num">{{hud.floor}}</text> 层</text>
+    <text class="chip">击杀 {{hud.kills}}</text>
+    <view class="chip room-chip" catchtap="tapRooms">👥 房间<text wx:if="{{coop.reqs.length}}" class="req-dot"> ·{{coop.reqs.length}} 待批</text></view>
+    <view class="chip mute-chip" catchtap="tapMute">{{hud.mute || '🔊'}}</view>
+    <text class="chip coopchip" wx:if="{{coopRun}}">👥 合作 ×{{coopCnt || 1}}<text wx:if="{{coopArena}}"> · {{coopArena}}场</text></text>
+  </view>
+  <view class="weap">{{hud.weap}}<text class="weap-data"> · {{hud.data}}</text></view>
+
+  <view class="pad">
+    <view class="bag-btn" catchtouchstart="tapBag">
+      <text class="bicon">🎒</text>
+      <text class="bcnt">{{hud.bagCnt}}/{{hud.bagMax}}</text>
+    </view>
+    <view class="skill skill2 {{hud.sk2Ready ? 'ready' : ''}}" catchtouchstart="tapSkill2">
+      <view class="fill" style="height:{{hud.sk2Fill}}"></view>
+      <canvas type="2d" id="sk2Icon" class="skicon" disable-scroll="{{true}}"></canvas>
+      <view class="pad-n">{{hud.sk2Name}}</view>
+      <view class="pad-cd" wx:if="{{hud.sk2CdShow}}">{{hud.sk2Cd}}</view>
+    </view>
+    <view class="skill {{hud.skReady ? 'ready' : ''}}" catchtouchstart="tapSkill">
+      <view class="fill" style="height:{{hud.skFill}}"></view>
+      <canvas type="2d" id="skIcon" class="skicon" disable-scroll="{{true}}"></canvas>
+      <view class="pad-n">{{hud.skName}}</view>
+      <view class="pad-cd" wx:if="{{hud.skCdShow}}">{{hud.skCd}}</view>
+    </view>
+    <view class="jump {{hud.jpReady ? 'ready' : ''}}" catchtouchstart="tapJump">
+      <view class="fill" style="height:{{hud.jpFill}}"></view>
+      <canvas type="2d" id="jpIcon" class="skicon" disable-scroll="{{true}}"></canvas>
+      <view class="pad-n">{{hud.jpName}}</view>
+      <view class="pad-cd" wx:if="{{hud.jpCdShow}}">{{hud.jpCd}}</view>
+    </view>
+  </view>
+</view>
+
+<!-- 提示条：1.8.2 移到 HUD 下方，最多 2 条且单行，绝不压住下方操控区 -->
+<view class="toasts">
+  <block wx:for="{{toasts}}" wx:key="id">
+    <view class="toast"><rich-text nodes="{{item.html}}"></rich-text></view>
+  </block>
+</view>
+
+<!-- 1.8.2 首领大字广播：屏幕上部、不吃触摸、2.4s 自动消失 -->
+<view class="banner" wx:if="{{banner}}">
+  <view class="banner-box {{banner.kind === 'special' ? 'sp' : ''}}">
+    <view class="banner-t1">{{banner.t1}}</view>
+    <view class="banner-t2">{{banner.t2}}</view>
+  </view>
+</view>
+
+<!-- ============ 房间大厅：1.8.0 进游戏默认建房开打，这里看房间 / 处理申请 ============ -->
+<view class="ovl" wx:if="{{panel === 'rooms'}}">
+  <view class="ovl-body scrollable">
+    <scroll-view scroll-y class="ovl-scroll" show-scrollbar="{{false}}">
+      <view class="title-row">
+        <view class="title coop-title">👥 房间</view>
+        <view class="help-btn" bindtap="tapHelp">?</view>
+      </view>
+      <view class="tag">{{start.tag || '读取身体数据…'}}</view>
+
+      <!-- 我的房间 -->
+      <view class="mode-card">
+        <view class="mode-head">🏠 我的房间</view>
+        <view wx:if="{{coop.code}}" class="coop-code">{{coop.code}}</view>
+        <view class="coop-tip">{{coop.phase === 'busy' ? '连接中…' : (coop.phase === 'pending' ? '等待房主批准…' : (coop.members.length + ' 人在线'))}}{{coop.roomMax ? ' · 上限 ' + coop.roomMax + ' 人' : ' · 人数不限'}}</view>
+        <view class="coop-members" wx:if="{{coop.members.length}}">
+          <view class="coop-m" wx:for="{{coop.members}}" wx:key="id">
+            <text class="coop-mn">{{item.name}}</text>
+            <text class="coop-mh" wx:if="{{item.host}}">房主</text>
+          </view>
+        </view>
+        <view class="note coop-err" wx:if="{{coop.err}}">{{coop.err}}</view>
+        <view class="btn-ghost coop-share-btn share-wrap" wx:if="{{coop.code}}">📤 邀请微信好友<button class="share-hit" open-type="share"></button></view>
+      </view>
+
+      <!-- 房主：待处理的加入申请 -->
+      <view class="mode-card" wx:if="{{coop.reqs.length}}">
+        <view class="mode-head coop-head">📩 加入申请（{{coop.reqs.length}}）</view>
+        <view class="req" wx:for="{{coop.reqs}}" wx:key="id">
+          <text class="req-n">{{item.name}} · 房间 {{item.code}}</text>
+          <view class="req-row">
+            <view class="hand-btn" data-id="{{item.id}}" bindtap="tapApprove">批准</view>
+            <view class="hand-btn off" data-id="{{item.id}}" bindtap="tapReject">拒绝</view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 申请人：等待批准 -->
+      <view class="mode-card" wx:if="{{coop.pending}}">
+        <view class="mode-head coop-head">⏳ 等待房主批准</view>
+        <view class="note">已向 {{coop.pending.host}} 申请加入房间 {{coop.pending.code}}，批准后自动进入；授权一次即可，之后断线重连免审。</view>
+      </view>
+
+      <!-- 进行中的房间列表 -->
+      <view class="mode-card">
+        <view class="mode-head coop-head">🔍 进行中的房间（{{coop.rooms.length}}）</view>
+        <view wx:if="{{!coop.rooms.length}}" class="note">暂无其他房间</view>
+        <view class="room" wx:for="{{coop.rooms}}" wx:key="code" wx:if="{{item.code !== coop.code}}">
+          <view class="room-info">
+            <text class="room-h">{{item.host}} 的房间 · {{item.size}} 人</text>
+            <text class="room-s">第 {{item.floor}} 层 · {{item.started ? '已开局' : '待开局'}} · {{item.code}}</text>
+          </view>
+          <view class="hand-btn" data-code="{{item.code}}" bindtap="tapRequestJoin">申请加入</view>
+        </view>
+        <view class="btn-ghost" bindtap="tapRefreshRooms">刷新列表</view>
+      </view>
+
+      <!-- 角色与荣誉 -->
+      <view class="mode-head more-head">📇 角色与荣誉</view>
+      <view class="more-row">
+        <view class="btn-ghost half" bindtap="tapChar">🎭 角色档案</view>
+        <view class="btn-ghost half" bindtap="tapAch">🏆 成就排行</view>
+      </view>
+
+      <view class="btn-main" bindtap="tapCloseRooms">继续战斗</view>
+      <view class="btn-ghost" wx:if="{{!coop.code}}" bindtap="tapReboot">重新建房</view>
+      <view class="btn-ghost" wx:if="{{coop.resume && coop.phase !== 'room'}}" bindtap="tapCoopRejoin">↩ 回到上次房间 {{coop.resume.code}}</view>
+      <view class="btn-ghost" wx:if="{{coop.code}}" bindtap="tapCoopLeave">离开房间</view>
+    </scroll-view>
+  </view>
+</view>
+
+<!-- ============ 背包 ============ -->
+<!-- 2.0：行李包分三页（身上 / 包内 / 仓库），每页独占整块滚动区，底部按钮永远可见 -->
+<view class="ovl bag-ovl" wx:if="{{panel === 'bag' && bag}}" style="padding-top:{{safeTop + 40}}px">
+  <view class="ovl-body wide" style="height:{{bagH}}px">
+    <view class="bag-head">
+      <text class="bag-title">行李包 {{bag.count}}/{{bag.max}}</text>
+      <view class="bag-score">⚔ {{bag.score}}<text class="dim">（武器 {{bag.wsc}} + 部位 {{bag.eqSum}}）</text></view>
+    </view>
+
+    <view class="bag-tabs">
+      <view class="bag-tab {{bagTab === 'body' ? 'on' : ''}}" data-t="body" bindtap="tapBagTab">🧍 身上</view>
+      <view class="bag-tab {{bagTab === 'items' ? 'on' : ''}}" data-t="items" bindtap="tapBagTab">🎒 包内<text class="tab-n">{{bag.items.length}}</text></view>
+      <view class="bag-tab {{bagTab === 'stash' ? 'on' : ''}}" data-t="stash" bindtap="tapBagTab">📦 仓库<text class="tab-n">{{bag.stashCount}}</text></view>
+    </view>
+
+    <scroll-view scroll-y class="scroll bag-scroll" scroll-top="{{bagScrollTop}}">
+      <!-- ========== 身上：武器 + 纸娃娃 + 五官 + 套装 ========== -->
+      <block wx:if="{{bagTab === 'body'}}">
+        <view class="wrow" style="border-left-color:{{bag.weaponColor}}">
+          <view class="wrow-l">
+            <text class="wtx" style="color:{{bag.weaponColor}}">{{bag.weaponRar}} · {{bag.weaponName}}（{{bag.weaponCat}}）</text>
+            <text class="wsub">{{bag.weaponTxt || '基础武器'}} · 技能【{{bag.weaponSk}}】</text>
+          </view>
+          <text class="wsc" style="color:{{bag.weaponColor}}">{{bag.weaponScore}}</text>
+        </view>
+
+        <view class="wrow off-row" wx:if="{{bag.offName}}" style="border-left-color:{{bag.offColor}}" bindtap="tapUnequipOff">
+          <view class="wrow-l">
+            <text class="wtx" style="color:{{bag.offColor}}">副 · {{bag.offRar}} · {{bag.offName}}（{{bag.offCat}}）</text>
+            <text class="wsub">{{bag.offTxt || '基础武器'}} · {{bag.offSk}} · 点此卸下</text>
+          </view>
+          <text class="wsc" style="color:{{bag.offColor}}">{{bag.offScore}}</text>
+        </view>
+        <view class="wrow off-row off-empty" wx:else>
+          <text class="wsub">副 · 空</text>
+        </view>
+
+        <view class="paper">
+          <view class="doll-col">
+            <view wx:for="{{bag.slotsL}}" wx:key="k" class="eq-cell {{item.filled ? 'on' : ''}}"
+              style="{{item.filled ? 'border-color:' + item.color : ''}}" data-k="{{item.k}}" bindtap="tapSlot">
+              <text class="eq-lb">{{item.label}}</text>
+              <view class="eq-main">
+                <text class="eq-tx" style="{{item.filled ? 'color:' + item.color : ''}}">{{item.filled ? item.txt : '空'}}</text>
+                <text class="eq-sc">{{item.filled ? '评分 ' + item.score : '—'}}</text>
+              </view>
+            </view>
+          </view>
+          <view class="doll-mid">
+            <canvas type="2d" id="bagDoll" class="bag-doll" disable-scroll="{{true}}"></canvas>
+          </view>
+          <view class="doll-col">
+            <view wx:for="{{bag.slotsR}}" wx:key="k" class="eq-cell {{item.filled ? 'on' : ''}}"
+              style="{{item.filled ? 'border-color:' + item.color : ''}}" data-k="{{item.k}}" bindtap="tapSlot">
+              <text class="eq-lb">{{item.label}}</text>
+              <view class="eq-main">
+                <text class="eq-tx" style="{{item.filled ? 'color:' + item.color : ''}}">{{item.filled ? item.txt : '空'}}</text>
+                <text class="eq-sc">{{item.filled ? '评分 ' + item.score : '—'}}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+        <view class="body-hint">点已穿的部位可卸下（放回包内）</view>
+
+        <view class="look-row" wx:if="{{bag.look.length}}">
+          <view class="look-cell {{item.filled ? 'on' : ''}}" wx:for="{{bag.look}}" wx:key="k" data-k="{{item.k}}" bindtap="tapLookSlot">
+            <text class="look-lb">{{item.label}}</text>
+            <text class="look-nm" style="{{item.filled ? 'color:' + item.color : ''}}">{{item.filled ? item.name : '默认'}}</text>
+          </view>
+        </view>
+
+        <view class="set-row" wx:if="{{bag.sets.length}}">
+          <view class="set-chip {{item.tier ? 'on' : ''}}" wx:for="{{bag.sets}}" wx:key="pf" style="border-color:{{item.color}}">
+            <text class="set-n" style="color:{{item.color}}">{{item.name}} {{item.n}}/5</text>
+            <text class="set-d">{{item.txt}}</text>
+          </view>
+        </view>
+
+        <view class="ach">{{bag.ach ? '🏆 乾坤袋已激活 · 攻/命/攻速/暴击/幸运全加成' : '负重行者 大背包 ' + bag.bigCnt + '/4'}}</view>
+      </block>
+
+      <!-- ========== 包内：逐件和身上对比，点卡片穿上 ========== -->
+      <block wx:if="{{bagTab === 'items'}}">
+        <view wx:if="{{!bag.items.length}}" class="empty">包里空空如也 · 打怪掉落会先进这里；去「📦 仓库」可以把存着的装备取出来</view>
+        <view wx:for="{{bag.items}}" wx:key="i" class="item big" style="border-color:{{item.color}}" data-i="{{item.i}}" bindtap="tapItem">
+          <view class="it-head">
+            <text class="it-name" style="color:{{item.color}}">{{item.name}}</text>
+            <text class="it-sc" wx:if="{{item.type !== 'look'}}">评分 {{item.score}}</text>
+            <text class="it-sc" wx:else>外观</text>
+          </view>
+          <view class="it-sub">{{item.sub}}</view>
+          <view class="it-delta">
+            <text class="dim">{{item.deltaLabel}}</text>
+            <text class="it-dv" style="color:{{item.deltaColor}}">{{item.delta}}</text>
+          </view>
+          <view class="it-delta off-delta" wx:if="{{item.type === 'weapon'}}">
+            <text class="dim">{{item.offDeltaLabel}}</text>
+            <text class="it-dv" style="color:{{item.offDeltaColor}}">{{item.offDelta}}</text>
+          </view>
+          <view class="it-hands" wx:if="{{item.type === 'weapon'}}">
+            <view class="hand-btn" catchtap="tapItemHand" data-i="{{item.i}}" data-hand="main">装主手</view>
+            <view class="hand-btn off" catchtap="tapItemHand" data-i="{{item.i}}" data-hand="off">装副手</view>
+          </view>
+          <view class="it-hands" wx:elif="{{item.type === 'look'}}">
+            <view class="hand-btn" catchtap="tapItem" data-i="{{item.i}}">穿上</view>
+          </view>
+          <view class="it-hands" wx:else>
+            <view class="hand-btn" catchtap="tapItem" data-i="{{item.i}}">穿上 / 替换</view>
+          </view>
+        </view>
+      </block>
+
+      <!-- ========== 仓库：跨局永久保存 ========== -->
+      <block wx:if="{{bagTab === 'stash'}}">
+        <view class="stash-tip">永久保存 {{bag.stashCount}}/{{bag.stashMax}} · 包满的掉落、换下的旧件、每局结束时包里剩的都会自动存进来</view>
+        <view wx:if="{{!bag.stash.length}}" class="empty stash-empty">仓库是空的</view>
+        <view wx:for="{{bag.stash}}" wx:key="i" class="item big stash-item" style="border-color:{{item.color}}">
+          <view class="it-head">
+            <text class="it-name" style="color:{{item.color}}">{{item.name}}</text>
+            <text class="it-sc" wx:if="{{item.type !== 'look'}}">评分 {{item.score}}</text>
+            <text class="it-sc" wx:else>外观</text>
+          </view>
+          <view class="it-sub">{{item.sub}}</view>
+          <view class="it-hands">
+            <view class="hand-btn" catchtap="tapStashTake" data-i="{{item.i}}">取出到包</view>
+            <view class="hand-btn drop" catchtap="tapStashDrop" data-i="{{item.i}}" data-name="{{item.name}}">丢弃</view>
+          </view>
+        </view>
+      </block>
+    </scroll-view>
+
+    <view class="bag-foot">
+      <view class="bag-clear" wx:if="{{bagTab === 'items' && bag.items.length}}" catchtap="tapClearBag">📦 全部存仓库</view>
+      <view class="btn-main" bindtap="tapCloseBag">继续战斗</view>
+    </view>
+  </view>
+</view>
+
+<!-- ============ 1.9.8 训练三选一（单人局暂停，选完继续） ============ -->
+<view class="ovl choice-ovl" wx:if="{{panel === 'choice' && choice}}">
+  <view class="choice-wrap">
+    <view class="choice-t">第 {{choice.floor}} 层 · 训练选择</view>
+    <view class="choice-s">三选一，立即生效</view>
+    <view
+      class="up-card r{{item.r}}"
+      wx:for="{{choice.opts}}"
+      wx:key="i"
+      style="border-color:{{item.c}}"
+      data-i="{{item.i}}"
+      bindtap="tapPickUp"
+    >
+      <view class="up-top">
+        <text class="up-rar" style="color:{{item.c}}">{{item.rn}}</text>
+        <text class="up-lv" wx:if="{{item.lv > 1}}">Lv {{item.lv}}</text>
+      </view>
+      <text class="up-n">{{item.n}}</text>
+      <text class="up-d">{{item.d}}</text>
+    </view>
+  </view>
+</view>
+
+<!-- ============ 结算 ============ -->
+<view class="ovl" wx:if="{{panel === 'dead' && dead}}">
+  <view class="ovl-body wide">
+    <view class="title-row">
+      <view class="title dead">力竭倒下</view>
+      <view class="help-btn" bindtap="tapHelp">?</view>
+    </view>
+
+    <view class="grid">
+      <view class="st"><text class="k">到达层数</text><text class="v">{{dead.floor}}</text></view>
+      <view class="st"><text class="k">击杀</text><text class="v">{{dead.kills}}</text></view>
+      <view class="st"><text class="k">用时</text><text class="v">{{dead.time}}</text></view>
+      <view class="st"><text class="k">隐藏天赋</text><text class="v sm">{{dead.ach}}</text></view>
+    </view>
+    <view class="note">{{dead.data}}</view>
+
+    <view class="newach" wx:if="{{dead.newAch.length}}">
+      <view class="newach-t">🏆 本局解锁成就</view>
+      <view class="newach-r" wx:for="{{dead.newAch}}" wx:key="id">
+        <text class="na-i">{{item.icon}}</text>
+        <view class="na-main">
+          <text class="na-n">{{item.name}}</text>
+          <text class="na-d">{{item.desc}}</text>
+        </view>
+        <text class="na-p">+{{item.points}}</text>
+      </view>
+    </view>
+
+    <view class="btn-main" bindtap="tapReboot">再次进入</view>
+    <view class="btn-ghost" bindtap="tapAch">🏆 成就与排行榜</view>
+  </view>
+</view>

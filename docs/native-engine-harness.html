@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>native engine harness</title>
+<style>
+  body { margin:0; background:#111; }
+  #stage { width:414px; height:700px; display:block; background:#14161c; }
+  #dbg { color:#9f8; font:12px monospace; padding:6px; white-space:pre; }
+</style>
+</head>
+<body>
+<canvas id="stage" width="414" height="700"></canvas>
+<div id="dbg">booting…</div>
+<script src="harness-bundle.js"></script>
+<script>
+'use strict'
+// 用浏览器 canvas 模拟小程序原生页 play.js 的接入方式，验证 engine 行为
+const cv = document.getElementById('stage')
+const ctx = cv.getContext('2d')
+const dbg = document.getElementById('dbg')
+window.addEventListener('error', e => { dbg.textContent = 'PAGE-ERROR: ' + (e.error && e.error.stack || e.message) })
+
+// —— 渐变调用全量记录器：按 iOS 原生 canvas 严格标准审查 ——
+const GRAD_LOG = []
+function recordCtx (raw) {
+  const fnCache = {}
+  return new Proxy(raw, {
+    get (t, k) {
+      const v = t[k]
+      if (typeof v !== 'function') return v
+      if (k === 'createRadialGradient' || k === 'createLinearGradient') {
+        return function () {
+          const args = Array.prototype.slice.call(arguments)
+          const g = v.apply(t, args)
+          if (GRAD_LOG.length < 6000) {
+            const entry = { type: k, a: args, s: [] }
+            GRAD_LOG.push(entry)
+            try {
+              const orig = g.addColorStop.bind(g)
+              g.addColorStop = (off, col) => { if (entry.s.length < 8) entry.s.push([off, String(col)]); return orig(off, col) }
+            } catch (e) {}
+          }
+          return g
+        }
+      }
+      if (!fnCache[k]) fnCache[k] = function () { return v.apply(t, arguments) }
+      return fnCache[k]
+    },
+    set (t, k, val) { t[k] = val; return true }
+  })
+}
+function bad (n) { return typeof n !== 'number' || !isFinite(n) }
+function auditGrads () {
+  const bad_ = []
+  for (const e of GRAD_LOG) {
+    let why = null
+    if (e.a.some(bad)) why = 'nonfinite-args'
+    else if (e.type === 'createRadialGradient') {
+      const [x0, y0, r0, x1, y1, r1] = e.a
+      if (r0 < 0 || r1 <= 0) why = 'radius<=0'
+      else if (r0 >= r1) why = 'r0>=r1'
+    } else {
+      const [x0, y0, x1, y1] = e.a
+      if (x0 === x1 && y0 === y1) why = 'zero-length-linear'
+    }
+    if (!why) for (const st of e.s) {
+      if (bad(st[0]) || st[0] < 0 || st[0] > 1) { why = 'offset-out-of-range'; break }
+      if (typeof st[1] !== 'string' || st[1] === 'undefined' || st[1] === 'null' || st[1] === '') { why = 'bad-color'; break }
+    }
+    if (why) bad_.push({ why, e: { type: e.type, a: e.a.map(n => typeof n === 'number' ? Math.round(n * 100) / 100 : n), s: e.s } })
+    if (bad_.length >= 12) break
+  }
+  return bad_
+}
+window.__GRAD_LOG__ = GRAD_LOG
+
+const engine = __m.engine
+const createHost = __m.host.createHost
+dbg.textContent = 'step: createEngine…'
+const host = createHost({
+  canvas: cv, ctx: recordCtx(ctx), dpr: 2, width: 414, height: 700,
+  query: (location.search.includes('floor=') ? Object.fromEntries(location.search.slice(1).split('&').map(p => p.split('='))) : {}),
+  setData: patch => { window.__LAST_SETDATA__ = patch },
+  request: payload => Promise.reject(new Error('harness offline'))
+})
+let eng = null
+try {
+  eng = engine(host)
+  dbg.textContent = 'step: start()…'
+  eng.start()
+  dbg.textContent = 'step: start() returned'
+} catch (e) {
+  dbg.textContent = 'START-ERROR: ' + (e && e.stack || e)
+  throw e
+}
+setInterval(() => {
+  const s = eng.debugState()
+  const bads = auditGrads()
+  dbg.textContent = 'state=' + s.state + ' floor=' + s.floor + ' kills=' + s.kills +
+    ' M=' + s.monsters + ' hp=' + s.hp + ' grads=' + GRAD_LOG.length + ' BAD=' + bads.length +
+    (bads.length ? '\nBAD-' + JSON.stringify(bads.slice(0, 3)) : '') +
+    '\nsetdata=' + JSON.stringify(window.__LAST_SETDATA__ || {}).slice(0, 80)
+}, 400)
+// 自动执行 play.js「进入第 1 层」等价操作
+setTimeout(() => { eng.startRun() }, 2500)
+</script>
+</body>
+</html>

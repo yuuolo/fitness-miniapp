@@ -29,3 +29,12 @@
   border-radius: var(--r-md);
   padding: 2rpx 14rpx;
 }
+
+/* 游戏赛入口：与竞赛页、首页游戏卡同一套深色气质 */
+.game-cta {
+  background: linear-gradient(135deg, #241d2c, #161320);
+  border: none;
+}
+.game-cta .game-title { font-size: 30rpx; font-weight: 600; color: #f6efe8; }
+.game-cta .game-sub { font-size: 24rpx; color: #a79aa8; margin-top: 6rpx; }
+.game-cta .game-go { font-size: 24rpx; color: #f6d08a; }

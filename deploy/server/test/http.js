@@ -85,19 +85,55 @@ async function main() {
   const home0 = await callOk('home', MEMBER)
   assert.strictEqual(home0.initialized, false)
   assert.strictEqual(home0.me.role, 'member')
-  ok('新用户首次访问自动建档，未初始化')
+  assert.strictEqual(home0.me.profileReady, false)
+  assert.deepStrictEqual(home0.me.profileMissing, ['avatar', 'nickName', 'phone'])
+  ok('新用户首次访问自动建档，未初始化，资料缺三项')
 
+  // ---------- 资料门禁：头像 / 昵称 / 手机号必须齐全 ----------
+  const gated = await call('leaderboard', MEMBER, { lift: 'bench', metric: 'absolute' })
+  assert.strictEqual(gated.code, 428, '资料未完善应返回 428：' + JSON.stringify(gated))
+  assert.ok(gated.msg.indexOf('头像') >= 0 && gated.msg.indexOf('手机号') >= 0)
+  assert.deepStrictEqual(gated.data.profileMissing, ['avatar', 'nickName', 'phone'])
+  ok('资料未完善时业务接口被拦（428）')
+
+  // 只补昵称和手机号、不传头像也要拦（三项缺一不可）
+  await callOk('updateProfile', MEMBER, { nickName: '半截资料', phone: '13900001111' })
+  const stillGated = await call('momentList', MEMBER, {})
+  assert.strictEqual(stillGated.code, 428)
+  assert.deepStrictEqual(stillGated.data.profileMissing, ['avatar'])
+  ok('只有昵称+手机号仍然被拦（头像必填）')
+
+  // 服务端只认完整的 11 位手机号
+  await callOk('updateProfile', MEMBER, { phone: '13900001111' })
+  const noAvatarYet = await call('home', MEMBER)
+  assert.deepStrictEqual(noAvatarYet.data.me.profileMissing, ['avatar'])
+  assert.strictEqual(noAvatarYet.data.me.nickName, '半截资料', '部分更新不应清掉已有昵称')
+  ok('home 即使被拦也照常返回缺项清单')
+
+  const AVATAR = 'https://gym.novrein.com/api/media/' + 'a'.repeat(32)
+
+  // 管理员也得先补资料才能 bootstrap
+  await callOk('updateProfile', ADMIN, {
+    nickName: 'HTTP超管', phone: '13900001000', avatar: AVATAR
+  })
   await callOk('bootstrap', ADMIN)
   const home1 = await callOk('home', MEMBER)
   assert.strictEqual(home1.initialized, true)
   ok('bootstrap 走 HTTP 生效')
 
-  await callOk('updateProfile', MEMBER, { nickName: 'HTTP会员', phone: '13900001111' })
-  await callOk('updateProfile', STAFF, { nickName: 'HTTP管理二号', phone: '13900002222' })
-  await callOk('updateProfile', COACH, { nickName: 'HTTP教练', phone: '13900003333' })
+  await callOk('updateProfile', MEMBER, { nickName: 'HTTP会员', phone: '13900001111', avatar: AVATAR })
+  await callOk('updateProfile', STAFF, { nickName: 'HTTP管理二号', phone: '13900002222', avatar: AVATAR })
+  await callOk('updateProfile', COACH, { nickName: 'HTTP教练', phone: '13900003333', avatar: AVATAR })
   await callOk('setRole', ADMIN, { openid: STAFF, role: 'admin' })
   await callOk('setRole', ADMIN, { openid: COACH, role: 'coach' })
   ok('更新资料 + 设置角色')
+
+  const home2 = await callOk('home', MEMBER)
+  assert.strictEqual(home2.me.profileReady, true)
+  assert.deepStrictEqual(home2.me.profileMissing, [])
+  await callOk('leaderboard', MEMBER, { lift: 'bench', metric: 'absolute' })
+  ok('资料补齐后业务接口恢复可用')
+
 
 
   const rank = await callOk('leaderboard', MEMBER, { lift: 'bench', metric: 'absolute' })

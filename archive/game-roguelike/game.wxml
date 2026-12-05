@@ -1,0 +1,100 @@
+<!-- 页内直开：仅企业/个体户主体可用，本号是个人主体，默认走二维码 -->
+<web-view wx:if="{{canWebview && stage === 'play' && url}}" src="{{url}}" binderror="onWebError"></web-view>
+
+<view wx:else class="wrap">
+  <view class="hero">
+    <view class="halo"></view>
+    <view class="title">无尽试炼</view>
+  </view>
+
+  <!-- 原生战斗页入口（推荐） -->
+  <view class="btn-main" bindtap="goPlay">开始试炼</view>
+  <view class="btn-help" bindtap="tapHelp">📖 玩法说明</view>
+
+  <!-- 1.8.1：进行中的房间 —— 不进游戏也能看到谁在闯关，直接申请加入 -->
+  <view class="card">
+    <view class="card-head">
+      <text class="card-t">🔍 进行中的房间</text>
+      <text class="card-x" catchtap="refreshRooms">刷新</text>
+    </view>
+    <view class="card-sub" wx:if="{{roomsState === 'ok'}}">{{roomMax ? '人数上限 ' + roomMax + ' 人' : '人数不限'}} · 点「申请加入」带房号进游戏</view>
+
+    <view wx:if="{{roomsState === 'loading'}}" class="room-empty">正在连接房间服务…</view>
+    <view wx:elif="{{roomsState === 'off'}}" class="room-empty tap" catchtap="refreshRooms">{{roomsErr}} · 点此重试</view>
+    <view wx:elif="{{!rooms.length}}" class="room-empty">暂无进行中的房间，点「开始试炼」创建第一个</view>
+    <block wx:else>
+      <view class="room" wx:for="{{rooms}}" wx:key="code">
+        <view class="room-info">
+          <text class="room-h">{{item.host}} 的房间 · {{item.size}} 人</text>
+          <text class="room-s">第 {{item.floor}} 层 · {{item.started ? '已开局' : '待开局'}} · {{item.code}}</text>
+        </view>
+        <view class="room-join" data-code="{{item.code}}" catchtap="tapJoinRoom">申请加入</view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 1.8.1：角色与荣誉 —— 首页直达档案/榜单，并显示数据摘要 -->
+  <view class="card">
+    <view class="card-head">
+      <text class="card-t">📇 角色与荣誉</text>
+    </view>
+    <view wx:if="{{honor}}" class="honor-row">
+      <view class="honor-i"><text class="honor-n">{{honor.power}}</text><text class="honor-l">战力</text></view>
+      <view class="honor-i"><text class="honor-n">{{honor.bodyScore}}</text><text class="honor-l">身体评分</text></view>
+      <view class="honor-i"><text class="honor-n">{{honor.achUnlocked}}/{{honor.achTotal}}</text><text class="honor-l">成就</text></view>
+      <view class="honor-i"><text class="honor-n">{{honor.achPoints}}</text><text class="honor-l">成就点</text></view>
+    </view>
+    <view class="honor-acts">
+      <view class="btn-ghost half" catchtap="tapChar">🎭 角色档案</view>
+      <view class="btn-ghost half" catchtap="tapAch">🏆 成就排行</view>
+    </view>
+  </view>
+
+  <!-- 备用：微信内置浏览器打开 H5（长按识别二维码） -->
+  <view class="qr-toggle" bindtap="toggleQr">
+    <text>在微信里打开 H5 版</text>
+    <text class="qr-arrow">{{showQr ? '▾' : '▸'}}</text>
+  </view>
+
+  <view wx:if="{{showQr}}" class="qr-card">
+    <view class="qr-box {{expired || busy ? 'dim' : ''}}" bindtap="previewQr">
+      <image
+        wx:if="{{qrSrc}}"
+        class="qr-img"
+        src="{{qrSrc}}"
+        mode="aspectFit"
+        show-menu-by-longpress="{{true}}"
+      />
+      <view wx:else class="qr-ph">{{busy ? '二维码生成中…' : '二维码暂不可用'}}</view>
+      <view wx:if="{{expired}}" class="qr-mask" catchtap="mint">
+        <text class="qr-mask-t">二维码已过期</text>
+        <text class="qr-mask-d">点此刷新</text>
+      </view>
+    </view>
+    <view class="qr-meta">{{expired ? '票据已失效，请刷新' : '有效 ' + tokenLeft + ' 秒 · 一次性 · 仅限本人'}}</view>
+
+    <view class="qr-acts">
+      <view class="qr-act primary" bindtap="saveQr">保存到相册</view>
+      <view class="qr-act" bindtap="copyUrl">复制链接</view>
+    </view>
+
+  </view>
+
+  <view wx:if="{{err}}" class="err">
+    <text class="err-t">进不去</text>
+    <text class="err-d">{{err}}</text>
+    <view class="err-acts">
+      <text class="link" bindtap="retry">重试</text>
+    </view>
+  </view>
+
+  <!-- 页内直开按钮：仅企业主体出现 -->
+  <button
+    wx:if="{{canWebview}}"
+    class="btn-main"
+    loading="{{busy}}"
+    disabled="{{busy || !url}}"
+    bindtap="enter"
+  >{{url ? '进入试炼' : '正在准备…'}}</button>
+
+</view>

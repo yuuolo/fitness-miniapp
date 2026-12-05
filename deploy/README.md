@@ -53,27 +53,35 @@ services:
 ```
 deploy/
   docker-compose.yml            db + server（+ 可选的 caddy）
+  docker-compose.staging.yml    体验版测试环境（独立库 gym_staging、端口 8081）
   docker-compose.override.yml   server 映射到宿主机 80，caddy 不启动
   Caddyfile                     备用：没有现成反代时由 Caddy 自动申请证书
-  .env.example                  环境变量样例
   server/
     index.js                    HTTP 入口：登录、action 路由、上传、媒体、定时任务
     schema.sql                  PostgreSQL 表结构（幂等，启动时自动执行）
     lib/system.js               初始化与示例数据
-    lib/member.js               资料、我的卡、首页
-    lib/booking.js              约课、娱乐预约、取消
-    lib/entry.js                入场码生成与核验
-    lib/admin.js                员工与管理员操作
-    lib/fitness.js              身体/力量/运动数据、排行榜
+    lib/member.js               资料、首页、角色
+    lib/admin.js                员工与管理员操作、功能开关、首页布局、存储
+    lib/fitness.js              身体/力量/运动数据、体测报告解析
     lib/moment.js               健身友圈、海报小程序码
+    lib/competition.js          竞赛与竞赛榜（含炼体者闯关赛登记）
+    lib/challenge.js            会员挑战（约战、裁判、视频、判决）
+    lib/subscriptions.js        订阅票（内容更新提醒）
+    lib/game.js                 炼体者数据链路（票据、会话、快照、存档）
+    lib/rank.js                 段位切点
     lib/cron.js                 定时任务
-    lib/notify.js               订阅消息
+    lib/notify.js               订阅消息发送
     lib/templates.js            订阅消息模板映射
     lib/common.js / db.js       公共工具、行映射、连接池
-    test/run.js                 集成测试（55 项断言）
+    test/                       集成测试（独立测试库）
+  ocr/                          体测报告识别服务
   client-api-http.js            早期示例封装（已由 miniprogram/utils/api.js 取代）
-  scripts/                      prepare.ps1 / setup-server.sh 等部署辅助脚本
+  scripts/                      部署、备份、审计、验证脚本
+  scripts/oneoff/               历史一次性脚本（仅存档）
 ```
+
+> 本目录全部在小程序包外：`project.config.json` 的 `miniprogramRoot` 只指向 `miniprogram/`，
+> 改后端、脚本、文档都不会影响小程序体积，也不需要重新上传。
 
 ## 环境变量（/opt/gym/.env）
 
@@ -243,6 +251,8 @@ ssh gym 'sudo systemctl disable --now gym-backup.timer'
 | 业务数据 | 会员数、有效卡、待上课预约、未开始课程、友圈动态、今日入场 |
 | 运行配置 | AppID、AppSecret 是否就绪、跳转版本、订阅消息模板是否配置、最近一次定时任务结果 |
 | 上传文件存储位置 | 查看/切换存储后端、填凭据、测试连接 |
+| 功能开关 | 友圈 / 友圈海报 / 健身数据 / 微信提醒 / 排行榜 / 会员挑战 / 小游戏，关掉即隐藏入口并拦截接口 |
+| 段位切点 | 改 LV1–LV10 的起始分，5 秒生效，**不用重新发布小程序** |
 
 ### 切换上传文件的存储位置
 
@@ -283,7 +293,18 @@ ssh gym 'sudo systemctl disable --now gym-backup.timer'
 | 健身友圈 | 隐藏「友圈」tab；友圈接口全部拦截 |
 | 友圈海报 | 隐藏动态详情里的「生成海报」按钮；海报接口拦截 |
 | 健身数据 | 隐藏「我的身体数据」入口；相关接口拦截 |
-| 力量排行榜 | 隐藏首页榜单与排行入口；排行榜接口拦截 |
+| 微信提醒 | 服务端停止发送所有订阅消息；小程序隐藏「微信提醒」入口、不再弹订阅授权；排行榜/挑战本身不受影响 |
+| 力量排行榜 | 隐藏首页榜单与排行入口；排行榜、竞赛接口拦截 |
+| 会员挑战 | 隐藏首页挑战卡、我的「会员挑战」、教练「我当裁判的挑战」；挑战接口拦截 |
+| 肉鸽小游戏入口 | 隐藏首页/我的的「炼体者」入口；游戏数据链路与竞赛闯关赛登记一起停 |
+
+会员挑战与力量排行榜是**两个独立开关**：只办竞赛不开约战、或只开约战不办竞赛都能做到。
+
+「微信提醒」是订阅消息的**总闸**，与业务开关是叠加关系：总闸关掉一律不发；
+总闸开着时，竞赛（`rank`）与挑战（`challenge`）**任一侧开着**订阅接口就可用，
+两侧都关才会一起拦掉。只想暂停推送、保留功能时，只关这一个开关即可。
+命令行验证：`bash scripts/toggle-features.sh notify-off`。
+订阅通知被两边共用，所以 `subscribeTopic` / `mySubscriptions` 等接口在**任一开关开启**时就可用。
 
 工作方式：
 
@@ -517,20 +538,21 @@ OCR_TIMEOUT=20000
 | 健身友圈 | 开启 | 正常 |
 | 健身数据 | 开启 | 正常 |
 | 力量排行榜 | 开启 | 正常 |
+| 会员挑战 | 开启 | 正常 |
 
 会员端最终只剩三个 tab：**首页 / 友圈 / 我的**。
 
 
 想恢复：管理页「功能开关」把对应开关打开即可，然后重新启用上面的管理功能。
 命令行改法：`bash deploy/scripts/toggle-features.sh all-on`（全部开启）、
-`classes-venues-cards-off`（当前配置）、`core-only`（只留友圈和我的）；
+`core-only`（只留友圈和我的）、`challenges-off`（只关会员挑战）、`rank-off`（只关排行榜与竞赛）；
 
 ## 界面规范
 
 ### 配色
 
 所有颜色走 `miniprogram/app.wxss` 里的 27 个设计变量，页面样式只用 `var()`，
-不再写死色值（`scripts/check-wxss-health.js` 会检查是否有残留）：
+不再写死色值（`tools/check-wxss-health.js` 会检查是否有残留）：
 
 | 类别 | 变量 |
 | --- | --- |
@@ -574,14 +596,14 @@ OCR_TIMEOUT=20000
 ### 自查工具
 
 ```bash
-node scripts/check.js                # 页面/绑定/action 一致性
-node scripts/check-wxss-health.js    # 变量引用、括号、硬编码色值
-node scripts/check-wxml-health.js    # 重复属性、{{ }} 成对、内联 style
-node scripts/find-unstyled-classes.js # 用了但没样式的类（抓过排行榜 tabs 的问题）
-node scripts/analyze-ui.js           # 颜色/圆角/字号/类复用统计
-node scripts/browser/palette-preview.js  # 生成配色样张
-node scripts/browser/dark-preview.js     # 生成浅色/深色对比图
-node scripts/browser/before-after.js     # 生成改造前后对比图
+node tools/check.js                # 页面/绑定/action 一致性
+node tools/check-wxss-health.js    # 变量引用、括号、硬编码色值
+node tools/check-wxml-health.js    # 重复属性、{{ }} 成对、内联 style
+node tools/find-unstyled-classes.js # 用了但没样式的类（抓过排行榜 tabs 的问题）
+node tools/analyze-ui.js           # 颜色/圆角/字号/类复用统计
+node tools/browser/palette-preview.js  # 生成配色样张
+node tools/browser/dark-preview.js     # 生成浅色/深色对比图
+node tools/browser/before-after.js     # 生成改造前后对比图
 ```
 
 ## 常见问题

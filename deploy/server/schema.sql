@@ -160,10 +160,12 @@ create table if not exists competitions (
   id              text primary key,
   title           text not null,
   descr           text not null default '',
+  kind            text not null default 'lift',   -- lift 举铁项目 / game 炼体者闯关（成绩由游戏自动登记）
   lift_key        text not null default '',
   lift_name       text not null default '',
   metric          text not null default 'oneRM',
   unit            text not null default 'kg',
+  base_snapshot   jsonb not null default '{}'::jsonb, -- game 类：建赛时 { openid: bestFloor } 基线
   start_at        bigint not null default 0,
   end_at          bigint not null default 0,
   prize           text not null default '',
@@ -174,6 +176,7 @@ create table if not exists competitions (
   created_at      bigint not null default 0
 );
 create index if not exists idx_competitions_status on competitions (status, end_at desc);
+create index if not exists idx_competitions_kind on competitions (kind, status);
 
 -- ---------- 竞赛成绩（每个参赛者可以有多条，取最好的一条参与排名） ----------
 create table if not exists competition_entries (
@@ -188,11 +191,17 @@ create table if not exists competition_entries (
   video_url      text not null default '',
   video_thumb    text not null default '',
   operator       text not null default '',
+  extra          jsonb not null default '{}'::jsonb, -- game 类：{ floor, base, kills, delta }
   recorded_at    bigint not null default 0,
   created_at     bigint not null default 0
 );
 create index if not exists idx_entries_comp on competition_entries (competition_id, value desc);
 create index if not exists idx_entries_member on competition_entries (competition_id, openid);
+
+-- 早期库补列：竞赛类型与游戏赛基线 / 成绩附加信息
+alter table competitions add column if not exists kind          text  not null default 'lift';
+alter table competitions add column if not exists base_snapshot jsonb not null default '{}'::jsonb;
+alter table competition_entries add column if not exists extra  jsonb not null default '{}'::jsonb;
 
 -- 早期骨架版本建的 members 表缺这些列：补列保证旧库可以平滑升级
 alter table members add column if not exists no_show        int  not null default 0;
@@ -210,6 +219,11 @@ update members set role = 'admin' where role = 'staff';
 
 -- 运动数据补「距离」列（骑行/跑步/游泳用），老库升级用
 alter table activity_records add column if not exists distance numeric not null default 0;
+
+-- 媒体引用排查用到的列：早期骨架建的库可能缺，补齐后删挑战时的「是否还有人引用」检查才跑得通
+alter table body_records add column if not exists report_image text not null default '';
+alter table moments add column if not exists media      jsonb not null default '[]'::jsonb;
+alter table moments add column if not exists poster_qr  text not null default '';
 
 
 -- ---------- 会员挑战（裁判制） ----------
@@ -231,8 +245,12 @@ create table if not exists challenges (
   submit_by      bigint not null default 0,         -- 视频提交截止
   judge_by       bigint not null default 0,         -- 裁判判决截止
   created_at     bigint not null default 0,
-  finished_at    bigint not null default 0
+  finished_at    bigint not null default 0,
+  archived_at    bigint not null default 0            -- 移入历史的时间，0 = 正常列表
 );
+-- 老库升级：终态挑战可由管理员手动归档，不再自动删除
+alter table challenges add column if not exists archived_at bigint not null default 0;
+create index if not exists idx_challenges_archived on challenges (archived_at, created_at desc);
 create index if not exists idx_challenges_opponent on challenges (opponent, status);
 create index if not exists idx_challenges_challenger on challenges (challenger, status);
 create index if not exists idx_challenges_referee on challenges (referee, status);
@@ -293,3 +311,252 @@ alter table competition_entries add column if not exists video_url text not null
 alter table competition_entries add column if not exists video_thumb text not null default '';
 alter table moments add column if not exists status text not null default 'normal';
 alter table moments add column if not exists short text not null default '';
+
+-- ---------- 游戏进度（M2）：游戏只写这张表，业务表一律只读 ----------
+create table if not exists game_saves (
+  openid     text primary key,
+  data       jsonb not null default '{}'::jsonb,
+  version    int not null default 1,
+  updated_at bigint not null default 0
+);
+
+-- ---------- 角色档案（装备衣柜）：游戏内穿戴的持久化 + 会员间角色对比 ----------
+create table if not exists member_wardrobe (
+  openid     text primary key,
+  eq         jsonb not null default '[]'::jsonb,   -- 已穿装备（≤12 件，词缀/颜色/评分）
+  weapon     text  not null default '',            -- 主手武器名（展示用，兼容旧客户端）
+  weapons    jsonb not null default '{}'::jsonb,   -- 双持武器档案 {main:{kind,rar,bon}, off:{...}|null}
+  score      int   not null default 0,             -- 战力评分（主手+副手50%+部位）
+  updated_at bigint not null default 0
+);
+
+-- 1.7.0 幂等迁移：老库补列（ensureSchema 每次启动执行，可重复运行）
+alter table member_wardrobe add column if not exists weapons jsonb not null default '{}'::jsonb;
+-- 1.9.7：五官时装（已穿造型 {slot:id}）与仓库（跨局永久保存的未穿物品，≤60 件）
+alter table member_wardrobe add column if not exists look  jsonb not null default '{}'::jsonb;
+alter table member_wardrobe add column if not exists stash jsonb not null default '[]'::jsonb;
+
+-- ---------- 周赛（异步步赛 M-R1）：统一种子竞速成绩 ----------
+-- id = openid:week；每周一 00:00（北京时间）轮换期号，只保留每人当期最佳一条
+create table if not exists race_results (
+  id           text primary key,
+  openid       text not null,
+  week         int  not null,
+  floor        int  not null,                      -- 到达层数
+  kills        int  not null,
+  duration_ms  bigint not null,
+  score        int  not null,                      -- 服务端计算 floor*10000 + kills*50
+  created_at   bigint not null,
+  updated_at   bigint not null
+);
+create unique index if not exists uq_race_member_week on race_results (openid, week);
+create index if not exists idx_race_board on race_results (week, floor desc, kills desc, duration_ms asc);
+
+-- ---------- 周赛 M-R2：一局一票（runId 去重） ----------
+create table if not exists race_runs (
+  run_id       text primary key,
+  openid       text not null,
+  week         int  not null,
+  floor        int  not null,
+  kills        int  not null,
+  duration_ms  bigint not null,
+  created_at   bigint not null
+);
+create index if not exists idx_race_runs_member on race_runs (openid, week);
+
+-- ---------- 炼体者成就与排行榜 ----------
+-- 成就解锁：id = openid:成就 id；progress 为计数型成就的当前值，达标即写 unlocked_at
+create table if not exists member_achievements (
+  id          text primary key,
+  openid      text not null,
+  ach         text not null,
+  progress    int  not null default 0,
+  unlocked_at bigint not null default 0,
+  updated_at  bigint not null default 0
+);
+create index if not exists idx_ach_member on member_achievements (openid);
+create index if not exists idx_ach_unlocked on member_achievements (ach, unlocked_at desc);
+
+-- 跨局累计统计（排行榜数据源）：每次局末上报后累加/取最大
+create table if not exists game_stats (
+  openid       text primary key,
+  best_floor   int    not null default 0,
+  total_kills  int    not null default 0,
+  boss_kills   int    not null default 0,
+  runs         int    not null default 0,
+  coop_runs    int    not null default 0,
+  coop_max     int    not null default 0,
+  max_gear     int    not null default 0,
+  best_power   int    not null default 0,
+  play_days    int    not null default 0,
+  last_day     text   not null default '',   -- 北京时间 YYYY-MM-DD，用于去重计天
+  best_floor_at bigint not null default 0,
+  updated_at   bigint not null default 0
+);
+create index if not exists idx_stats_floor on game_stats (best_floor desc, best_floor_at asc);
+create index if not exists idx_stats_kills on game_stats (total_kills desc);
+
+-- 局记录：runId 主键去重，同一局重复上报只结算一次（防刷）
+create table if not exists game_runs (
+  run_id     text primary key,
+  openid     text not null,
+  floor      int  not null default 0,
+  kills      int  not null default 0,
+  boss       int  not null default 0,
+  coop       int  not null default 0,
+  created_at bigint not null
+);
+create index if not exists idx_game_runs_member on game_runs (openid, created_at desc);
+
+-- ---------- 炼体宗 · 修为与境界（修仙版第一步） ----------
+-- 修为账本：由业务表推导（lib/xiu.js），id = 会员:来源:日期或记录 id，同一来源同一天 / 同一条记录只有一条；
+-- 原记录删除后重新同步会把对应条目删掉（= 修为扣回）。date 为业务日期（北京时间），week 为该日期所在周的周一。
+create table if not exists xiu_ledger (
+  id         text primary key,
+  openid     text not null,
+  source     text not null,
+  ref        text not null default '',
+  amount     int  not null,
+  date       text not null,
+  week       text not null,
+  note       text not null default '',
+  created_at bigint not null default 0
+);
+create index if not exists idx_xiu_ledger_member on xiu_ledger (openid, date desc);
+create index if not exists idx_xiu_ledger_week on xiu_ledger (week, openid);
+
+-- 会员修为汇总 + 已经看过的突破动画（seen_level = 境界 * 3 + 层；welcomed = 看过「入宗」补算动画）
+create table if not exists xiu_state (
+  openid     text primary key,
+  total      int    not null default 0,
+  seen_level int    not null default 0,
+  welcomed   boolean not null default false,
+  synced_at  bigint not null default 0
+);
+-- 会员自选的修士形象：m 男修 / f 女修 / '' 跟随资料里的性别（不改 members.gender，体测评分要用它）
+alter table xiu_state add column if not exists figure text not null default '';
+-- 第二步：洞府闭关从这个时间点开始累积（0 = 还没开始，第一次打开修炼页时设为当前时间）
+alter table xiu_state add column if not exists idle_from bigint not null default 0;
+
+-- 收获与花费流水：闭关收取、（以后的）秘境 / 斗法奖励、学法术花费……
+-- xp > 0 的行会作为修为条目并入账本（来源 = kind）；灵石 / 灵草余额 = 各自求和（花费记负数）。
+-- ref 唯一，用来防重复领取（如 idle:openid:时间戳）。
+create table if not exists xiu_claims (
+  id         text primary key,
+  openid     text not null,
+  kind       text not null,
+  xp         int  not null default 0,
+  stones     int  not null default 0,
+  herbs      int  not null default 0,
+  note       text not null default '',
+  ref        text not null default '',
+  created_at bigint not null default 0
+);
+create index if not exists idx_xiu_claims_member on xiu_claims (openid, created_at desc);
+create unique index if not exists uq_xiu_claims_ref on xiu_claims (ref) where ref <> '';
+
+-- 第二步 · 渡劫：已渡过天劫解锁到的最高大境界（-1 = 还没初始化；上线时按当时修为一次性定好，老会员不降级）
+alter table xiu_state add column if not exists realm_cap int not null default -1;
+alter table xiu_state add column if not exists cap_at    text not null default '';   -- 上次突破大境界的日期：之后拿到的机缘才可用
+alter table xiu_state add column if not exists trib_fails int not null default 0;   -- 连续渡劫失败次数
+alter table xiu_state add column if not exists talisman  int not null default 0;    -- 护体雷符（连败 3 次送一道）
+alter table xiu_state add column if not exists last_fail_at bigint not null default 0;
+
+-- 渡劫记录：开始时发一张票（id），结束时凭票结算，一票只结算一次
+create table if not exists xiu_trib (
+  id          text primary key,
+  openid      text not null,
+  tier        int  not null,            -- 目标大境界（2 = 筑基 三九小天劫，3 = 金丹 雷火劫）
+  status      text not null default 'started',   -- started / win / lose
+  ms          int  not null default 0,
+  note        text not null default '',
+  params      jsonb not null default '{}'::jsonb,
+  started_at  bigint not null default 0,
+  finished_at bigint not null default 0
+);
+create index if not exists idx_xiu_trib_member on xiu_trib (openid, started_at desc);
+create index if not exists idx_xiu_trib_win on xiu_trib (status, finished_at desc);
+
+-- 第二步 · 法术：已升级的法术等级（没有行 = 1 级）+ 当前携带的法术
+create table if not exists xiu_spells (
+  openid     text not null,
+  key        text not null,
+  level      int  not null default 1,
+  updated_at bigint not null default 0,
+  primary key (openid, key)
+);
+alter table xiu_state add column if not exists loadout jsonb not null default '[]'::jsonb;
+
+-- 第二步 · 秘境：法术残卷（可代替灵石升一级法术）也记在收获流水里
+alter table xiu_claims add column if not exists scrolls int not null default 0;
+create table if not exists xiu_mijing (
+  id          text primary key,
+  openid      text not null,
+  chapter     int  not null,
+  status      text not null default 'started',   -- started / win / lose
+  stars       int  not null default 0,
+  ms          int  not null default 0,
+  hp_pct      int  not null default 0,
+  floor       int  not null default 0,
+  note        text not null default '',
+  date        text not null,                       -- 北京时间，按天数次数
+  params      jsonb not null default '{}'::jsonb,
+  started_at  bigint not null default 0,
+  finished_at bigint not null default 0
+);
+create index if not exists idx_xiu_mijing_member on xiu_mijing (openid, date);
+
+-- 第二步 · 斗法台：排名梯子（有修为的会员自动入榜，分身由 AI 代打）+ 道号 + 每场记录
+create table if not exists xiu_ladder (
+  openid      text primary key,
+  rank        int  not null,
+  daohao      text not null default '',
+  wins        int  not null default 0,
+  losses      int  not null default 0,
+  defends     int  not null default 0,     -- 分身守住的次数
+  def_seen_at bigint not null default 0,   -- 最后一次看防守记录的时间（之后的算「新」）
+  updated_at  bigint not null default 0
+);
+create index if not exists idx_xiu_ladder_rank on xiu_ladder (rank);
+create table if not exists xiu_duel (
+  id          text primary key,
+  openid      text not null,               -- 挑战者
+  defender    text not null,
+  status      text not null default 'started',   -- started / win / lose
+  chal_rank   int  not null default 0,
+  def_rank    int  not null default 0,
+  cross_tier  boolean not null default false,
+  ms          int  not null default 0,
+  note        text not null default '',
+  date        text not null,
+  params      jsonb not null default '{}'::jsonb,
+  started_at  bigint not null default 0,
+  finished_at bigint not null default 0
+);
+create index if not exists idx_xiu_duel_member on xiu_duel (openid, date);
+create index if not exists idx_xiu_duel_def on xiu_duel (defender, finished_at desc);
+
+-- 第二步 · 法宝：头冠 / 法袍 / 护臂 / 腰坠 / 战靴，每个部位穿一件；储物袋上限 30 件
+create table if not exists xiu_items (
+  id         text primary key,
+  openid     text not null,
+  slot       text not null,               -- head / body / arms / waist / legs
+  quality    int  not null default 0,     -- 0 凡品 1 灵品 2 玄品 3 地品 4 天品
+  name       text not null,
+  stats      jsonb not null default '{}'::jsonb,   -- { atk, hp, cd, elem, spd }（百分比）
+  equipped   boolean not null default false,
+  source     text not null default '',    -- mijing / chest / legacy
+  created_at bigint not null default 0
+);
+create index if not exists idx_xiu_items_member on xiu_items (openid, equipped);
+-- 旧肉鸽装备是否已熔炼成法宝（一次性）
+alter table xiu_state add column if not exists legacy_done boolean not null default false;
+
+-- 被教练 / 管理员判为无效的打卡动态（不计打卡、不计点赞修为）
+create table if not exists xiu_void (
+  moment_id  text primary key,
+  openid     text not null,
+  operator   text not null default '',
+  reason     text not null default '',
+  created_at bigint not null default 0
+);

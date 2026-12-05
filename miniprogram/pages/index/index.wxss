@@ -1,14 +1,29 @@
-/* 首页：把主视觉、入口、宫格都收进同一套暖色语言 */
+/* 首页 2.0「运动科技」：深色主视觉 + 数据卡 */
 
+/* 欢迎卡：深底 + 右上橙色能量光晕 + 底部一道渐变能量线（浅色模式下也保持深底，作为门面） */
 .hero {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, var(--brand-grad-a), var(--brand-grad-b));
+  background:
+    radial-gradient(circle at 88% 18%, rgba(255, 106, 43, 0.55), rgba(255, 106, 43, 0) 260rpx),
+    radial-gradient(circle at 0% 100%, rgba(53, 224, 208, 0.18), rgba(53, 224, 208, 0) 280rpx),
+    linear-gradient(150deg, var(--hero-a), var(--hero-b));
   border-radius: var(--r-lg);
-  padding: 40rpx 200rpx 40rpx 32rpx;
-  color: #fff;
+  padding: 44rpx 200rpx 48rpx 34rpx;
+  color: var(--hero-ink);
   margin-bottom: 24rpx;
-  box-shadow: 0 8rpx 28rpx rgba(233, 96, 58, 0.22);
+  box-shadow: 0 12rpx 36rpx rgba(10, 12, 16, 0.28);
+  border: 1rpx solid rgba(255, 255, 255, 0.06);
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  left: 34rpx;
+  right: 34rpx;
+  bottom: 0;
+  height: 4rpx;
+  border-radius: 4rpx 4rpx 0 0;
+  background: linear-gradient(90deg, var(--brand-grad-a), var(--brand-grad-b) 55%, rgba(53, 224, 208, 0.8));
 }
 
 /* 欢迎栏右侧的小人 */
@@ -42,8 +57,8 @@
   height: 156rpx;
   display: block;
 }
-.hero .hello { font-size: 40rpx; font-weight: 600; letter-spacing: 0.5rpx; }
-.hero .sub { font-size: 24rpx; opacity: 0.92; margin-top: 10rpx; }
+.hero .hello { font-size: 42rpx; font-weight: 800; letter-spacing: 1rpx; }
+.hero .sub { font-size: 24rpx; color: var(--hero-sub); margin-top: 12rpx; letter-spacing: 2rpx; }
 
 /* 入场码单独成块，管理员可以拖到任意位置 */
 .entry-card { margin-bottom: 24rpx; }
@@ -65,16 +80,17 @@
 .q {
   flex: 1;
   min-width: 40%;
-  background: var(--surface);
-  border-radius: var(--r-md);
-  padding: 24rpx;
-  margin-bottom: 16rpx;
+  background: linear-gradient(180deg, var(--card-sheen), rgba(255, 255, 255, 0) 120rpx), var(--surface);
+  border-radius: var(--r-lg);
+  padding: 26rpx;
+  margin-bottom: 20rpx;
   box-shadow: var(--shadow);
+  border: 1rpx solid var(--card-border);
 }
 .q + .q { margin-left: 24rpx; }
 .q:nth-child(2n+1) { margin-left: 0; }
 .q:active { background: var(--line-soft); }
-.q .q-t { font-size: 30rpx; font-weight: 600; color: var(--ink); }
+.q .q-t { font-size: 30rpx; font-weight: 700; color: var(--ink); letter-spacing: 0.5rpx; }
 
 .profile-tip {
   border: 1rpx solid var(--brand-line);
@@ -85,10 +101,11 @@
 /* 排行榜条形图：用 view 宽度百分比画，不引图表库 */
 .rank-row { align-items: flex-start; }
 .bar-track {
-  height: 10rpx;
+  height: 12rpx;
   border-radius: var(--r-pill);
   background: var(--fill);
-  margin: 10rpx 0 6rpx;
+  /* 上间距留够，第一名的火焰要从名字底下烧出来，别和进度条粘在一起 */
+  margin: 20rpx 0 6rpx;
   overflow: hidden;
 }
 .bar-fill {
@@ -100,6 +117,7 @@
 /* 第一名用实色突出，其余用浅色，避免整屏都在抢注意力 */
 .bar-fill.first {
   background: linear-gradient(90deg, var(--brand-grad-a), var(--brand-grad-b));
+  box-shadow: 0 0 12rpx var(--brand-glow);
 }
 
 /* 自定义快捷入口卡片 */
@@ -139,7 +157,7 @@
 .q-rank { display: flex; flex-direction: column; }
 
 .radar-wrap {
-  height: 220rpx;
+  min-height: 220rpx;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -162,6 +180,7 @@
   justify-content: center;
 }
 .radar-hint { font-size: 22rpx; color: var(--muted); }
+.radar-note { font-size: 20rpx; color: var(--muted); text-align: center; }
 
 /* ---------- 快捷入口：友圈缩略图 ---------- */
 .q-moments { display: flex; flex-direction: column; }
@@ -211,3 +230,68 @@
 .todo-tags { display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 10rpx; }
 .challenge-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 12rpx; }
 .challenge-link { font-size: 26rpx; color: var(--brand-strong); font-weight: 600; }
+.challenge-preview { margin-top: 14rpx; border-top: 1rpx solid var(--line); }
+.preview-row { padding: 16rpx 0 12rpx; border-bottom: 1rpx solid var(--line); }
+.preview-row:last-child { border-bottom: none; padding-bottom: 0; }
+.preview-status { font-size: 24rpx; color: var(--ok); }
+.preview-status.wait { color: var(--brand-strong); }
+.preview-status.done { color: var(--muted); }
+.preview-vs { margin-top: 8rpx; font-size: 28rpx; font-weight: 600; }
+.preview-time { margin-top: 4rpx; font-size: 24rpx; }
+.preview-time.result { color: var(--brand-strong); font-weight: 600; }
+
+/* 炼体者入口卡：深色底 + 三道战力条，和游戏画面同一套气质 */
+.q-game {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(176, 120, 240, 0.35), rgba(176, 120, 240, 0) 240rpx),
+    linear-gradient(150deg, #211a35, #0f0c1a);
+  box-shadow: 0 12rpx 32rpx rgba(20, 12, 36, 0.32);
+  border: 1rpx solid rgba(176, 120, 240, 0.18);
+  position: relative;
+  overflow: hidden;
+}
+.q-game .q-t { color: #f6efe8; }
+.q-game .muted { color: #a79aa8; }
+.game-bars { display: flex; align-items: flex-end; height: 56rpx; margin-top: 16rpx; }
+.gb { width: 18rpx; margin-right: 10rpx; border-radius: 6rpx 6rpx 2rpx 2rpx; }
+.gb-a { height: 34rpx; background: linear-gradient(180deg, #ff9a42, #ff5a1f); }
+.gb-b { height: 52rpx; background: linear-gradient(180deg, #f6d08a, #d9a13c); }
+.gb-c { height: 24rpx; background: linear-gradient(180deg, #9ad8f0, #5a9fc0); }
+
+/* ---------- 2.0 炼体宗修炼卡：洞府暖棕 + 金，深浅模式都用深底（同首页欢迎卡的「门面」定位） ---------- */
+.xiu-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 24rpx;
+  padding: 22rpx 28rpx 22rpx 12rpx;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 12% 70%, rgba(242, 193, 78, 0.28), rgba(242, 193, 78, 0) 220rpx),
+    radial-gradient(circle at 100% 0%, rgba(95, 211, 192, 0.18), rgba(95, 211, 192, 0) 260rpx),
+    linear-gradient(150deg, #2b2118, #15110d);
+  box-shadow: 0 12rpx 32rpx rgba(21, 17, 13, 0.32);
+  border: 1rpx solid rgba(242, 193, 78, 0.18);
+  color: #f4ead8;
+}
+.xiu-por-wrap { width: 150rpx; height: 200rpx; flex-shrink: 0; display: flex; align-items: flex-end; justify-content: center; }
+.xiu-por { width: 150rpx; height: 200rpx; image-rendering: pixelated; }
+.xiu-info { flex: 1; min-width: 0; margin-left: 12rpx; }
+.xiu-k { font-size: 22rpx; color: #b5a58c; letter-spacing: 4rpx; }
+.xiu-realm { font-size: 44rpx; font-weight: 800; color: #f2c14e; letter-spacing: 4rpx; margin-top: 6rpx; }
+.xiu-bar { height: 12rpx; border-radius: 12rpx; background: rgba(255, 255, 255, 0.1); margin-top: 14rpx; overflow: hidden; }
+.xiu-fill { height: 100%; border-radius: 12rpx; background: linear-gradient(90deg, #5fd3c0, #f2c14e); }
+.xiu-hint { font-size: 26rpx; font-weight: 600; margin-top: 12rpx; }
+.xiu-week { font-size: 22rpx; color: #5fd3c0; margin-top: 6rpx; }
+.xiu-dot {
+  position: absolute; right: 20rpx; top: 20rpx;
+  padding: 4rpx 16rpx; border-radius: 999rpx; font-size: 22rpx; font-weight: 800;
+  background: #f2c14e; color: #2a1c08;
+  animation: xiu-pulse 1.6s ease-in-out infinite;
+}
+@keyframes xiu-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+.mj-tile { margin-top: 14rpx; }
+.mj-n { font-size: 52rpx; font-weight: 900; color: #f2c14e; line-height: 1.1; }
+.mj-s { font-size: 24rpx; color: #a79aa8; font-weight: 400; }
+.mj-k { font-size: 22rpx; color: #a79aa8; margin-top: 4rpx; }

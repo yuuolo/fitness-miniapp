@@ -51,6 +51,30 @@ async function ensureMember(openid) {
   )
 }
 
+// 造一条真实的 media 行并返回它的 URL。
+// 挑战视频现在只接受本系统 /api/media/<32hex>（且库里确实存在），外部链接会被拒。
+async function mediaUrl() {
+  const id = crypto.randomBytes(16).toString('hex')
+  await query(
+    'insert into media (id, mime, bytes, created_at) values ($1, $2, $3, $4)',
+    [id, 'video/mp4', Buffer.from('fake-video'), Date.now()]
+  )
+  return 'https://gym.example.com/api/media/' + id
+}
+
+// 身体数据现在强制要求体测报告照片（且只能是本系统 media），
+// 测试里统一复用一张图，省得每处都造 media 行；用例需要特殊图片时显式覆盖 reportImage。
+let BODY_REPORT = ''
+async function saveBody(openid, data) {
+  return act('saveBodyRecord', openid, Object.assign({ reportImage: BODY_REPORT }, data))
+}
+
+// 力量成绩现在强制要求视频（且只能是本系统 media），测试统一复用一段
+let LIFT_VIDEO = ''
+async function saveLift(openid, data) {
+  return act('saveStrength', openid, Object.assign({ videoUrl: LIFT_VIDEO }, data))
+}
+
 // 直接按后端签名规则构造入场码（小程序只拿二维码图片，测试需要原始字符串）
 
 async function main() {
@@ -58,6 +82,8 @@ async function main() {
   await query('truncate ' + TABLES.join(', ') + ' restart identity cascade')
   // 排行榜项目不再由 schema.sql 播种（否则删掉的会被重启补回），测试库要手动初始化
   await require('../lib/lift-items').ensureSeed()
+  BODY_REPORT = await mediaUrl()
+  LIFT_VIDEO = await mediaUrl()
   console.log('表已清空，开始测试\n')
 
   const ADMIN = 'openid-admin'
@@ -82,13 +108,22 @@ async function main() {
 
   // ---------- 资料与权限 ----------
   await expectFail(() => act('updateProfile', MEMBER, { phone: '123' }), '11 位手机号', '手机号格式校验')
+  const AVATAR = 'https://gym.novrein.com/api/media/' + 'a'.repeat(32)
+  // 头像也算必填：只填昵称 + 手机号仍然不算完成
   await act('updateProfile', MEMBER, { nickName: '小明', phone: '13800001111' })
+  const partial = await act('home', MEMBER)
+  assert.strictEqual(partial.me.profileReady, false)
+  assert.deepStrictEqual(partial.me.profileMissing, ['avatar'])
+  ok('缺头像时 profileReady 仍为 false')
+
+  await act('updateProfile', MEMBER, { avatar: AVATAR })
   const homeView = await act('home', MEMBER)
   assert.strictEqual(homeView.me.profileReady, true)
-  ok('会员可更新资料，home 返回 profileReady')
+  assert.deepStrictEqual(homeView.me.profileMissing, [])
+  ok('补齐头像后 home 返回 profileReady')
 
-  await act('updateProfile', COACH, { nickName: '教练一号', phone: '13800002222' })
-  await act('updateProfile', STAFF, { nickName: '管理二号', phone: '13800003333' })
+  await act('updateProfile', COACH, { nickName: '教练一号', phone: '13800002222', avatar: AVATAR })
+  await act('updateProfile', STAFF, { nickName: '管理二号', phone: '13800003333', avatar: AVATAR })
   await act('setRole', ADMIN, { openid: COACH, role: 'coach' })
   // 「前台」角色已移除，这个账号改成第二个管理员（用于验证后台操作）
   await act('setRole', ADMIN, { openid: STAFF, role: 'admin' })
@@ -112,7 +147,7 @@ async function main() {
 
   // ---------- 健身数据 ----------
   await expectFail(
-    () => act('saveBodyRecord', MEMBER, { openid: MEMBER, weight: 70 }),
+    () => saveBody(MEMBER, { openid: MEMBER, weight: 70 }),
     '没有权限', '普通会员不能录身体数据'
   )
 
@@ -123,12 +158,12 @@ async function main() {
   assert.ok(coachDetail.member, '教练应能看会员详情')
   ok('教练可以搜索会员、查看会员详情')
 
-  const coachBody = await act('saveBodyRecord', COACH, {
+  const coachBody = await saveBody(COACH, {
     openid: MEMBER, weight: 73, height: 175, bodyFat: 17, deviceName: '教练录入'
   })
   assert.ok(coachBody.score > 0, '教练录入的身体数据应算出评分')
   // 用引体向上（比次数）验证力量录入，避免动到 SBD 合计影响后面的断言
-  const coachStrength = await act('saveStrength', COACH, { openid: MEMBER, lift: 'pullup', weight: 0, reps: 12 })
+  const coachStrength = await saveLift(COACH, { openid: MEMBER, lift: 'pullup', weight: 0, reps: 12 })
   assert.strictEqual(coachStrength.oneRM, 12, '教练应能录力量成绩（引体按次数）')
   ok('教练可以给会员录身体数据与力量成绩')
 
@@ -165,17 +200,33 @@ async function main() {
   assert.strictEqual(adminEdit.gender, 'male')
   ok('管理员可以改教练资料')
 
-  const body = await act('saveBodyRecord', STAFF, {
+  const body = await saveBody(STAFF, {
     openid: MEMBER, weight: 72.5, height: 175, bodyFat: 18, muscle: 55, visceral: 8, deviceName: 'S800'
   })
   assert.strictEqual(body.bmi, 23.7)
   assert.ok(body.score > 0)
   ok('录入身体数据并算 BMI / 评分')
 
-  const strength = await act('saveStrength', STAFF, { openid: MEMBER, lift: 'bench', weight: 100, reps: 5 })
+  // 录入门禁：没有报告照片、或除体重外什么都没填、或报告图是外链，都不许存
+  await expectFail(
+    () => act('saveBodyRecord', STAFF, { openid: MEMBER, weight: 72, bodyFat: 18 }),
+    '体测报告照片', '没有体测报告照片不能保存身体数据'
+  )
+  await expectFail(
+    () => act('saveBodyRecord', STAFF, { openid: MEMBER, weight: 72, reportImage: BODY_REPORT }),
+    '至少还要填一项体测数据', '只有体重、没有任何体测数据不能保存'
+  )
+  await expectFail(
+    () => act('saveBodyRecord', STAFF, {
+      openid: MEMBER, weight: 72, bodyFat: 18, reportImage: 'https://evil.example.com/report.jpg'
+    }),
+    '只能上传到本系统', '体测报告照片不接受外部链接'
+  )
+
+  const strength = await saveLift(STAFF, { openid: MEMBER, lift: 'bench', weight: 100, reps: 5 })
   assert.strictEqual(strength.oneRM, 116.7)
   assert.strictEqual(strength.improved, true)
-  const squat = await act('saveStrength', STAFF, { openid: MEMBER, lift: 'squat', weight: 140, reps: 3 })
+  const squat = await saveLift(STAFF, { openid: MEMBER, lift: 'squat', weight: 140, reps: 3 })
   assert.strictEqual(squat.oneRM, 154)
   const mine = await act('myFitness', MEMBER)
   assert.strictEqual(mine.sbdTotal, 270.7)
@@ -183,7 +234,7 @@ async function main() {
   ok('力量成绩 Epley 估算 + SBD 合计')
 
   // 排行榜默认项目：最近有成绩变化的那一项
-  await act('saveStrength', STAFF, { openid: MEMBER, lift: 'squat', weight: 120, reps: 5 })
+  await saveLift(STAFF, { openid: MEMBER, lift: 'squat', weight: 120, reps: 5 })
   const autoBoard = await act('leaderboard', MEMBER, { period: 'week' })
   assert.strictEqual(autoBoard.lift, 'squat', '默认应显示最近有更新的项目，实际 ' + autoBoard.lift)
   assert.strictEqual(autoBoard.autoPicked, true, '应标记为自动选中')
@@ -193,7 +244,7 @@ async function main() {
   assert.strictEqual(manualBoard.autoPicked, false, '指定项目时不应标记自动')
 
   // 换个项目再练一次，默认应该跟着变
-  await act('saveStrength', STAFF, { openid: MEMBER, lift: 'deadlift', weight: 150, reps: 3 })
+  await saveLift(STAFF, { openid: MEMBER, lift: 'deadlift', weight: 150, reps: 3 })
   const autoBoard2 = await act('leaderboard', MEMBER, { period: 'week' })
   assert.strictEqual(autoBoard2.lift, 'deadlift', '默认应跟着最新变化走，实际 ' + autoBoard2.lift)
   ok('排行榜默认显示最近有变化的项目')
@@ -247,7 +298,7 @@ async function main() {
     await act('updateProfile', capId, { nickName: '评分封顶测试', phone: '13800008888' })
 
     // 一项都没有：记 0 分，且带着说明
-    await act('saveBodyRecord', STAFF, { openid: capId, weight: 70, height: 175, bodyFat: 15 })
+    await saveBody(STAFF, { openid: capId, weight: 70, height: 175, bodyFat: 15 })
     const zeroFit = await act('memberFitness', COACH, { openid: capId })
     const zeroDetail = (zeroFit.latestBody.detail || []).find(d => d.key === 'strength')
     assert.ok(zeroDetail, '没录力量时也要有相对力量这一项（记 0 分）')
@@ -255,7 +306,7 @@ async function main() {
     assert.ok(/先按 0 分算/.test(zeroDetail.note || ''), '应说明还没录成绩')
 
     // 只录一项卧推（100kg / 体重 70kg = 1.43 倍）：上限 40/3 = 13.3
-    await act('saveStrength', STAFF, { openid: capId, lift: 'bench', weight: 100, reps: 1 })
+    await saveLift(STAFF, { openid: capId, lift: 'bench', weight: 100, reps: 1 })
     const oneFit = await act('memberFitness', COACH, { openid: capId })
     const oneDetail = (oneFit.latestBody.detail || []).find(d => d.key === 'strength')
     assert.strictEqual(oneDetail.count, 1, '应记录已录 1 项')
@@ -264,7 +315,7 @@ async function main() {
     assert.ok(/深蹲|硬拉/.test(oneDetail.note || ''), '应提示还差哪几项')
 
     // 再补深蹲：上限 40*2/3 = 26.7
-    await act('saveStrength', STAFF, { openid: capId, lift: 'squat', weight: 150, reps: 1 })
+    await saveLift(STAFF, { openid: capId, lift: 'squat', weight: 150, reps: 1 })
     const twoFit = await act('memberFitness', COACH, { openid: capId })
     const twoDetail = (twoFit.latestBody.detail || []).find(d => d.key === 'strength')
     assert.strictEqual(twoDetail.count, 2)
@@ -272,7 +323,7 @@ async function main() {
     assert.ok(twoDetail.score > oneDetail.score, '补一项后分数应上升')
 
     // 补齐三项：不再封顶，按比例最多 40
-    await act('saveStrength', STAFF, { openid: capId, lift: 'deadlift', weight: 180, reps: 1 })
+    await saveLift(STAFF, { openid: capId, lift: 'deadlift', weight: 180, reps: 1 })
     const fullFit = await act('memberFitness', COACH, { openid: capId })
     const fullDetail = (fullFit.latestBody.detail || []).find(d => d.key === 'strength')
     assert.strictEqual(fullDetail.count, 3)
@@ -286,7 +337,7 @@ async function main() {
   const DYN_ID = 'openid-dynscore'
   await ensureMember(DYN_ID)
   await act('updateProfile', DYN_ID, { nickName: '动态评分', phone: '13800009900' })
-  await act('saveBodyRecord', STAFF, { openid: DYN_ID, weight: 70, height: 175, bodyFat: 15 })
+  await saveBody(STAFF, { openid: DYN_ID, weight: 70, height: 175, bodyFat: 15 })
   const dyn0 = await act('memberFitness', COACH, { openid: DYN_ID })
   assert.ok(dyn0.latestBody, '应有最新身体数据')
   const dynZero = (dyn0.latestBody.detail || []).find(d => d.key === 'strength')
@@ -294,14 +345,14 @@ async function main() {
   assert.strictEqual(dynZero.score, 0, '没力量成绩时相对力量记 0 分')
 
   // 只录一项：相对力量封顶 15
-  await act('saveStrength', STAFF, { openid: DYN_ID, lift: 'bench', weight: 100, reps: 1 })
+  await saveLift(STAFF, { openid: DYN_ID, lift: 'bench', weight: 100, reps: 1 })
   const dyn1 = await act('memberFitness', COACH, { openid: DYN_ID })
   const strength1 = (dyn1.latestBody.detail || []).find(d => d.key === 'strength')
   assert.ok(strength1 && strength1.score <= 15, '只录一项时相对力量应 ≤ 15')
 
   // 补齐三项：分数立刻上升（没有重新录体测）
-  await act('saveStrength', STAFF, { openid: DYN_ID, lift: 'squat', weight: 140, reps: 1 })
-  await act('saveStrength', STAFF, { openid: DYN_ID, lift: 'deadlift', weight: 170, reps: 1 })
+  await saveLift(STAFF, { openid: DYN_ID, lift: 'squat', weight: 140, reps: 1 })
+  await saveLift(STAFF, { openid: DYN_ID, lift: 'deadlift', weight: 170, reps: 1 })
   const dyn2 = await act('memberFitness', COACH, { openid: DYN_ID })
   const strength2 = (dyn2.latestBody.detail || []).find(d => d.key === 'strength')
   assert.ok(strength2.score > strength1.score, '补齐三项后相对力量应立刻提高，实际 ' + strength2.score + ' vs ' + strength1.score)
@@ -324,10 +375,10 @@ async function main() {
   const ORD_ID = 'openid-order'
   await ensureMember(ORD_ID)
   await act('updateProfile', ORD_ID, { nickName: '排序测试', phone: '13800007700' })
-  await act('saveBodyRecord', STAFF, { openid: ORD_ID, weight: 70, height: 175, bodyFat: 18, date: '2026-05-10' })
-  await act('saveBodyRecord', STAFF, { openid: ORD_ID, weight: 75, height: 175, bodyFat: 20, date: '2026-06-10' })
+  await saveBody(STAFF, { openid: ORD_ID, weight: 70, height: 175, bodyFat: 18, date: '2026-05-10' })
+  await saveBody(STAFF, { openid: ORD_ID, weight: 75, height: 175, bodyFat: 20, date: '2026-06-10' })
   // 最后补录一条更早的记录
-  await act('saveBodyRecord', STAFF, { openid: ORD_ID, weight: 68, height: 175, bodyFat: 16, date: '2026-04-10' })
+  await saveBody(STAFF, { openid: ORD_ID, weight: 68, height: 175, bodyFat: 16, date: '2026-04-10' })
 
   const ordFit = await act('memberFitness', COACH, { openid: ORD_ID })
   const dates = (ordFit.bodyHistory || []).map(b => b.date)
@@ -335,6 +386,16 @@ async function main() {
   assert.strictEqual(ordFit.latestBody.date, '2026-06-10', '最新档案应是测量日期最新的那条，实际 ' + ordFit.latestBody.date)
   assert.strictEqual(Number(ordFit.latestBody.weight), 75, '最新档案的体重也要对应最新日期')
   ok('身体数据历史按测量日期排序，补录旧日期不影响最新档案')
+
+  // 测量日期格式不统一（2026年11月23日 / 2026/11/23）会污染文本排序，
+  // 曾经出现过「年-月-日」格式的记录被当成最新，首页六边形的肌肉率因此为 0。
+  await saveBody(STAFF, { openid: ORD_ID, weight: 76, height: 175, bodyFat: 19, date: '2026年07月10日' })
+  const cnFit = await act('memberFitness', COACH, { openid: ORD_ID })
+  assert.strictEqual(cnFit.latestBody.date, '2026-07-10', '中文日期应规整成 YYYY-MM-DD，实际 ' + cnFit.latestBody.date)
+  await saveBody(STAFF, { openid: ORD_ID, weight: 77, height: 175, bodyFat: 19, date: '2026/08/10' })
+  const slashFit = await act('memberFitness', COACH, { openid: ORD_ID })
+  assert.strictEqual(slashFit.latestBody.date, '2026-08-10', '斜杠日期也应规整，实际 ' + slashFit.latestBody.date)
+  ok('测量日期统一成 YYYY-MM-DD，非标准格式不会顶掉最新档案')
 
   // 上传/展示限制：管理页可配，服务端校验，列表按配置截断
   const limits = require('../lib/limits')
@@ -460,8 +521,8 @@ async function main() {
   const delId = 'openid-strengthdel'
   await ensureMember(delId)
   await act('updateProfile', delId, { nickName: '删成绩测试', phone: '13800006611' })
-  await act('saveBodyRecord', STAFF, { openid: delId, weight: 80, height: 180, bodyFat: 18 })
-  await act('saveStrength', STAFF, { openid: delId, lift: 'bench', weight: 100, reps: 1 })
+  await saveBody(STAFF, { openid: delId, weight: 80, height: 180, bodyFat: 18 })
+  await saveLift(STAFF, { openid: delId, lift: 'bench', weight: 100, reps: 1 })
   const delFit1 = await act('memberFitness', COACH, { openid: delId })
   assert.ok(delFit1.bestLift.bench, '应先有卧推成绩')
 
@@ -546,9 +607,9 @@ async function main() {
     )
 
     // 已有成绩的项目不能改比法
-    await act('saveStrength', STAFF, { openid: MEMBER, lift: 'squat', weight: 100, reps: 1 })
+    await saveLift(STAFF, { openid: MEMBER, lift: 'squat', weight: 100, reps: 1 })
     const custom = await act('saveLiftItem', ADMIN, { name: '农夫行走', metric: 'maxWeight', sort: 90 })
-    await act('saveStrength', STAFF, { openid: MEMBER, lift: custom.key, weight: 60, reps: 1 })
+    await saveLift(STAFF, { openid: MEMBER, lift: custom.key, weight: 60, reps: 1 })
     await expectFail(
       () => act('saveLiftItem', ADMIN, { key: custom.key, name: '农夫行走', metric: 'reps', sort: 90 }),
       '已经有', '有成绩的项目不能改比法'
@@ -566,11 +627,11 @@ async function main() {
     await query('delete from strength_records where lift = $1', [custom.key])
     await act('deleteLiftItem', ADMIN, { key: custom.key })
     ok('排行榜项目可以编辑（改名/比法/排序）并有安全校验')
-  { // 力量成绩附视频 + 友圈搜索
-    const vid = 'https://gym.example.com/api/media/strengthvid123'
+  { // 力量成绩必须附视频 + 自动发友圈 + 友圈搜索
+    const vid = await mediaUrl()
 
     // 带视频保存
-    const withVideo = await act('saveStrength', STAFF, { openid: MEMBER, lift: 'bench', weight: 90, reps: 1, videoUrl: vid })
+    const withVideo = await saveLift(STAFF, { openid: MEMBER, lift: 'bench', weight: 90, reps: 1, videoUrl: vid })
     assert.strictEqual(withVideo.videoUrl, vid, '保存后应带回视频地址')
     const fitWithVideo = await act('memberFitness', COACH, { openid: MEMBER })
     const rec = (fitWithVideo.strengthHistory || []).find(x => x.videoUrl)
@@ -579,14 +640,21 @@ async function main() {
 
     // 非法地址要拒绝
     await expectFail(
-      () => act('saveStrength', STAFF, { openid: MEMBER, lift: 'bench', weight: 90, reps: 1, videoUrl: 'javascript:alert(1)' }),
-      '视频地址', '非法视频地址应被拒'
+      () => saveLift(STAFF, { openid: MEMBER, lift: 'bench', weight: 90, reps: 1, videoUrl: 'javascript:alert(1)' }),
+      '只能上传到本系统', '外链视频应被拒'
     )
-    ok('力量成绩可以附视频')
-
-    // 不带视频也能正常保存（回归）
-    const noVideo = await act('saveStrength', STAFF, { openid: MEMBER, lift: 'squat', weight: 100, reps: 1 })
-    assert.strictEqual(noVideo.videoUrl, '')
+    // 不带视频直接拒绝（现在每条成绩都必须有视频）
+    await expectFail(
+      () => act('saveStrength', STAFF, { openid: MEMBER, lift: 'squat', weight: 100, reps: 1 }),
+      '成绩的视频', '没有视频不能保存力量成绩'
+    )
+    // 保存成功后自动代会员发一条友圈（视频就是这条成绩的那段）
+    assert.ok(withVideo.momentId, '返回值应带上自动发布的友圈 id')
+    const autoFeed = await act('momentList', MEMBER, { onlyVideo: true })
+    const autoMoment = autoFeed.list.find(m => m.content.indexOf('新力量成绩') >= 0 && m.openid === MEMBER)
+    assert.ok(autoMoment, '保存成绩后应自动发一条友圈视频')
+    assert.ok(autoMoment.coachName && autoMoment.coachName.length > 0, '教练代发要标注教练名')
+    ok('力量成绩必须附视频，保存后自动代发友圈')
 
     // 友圈搜索：1 个字就能搜（内容 / 作者）
     await act('postMoment', MEMBER, { content: '今天练了卧推 PR' })
@@ -623,10 +691,10 @@ async function main() {
     assert.strictEqual(empty.count, 0, '没有体测时 count 为 0')
 
     // 录两次（日期一旧一新）
-    await act('saveBodyRecord', ADMIN, {
+    await saveBody(ADMIN, {
       openid: BH, date: '2026-01-10', weight: 80, height: 175, bodyFat: 25, gender: 'male'
     })
-    await act('saveBodyRecord', ADMIN, {
+    await saveBody(ADMIN, {
       openid: BH, date: '2026-02-10', weight: 78, height: 175, bodyFat: 22, gender: 'male'
     })
 
@@ -731,10 +799,10 @@ async function main() {
       '代传', '非参与者不能直接交视频（管理员需指定代传对象）'
     )
     // 每方可以交多段（上限 9）
-    await act('submitChallengeVideo', MEMBER, { id: c1._id, videoUrl: 'https://gym.example.com/api/media/v1' })
-    const second = await act('submitChallengeVideo', MEMBER, { id: c1._id, videoUrl: 'https://gym.example.com/api/media/v2' })
+    await act('submitChallengeVideo', MEMBER, { id: c1._id, videoUrl: await mediaUrl() })
+    const second = await act('submitChallengeVideo', MEMBER, { id: c1._id, videoUrl: await mediaUrl() })
     assert.strictEqual(second.videos.filter(v => v.openid === MEMBER).length, 2, '同一方可以交多段视频')
-    const ready = await act('submitChallengeVideo', RIVAL, { id: c1._id, videoUrl: 'https://gym.example.com/api/media/v3' })
+    const ready = await act('submitChallengeVideo', RIVAL, { id: c1._id, videoUrl: await mediaUrl() })
     assert.strictEqual(ready.status, 'ready', '双方都交了应进入待判决')
     assert.ok(ready.judgeBy > Date.now(), '裁判截止应在未来')
 
@@ -762,8 +830,8 @@ async function main() {
     const c2 = await act('createChallenge', MEMBER, { opponent: RIVAL, referee: COACH, liftKey: 'squat' })
     await act('refereeRespond', COACH, { id: c2._id, decision: 'accept' })
     await act('respondChallenge', RIVAL, { id: c2._id, decision: 'accept' })
-    await act('submitChallengeVideo', MEMBER, { id: c2._id, videoUrl: 'https://gym.example.com/api/media/v4' })
-    await act('submitChallengeVideo', RIVAL, { id: c2._id, videoUrl: 'https://gym.example.com/api/media/v5' })
+    await act('submitChallengeVideo', MEMBER, { id: c2._id, videoUrl: await mediaUrl() })
+    await act('submitChallengeVideo', RIVAL, { id: c2._id, videoUrl: await mediaUrl() })
     const cheat = await act('judgeChallenge', COACH, {
       id: c2._id, result: 'win_challenger', note: '对手视频是剪的', cheatOpenid: RIVAL
     })
@@ -791,7 +859,19 @@ async function main() {
     // 红点计数
     const summary = await act('challengeSummary', RIVAL)
     assert.ok(summary.incoming >= 2, '对手应看到 2 条待应战')
-    ok('挑战 P1：发起/裁判/应战/视频/判定/改判/作弊禁赛/上限')
+
+    // 首页预览只放「进行中 + 已判定」：把一场 pending 改成已超时，
+    // 它会被结算成 expired，不能靠「凑数」混进预览
+    const stuck = (await query(
+      "select id from challenges where status = 'pending' and archived_at = 0 order by created_at desc limit 1"
+    )).rows[0]
+    await query('update challenges set expire_at = $2 where id = $1', [stuck.id, Date.now() - 1000])
+    const preview = await act('challengeSummary', RIVAL)
+    assert.ok(!preview.preview.some(p => p._id === stuck.id), '失效挑战不能出现在首页预览')
+    const legal = ['pending', 'waiting_referee', 'accepted', 'ready', 'judged']
+    assert.ok(preview.preview.every(p => legal.includes(p.status)), '预览只包含进行中或已判定的挑战')
+    assert.ok(preview.preview.length <= 3, '预览最多 3 条')
+    ok('挑战 P1：发起/裁判/应战/视频/判定/改判/作弊禁赛/上限/预览过滤')
   }
 
   { // 双方确认就能先传视频（不用等裁判接单）
@@ -813,9 +893,9 @@ async function main() {
     assert.strictEqual(accepted.canSubmitVideo, true, '此时双方都能上传视频')
 
     // 双方都能传
-    const v1 = await act('submitChallengeVideo', A, { id: c._id, videoUrl: 'https://gym.example.com/api/media/e1' })
+    const v1 = await act('submitChallengeVideo', A, { id: c._id, videoUrl: await mediaUrl() })
     assert.strictEqual(v1.status, 'waiting_referee', '只有一方交了还是上传中')
-    const v2 = await act('submitChallengeVideo', B, { id: c._id, videoUrl: 'https://gym.example.com/api/media/e2' })
+    const v2 = await act('submitChallengeVideo', B, { id: c._id, videoUrl: await mediaUrl() })
     assert.strictEqual(v2.status, 'ready', '双方交齐直接进入待判决，不用等裁判接单')
     assert.ok(v2.judgeBy > Date.now(), '判决倒计时开始')
 
@@ -847,12 +927,12 @@ async function main() {
     await act('refereeRespond', VC, { id: c._id, decision: 'accept' })
 
     // 同一方可以传多段
-    await act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/v1' })
-    const two = await act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/v2' })
+    await act('submitChallengeVideo', VA, { id: c._id, videoUrl: await mediaUrl() })
+    const two = await act('submitChallengeVideo', VA, { id: c._id, videoUrl: await mediaUrl() })
     assert.strictEqual(two.videos.filter(v => v.openid === VA).length, 2, '同一方可以传多段')
 
     // 裁判代传乙的视频
-    const proxied = await act('submitChallengeVideo', VC, { id: c._id, forOpenid: VB, videoUrl: 'https://gym.example.com/api/media/v3' })
+    const proxied = await act('submitChallengeVideo', VC, { id: c._id, forOpenid: VB, videoUrl: await mediaUrl() })
     assert.strictEqual(proxied.videos.filter(v => v.openid === VB).length, 1, '裁判可以代传')
     const pv = proxied.videos.find(v => v.openid === VB)
     assert.strictEqual(pv.uploadedBy, VC, '要记录是裁判代传的')
@@ -860,25 +940,57 @@ async function main() {
 
     // 非裁判不能代传
     await expectFail(
-      () => act('submitChallengeVideo', VA, { id: c._id, forOpenid: VB, videoUrl: 'https://gym.example.com/api/media/v4' }),
+      async () => act('submitChallengeVideo', VA, { id: c._id, forOpenid: VB, videoUrl: await mediaUrl() }),
       '主裁判', '普通会员不能代传'
+    )
+
+    // 只接受本系统上传的文件：外链、伪造的 media id 都要拒
+    await expectFail(
+      () => act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://evil.example.com/v.mp4' }),
+      '本系统', '挑战视频不接受外部链接'
+    )
+    await expectFail(
+      () => act('submitChallengeVideo', VA, {
+        id: c._id, videoUrl: 'https://gym.novrein.com/api/media/' + 'f'.repeat(32)
+      }),
+      '重新上传', '伪造的 media 地址被拒'
     )
 
     // 上限 9 段
     for (let i = 0; i < 7; i++) {
-      await act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/m' + i })
+      await act('submitChallengeVideo', VA, { id: c._id, videoUrl: await mediaUrl() })
     }
     await expectFail(
-      () => act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/over' }),
+      async () => act('submitChallengeVideo', VA, { id: c._id, videoUrl: await mediaUrl() }),
       '最多', '每方最多 9 段'
     )
 
     // 删除自己的视频
     const mine = (await act('challengeDetail', VA, { id: c._id })).videos.find(v => v.openid === VA)
+    const mineMedia = mine.videoUrl.match(/\/api\/media\/([0-9a-f]{32})/)[1]
+
+    // 同一份文件被别处引用时不能误删：先插一条乙的视频指向同一个 media
+    const sharedId = crypto.randomBytes(16).toString('hex')
+    await query(
+      `insert into challenge_videos
+         (id, challenge_id, openid, video_url, video_thumb, uploaded_by, cheat_flag, cheat_reason, created_at)
+       values ($1, $2, $3, $4, '', $3, false, '', $5)`,
+      [sharedId, c._id, VB, mine.videoUrl, Date.now()]
+    )
     const afterDel = await act('deleteChallengeVideo', VA, { id: mine._id })
     assert.ok(!afterDel.videos.some(v => v._id === mine._id), '可以删除自己的视频')
+    assert.strictEqual(
+      (await query('select 1 from media where id = $1', [mineMedia])).rows.length, 1,
+      '还有别的视频引用同一份文件时，不能把 media 删掉'
+    )
+    // 最后一条引用也删掉后，字节才真正清理
+    await act('deleteChallengeVideo', VC, { id: sharedId })
+    assert.strictEqual(
+      (await query('select 1 from media where id = $1', [mineMedia])).rows.length, 0,
+      '最后一条引用删掉后才清理 media 字节'
+    )
 
-    ok('挑战视频：每方最多 9 段、裁判可代传、可删除')
+    ok('挑战视频：不接受外链、每方最多 9 段、裁判可代传、删除不误删共用文件')
 
     // 段数上限跟随管理页设定：改成 3 后第 4 段应被拒
     const limitsLib = require('../lib/limits')
@@ -886,7 +998,7 @@ async function main() {
     const cur = await act('challengeDetail', VA, { id: c._id })
     assert.strictEqual(cur.videoLimit, 3, '详情里的上限要跟管理页一致')
     await expectFail(
-      () => act('submitChallengeVideo', VA, { id: c._id, videoUrl: 'https://gym.example.com/api/media/over2' }),
+      async () => act('submitChallengeVideo', VA, { id: c._id, videoUrl: await mediaUrl() }),
       '最多 3 段', '超出管理页设定的段数要被拒'
     )
     await limitsLib.save({ maxCount: 9 }, 'test')
@@ -950,8 +1062,8 @@ async function main() {
     const c = await act('createChallenge', C, { opponent: O, referee: J, liftKey: 'bench' })
     await act('refereeRespond', J, { id: c._id, decision: 'accept' })
     await act('respondChallenge', O, { id: c._id, decision: 'accept' })
-    await act('submitChallengeVideo', C, { id: c._id, videoUrl: 'https://gym.example.com/api/media/p2v1' })
-    await act('submitChallengeVideo', O, { id: c._id, videoUrl: 'https://gym.example.com/api/media/p2v2' })
+    await act('submitChallengeVideo', C, { id: c._id, videoUrl: await mediaUrl() })
+    await act('submitChallengeVideo', O, { id: c._id, videoUrl: await mediaUrl() })
 
     // 评论（先发后管）
     await expectFail(() => act('commentChallenge', C, { id: c._id, content: '   ' }), '点什么', '空评论被拒')
@@ -987,8 +1099,8 @@ async function main() {
     assert.strictEqual(adminDeleted.length, 0, '管理员删评论后列表为空')
 
     // 判定（记录成绩快照）：给双方造力量成绩，乙比甲高
-    await act('saveStrength', J, { openid: C, lift: 'bench', weight: 40, reps: 5 })
-    await act('saveStrength', J, { openid: O, lift: 'bench', weight: 80, reps: 5 })
+    await saveLift(J, { openid: C, lift: 'bench', weight: 40, reps: 5 })
+    await saveLift(J, { openid: O, lift: 'bench', weight: 80, reps: 5 })
     const judged = await act('judgeChallenge', J, { id: c._id, result: 'win_challenger', note: '甲动作更稳' })
     assert.strictEqual(judged.judgeResult, 'win_challenger')
 
@@ -1007,6 +1119,64 @@ async function main() {
     assert.strictEqual(boardO.mine.streak, 0, '输了连胜清零')
     assert.strictEqual(boardO.mine.losses, 1)
     ok('挑战 P2：评论、点赞、挑战榜、徽章')
+  }
+
+  { // 历史挑战：管理员手动归档，不再自动删除；归档后只读，可恢复
+    const HA = 'openid-archive-a'
+    const HB = 'openid-archive-b'
+    const HC = 'openid-archive-coach'
+    for (const id of [HA, HB, HC]) await ensureMember(id)
+    await act('setRole', ADMIN, { openid: HA, role: 'member' })
+    await act('setRole', ADMIN, { openid: HB, role: 'member' })
+    await act('setRole', ADMIN, { openid: HC, role: 'coach' })
+
+    const c = await act('createChallenge', HA, { opponent: HB, referee: HC, liftKey: 'bench' })
+    await expectFail(
+      () => act('archiveChallenge', ADMIN, { id: c._id }),
+      '已结束', '进行中的挑战不能移入历史'
+    )
+    await act('refereeRespond', HC, { id: c._id, decision: 'accept' })
+    await act('respondChallenge', HB, { id: c._id, decision: 'accept' })
+    await act('submitChallengeVideo', HA, { id: c._id, videoUrl: await mediaUrl() })
+    await act('submitChallengeVideo', HB, { id: c._id, videoUrl: await mediaUrl() })
+    await act('judgeChallenge', HC, { id: c._id, result: 'win_challenger', note: '归档测试' })
+
+    await expectFail(
+      () => act('archiveChallenge', HA, { id: c._id }),
+      '管理员', '普通会员不能归档挑战'
+    )
+    const archived = await act('archiveChallenge', ADMIN, { id: c._id })
+    assert.ok(archived.archivedAt > 0, '归档要记录时间')
+
+    const current = await act('challengeList', HB, { tab: 'all' })
+    assert.ok(!current.list.some(x => x._id === c._id), '归档记录不在当前列表')
+    const history = await act('challengeList', HB, { tab: 'history' })
+    assert.ok(history.list.some(x => x._id === c._id), '参与双方能在历史里看到归档挑战')
+    const stranger = await act('challengeList', STAFF, { tab: 'history' })
+    assert.ok(!stranger.list.some(x => x._id === c._id), '无关会员看不到别人的历史')
+    const board = await act('challengeBoard', HA, {})
+    assert.strictEqual(board.mine.wins, 1, '归档后的战绩仍计入挑战榜')
+
+    const detail = await act('challengeDetail', HB, { id: c._id })
+    assert.ok(detail.archived && !detail.canComment && !detail.canRejudge, '归档详情只读')
+    await expectFail(
+      () => act('commentChallenge', HB, { id: c._id, content: '归档后评论' }),
+      '历史', '归档后不能评论'
+    )
+    await expectFail(
+      () => act('judgeChallenge', HC, { id: c._id, result: 'draw' }),
+      '历史', '归档后不能改判'
+    )
+    await expectFail(
+      async () => act('submitChallengeVideo', HA, { id: c._id, videoUrl: await mediaUrl() }),
+      '历史', '归档后不能补传视频'
+    )
+
+    const restored = await act('restoreChallenge', ADMIN, { id: c._id })
+    assert.strictEqual(restored.archivedAt, 0, '恢复后回到当前列表')
+    const back = await act('challengeList', HB, { tab: 'all' })
+    assert.ok(back.list.some(x => x._id === c._id), '恢复后重新出现在当前列表')
+    ok('历史挑战：手动归档、双方可见、只读、保留战绩、可恢复')
   }
 
   { // 内容更新通知：订阅票 + 群发不崩
@@ -1074,8 +1244,8 @@ async function main() {
   const DEL_ID = 'openid-bodydel'
   await ensureMember(DEL_ID)
   await act('updateProfile', DEL_ID, { nickName: '误传会员', phone: '13800007777' })
-  await act('saveBodyRecord', STAFF, { openid: DEL_ID, weight: 70, height: 175, bodyFat: 20, date: '2026-01-10' })
-  await act('saveBodyRecord', STAFF, { openid: DEL_ID, weight: 88, height: 175, bodyFat: 30, date: '2026-02-10' })
+  await saveBody(STAFF, { openid: DEL_ID, weight: 70, height: 175, bodyFat: 20, date: '2026-01-10' })
+  await saveBody(STAFF, { openid: DEL_ID, weight: 88, height: 175, bodyFat: 30, date: '2026-02-10' })
   const before = (await query(
     "select id, date from body_records where openid = $1 order by date desc", [DEL_ID]
   )).rows
@@ -1104,15 +1274,16 @@ async function main() {
   ok('教练/管理员可以删除历史体测，最新档案与评分自动重算')
 
   // 报告图随识别自动保存：saveBodyRecord 带 reportImage 时应写进记录
-  const withReport = await act('saveBodyRecord', STAFF, {
+  const reportUrl = await mediaUrl()
+  const withReport = await saveBody(STAFF, {
     openid: DEL_ID, weight: 71, height: 175, bodyFat: 19,
-    reportImage: 'https://gym.novrein.com/api/media/report-demo', date: '2026-03-01'
+    reportImage: reportUrl, date: '2026-03-01'
   })
-  assert.strictEqual(withReport.reportImage, 'https://gym.novrein.com/api/media/report-demo')
+  assert.strictEqual(withReport.reportImage, reportUrl)
   const reportRow = (await query(
     "select report_image from body_records where openid = $1 and date = '2026-03-01'", [DEL_ID]
   )).rows[0]
-  assert.strictEqual(reportRow.report_image, 'https://gym.novrein.com/api/media/report-demo', '报告图要存进记录')
+  assert.strictEqual(reportRow.report_image, reportUrl, '报告图要存进记录')
   ok('体测报告图会随记录保存')
 
   const boardBefore = await act('leaderboard', MEMBER, { lift: 'bench', metric: 'relative' })

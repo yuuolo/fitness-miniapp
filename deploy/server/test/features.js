@@ -35,11 +35,44 @@ async function main() {
   const afterOff = await features.set({ moments: false }, 'test')
   assert.strictEqual(afterOff.moments, false)
   assert.strictEqual(afterOff.fitness, true, '其他开关不受影响')
-  ok('关闭「团课」后其他开关保持不变')
+  ok('关闭「健身友圈」后其他开关保持不变')
 
   await expectThrow(() => features.assertEnabled('moments'), '健身友圈', '关闭后 assertEnabled 抛出带功能名的业务错误')
   await features.assertEnabled('fitness')
   ok('未关闭的功能 assertEnabled 正常通过')
+
+  // ---------- 2b. 会员挑战与排行榜互不牵连 ----------
+  await features.set({ challenge: false, rank: true }, 'test')
+  await features.assertEnabled('rank')
+  await expectThrow(() => features.assertEnabled('challenge'), '会员挑战',
+    '关掉会员挑战不影响排行榜')
+  await features.set({ challenge: true, rank: false }, 'test')
+  await features.assertEnabled('challenge')
+  await expectThrow(() => features.assertEnabled('rank'), '力量排行榜',
+    '关掉排行榜不影响会员挑战')
+  await features.set({ challenge: true, rank: true }, 'test')
+  ok('会员挑战与力量排行榜是两个独立开关')
+
+  // ---------- 2c. 微信提醒：总闸 + 业务侧组合 ----------
+  const notifyGate = { all: ['notify'], any: ['rank', 'challenge'] }
+  await features.set({ notify: false, rank: true, challenge: true }, 'test')
+  await expectThrow(() => features.assertEnabled(notifyGate), '微信提醒',
+    '关掉「微信提醒」后订阅接口一律被拦')
+  await features.assertEnabled('rank')
+  await features.assertEnabled('challenge')
+  assert.strictEqual(await features.isOn('notify'), false, 'isOn 应返回关闭')
+  ok('微信提醒关闭不影响排行榜/挑战本身')
+
+  await features.set({ notify: true, rank: false, challenge: false }, 'test')
+  await expectThrow(() => features.assertEnabled(notifyGate), '相关功能',
+    '业务侧全关时订阅接口也被拦')
+  await features.set({ notify: true, rank: true, challenge: false }, 'test')
+  await features.assertEnabled(notifyGate)
+  await features.set({ notify: true, rank: false, challenge: true }, 'test')
+  await features.assertEnabled(notifyGate)
+  assert.strictEqual(await features.isOn('notify'), true, 'isOn 应返回开启')
+  ok('微信提醒开启时，竞赛或挑战任一开着即可用')
+  await features.set({ notify: true, rank: true, challenge: true }, 'test')
 
   // ---------- 3. 落库 + 缓存失效 ----------
   const row = (await query("select value from config where key = 'features'")).rows[0].value

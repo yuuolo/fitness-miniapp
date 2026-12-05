@@ -4,6 +4,7 @@
 // 中间夹一个异步请求（拉模板 ID）就会报 fail（手势丢失），表现为「订阅未成功」。
 // 所以模板 ID 在启动/页面加载时就预取好，用户点按钮时同步调用。
 const api = require('./api')
+const features = require('./features')
 
 const CACHE_MS = 30 * 60 * 1000
 let cache = { at: 0, ids: null }        // 挑战模板
@@ -26,8 +27,12 @@ function loadTopicIds() {
 }
 
 // 启动时预热（app.js 调一次），这样点按钮时不会因为还在拉 ID 而丢失手势
+// 「微信提醒」关掉时不用拉模板，省一次必然失败的请求
 function prefetch() {
-  return Promise.all([loadIds(), loadTopicIds()]).catch(() => null)
+  return features.ensure().then(f => {
+    if (f.notify === false) return null
+    return Promise.all([loadIds(), loadTopicIds()])
+  }).catch(() => null)
 }
 
 // 读缓存（同步），拿不到返回 null
@@ -74,6 +79,7 @@ function ask(tmplIds) {
  * 返回 Promise<{accepted, error}>；accept 后自动在服务端登记票
  */
 function requestTopicsSync(topics) {
+  if (!features.enabled('notify')) return Promise.resolve({ accepted: [], error: 'disabled' })
   const ids = cachedTopicIds()
   if (!ids) return Promise.resolve({ accepted: [], error: 'not-ready' })
   const list = []
@@ -126,6 +132,8 @@ function requestTopics(topics) {
  * kinds 传 invite / start / result；授权成功后服务端不需要票（挑战模板按事件直接发）
  */
 function requestSync(kinds) {
+  // 总闸关掉时静默跳过：挑战流程不能因为「提醒不可用」而中断
+  if (!features.enabled('notify')) return Promise.resolve({ ok: true, skipped: true })
   const ids = cachedChallengeIds()
   if (!ids) return Promise.resolve({ ok: false, error: 'not-ready' })
   const list = []

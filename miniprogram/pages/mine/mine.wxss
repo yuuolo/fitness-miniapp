@@ -7,7 +7,7 @@
   border-radius: 50%;
   background: var(--fill);
   flex-shrink: 0;
-  box-shadow: 0 0 0 3rpx var(--surface), 0 0 0 5rpx var(--brand-line);
+  box-shadow: 0 0 0 4rpx var(--hero-b), 0 0 0 7rpx var(--brand), 0 0 24rpx 6rpx var(--brand-glow);
 }
 .avatar-empty {
   display: flex;
@@ -17,8 +17,20 @@
   color: var(--ph);
 }
 
-.profile-card { padding: 28rpx; }
-.profile-card:active { background: var(--line-soft); }
+/* 个人卡：与首页欢迎卡同一套深色门面（深浅模式都保持深底） */
+.profile-card {
+  padding: 34rpx 30rpx;
+  background:
+    radial-gradient(circle at 92% 0%, rgba(255, 106, 43, 0.45), rgba(255, 106, 43, 0) 240rpx),
+    linear-gradient(150deg, var(--hero-a), var(--hero-b));
+  border: 1rpx solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 12rpx 36rpx rgba(10, 12, 16, 0.28);
+}
+.profile-card:active { opacity: 0.92; }
+.profile-card .title { color: var(--hero-ink); font-size: 36rpx; }
+.profile-card .muted { color: var(--hero-sub); font-family: var(--num); letter-spacing: 1rpx; }
+.profile-card .chevron { color: var(--hero-sub); }
+.profile-card .tag.orange { background: rgba(255, 106, 43, 0.2); color: #ffb38a; }
 
 /* 菜单：每行带图标，右侧统一箭头 */
 .menu { padding: 8rpx 28rpx; }
@@ -55,3 +67,5 @@
 .mi-bell { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiM5Yzk0OGMiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xOCA5YTYgNiAwIDEgMC0xMiAwYzAgNC4yLTEuMiA1LjYtMS44IDYuMy0uMy40IDAgMSAuNSAxaDE0LjZjLjUgMCAuOC0uNi41LTEtLjYtLjctMS44LTIuMS0xLjgtNi4zeiIvPjxwYXRoIGQ9Ik0xMCAxOS4yYTIuMiAyLjIgMCAwIDAgNCAwIi8+PC9zdmc+"); }
 .mi-book { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiM5Yzk0OGMiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik00LjUgNS42QTIuNiAyLjYgMCAwIDEgNy4xIDNIMTl2MTUuNEg3LjFBMi42IDIuNiAwIDAgMCA0LjUgMjFWNS42eiIvPjxwYXRoIGQ9Ik00LjUgMTguNEEyLjYgMi42IDAgMCAxIDcuMSAxNS44SDE5Ii8+PHBhdGggZD0iTTguNiA3LjRoNi40Ii8+PC9zdmc+"); }
 .mi-tool { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiM5Yzk0OGMiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxyZWN0IHg9IjMiIHk9IjguNSIgd2lkdGg9IjE4IiBoZWlnaHQ9IjExIiByeD0iMi41Ii8+PHBhdGggZD0iTTguNiA4LjVWNi44QTIuMyAyLjMgMCAwIDEgMTAuOSA0LjVoMi4yYTIuMyAyLjMgMCAwIDEgMi4zIDIuM3YxLjciLz48cGF0aCBkPSJNMyAxMy42aDE4Ii8+PC9zdmc+"); }
+.mi-game { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiM5Yzk0OGMiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xNC42IDMuNGg2djZMMTEgMTlsLTYtNnoiLz48cGF0aCBkPSJNNSAxOWwtMiAyIi8+PHBhdGggZD0iTTguNiA5LjRsNiA2Ii8+PC9zdmc+"); }
+.mi-xiu { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiM5Yzk0OGMiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0zIDE5LjVsNi4yLTkuMiAzLjggNS40IDIuNi0zLjYgNS40IDcuNHoiLz48cGF0aCBkPSJNMTcgNC4ydjMuNE0xNS4zIDUuOWgzLjQiLz48L3N2Zz4="); }

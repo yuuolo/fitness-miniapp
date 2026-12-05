@@ -7,14 +7,11 @@
 .avatar-btn {
   width: 120rpx;
   height: 120rpx;
-  padding: 0;
+  flex: none;
   margin: 0 24rpx 0 0;
-  background: transparent;
   border-radius: 50%;
-  line-height: 1;
   overflow: hidden;
 }
-.avatar-btn::after { border: none; }
 .avatar {
   width: 120rpx;
   height: 120rpx;
@@ -32,4 +29,25 @@
 .welcome {
   background: linear-gradient(135deg, var(--brand-soft), var(--surface));
   border: 1px solid var(--brand-line);
+}
+
+/* 必填标记：还没填的项右上角亮一下 */
+.req {
+  margin-left: 10rpx;
+  padding: 0 10rpx;
+  font-size: 20rpx;
+  line-height: 30rpx;
+  border-radius: 8rpx;
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* 强制模式下「还差：头像、昵称」提示条 */
+.miss {
+  margin-top: 16rpx;
+  padding: 12rpx 18rpx;
+  border-radius: 12rpx;
+  font-size: 24rpx;
+  color: var(--danger);
+  background: var(--danger-soft);
 }

@@ -23,6 +23,30 @@
       <view class="muted">相对力量三项各占三分之一：录 1 项最多 13.3 分、2 项最多 26.7 分，三项齐全才能满分</view>
     </view>
 
+    <!-- 段位卡（F2）：只做「分数 → 段位」的展示，不参与评分计算，也不改 scoreBody -->
+    <view wx:if="{{rank}}" class="card lv-card">
+      <view class="between">
+        <view class="row lv-head">
+          <view class="lv-badge-wrap"><lv-badge level="{{rank.cur.lv}}" /></view>
+          <view class="lv-head-text">
+            <view class="lv-title">{{rank.cur.title}}</view>
+            <view class="muted">综合评分 {{score}} 分</view>
+          </view>
+        </view>
+        <text class="lv-link" bindtap="openRankRule">段位说明 ›</text>
+      </view>
+
+      <view class="lv-bar-track">
+        <view class="lv-bar-fill" style="width: {{rank.pct}}%"></view>
+      </view>
+      <view class="between lv-scale">
+        <text class="muted">LV{{rank.cur.lv}}</text>
+        <text wx:if="{{rank.next}}" class="muted">LV{{rank.next.lv}} {{rank.next.title}} · {{rank.next.min}} 分</text>
+        <text wx:else class="muted">已到最高段</text>
+      </view>
+      <view class="lv-foot">{{rank.foot}}</view>
+    </view>
+
     <view wx:if="{{compare.length}}" class="between section-title">
       <text>身体指标</text>
       <text class="muted">点指标看历史曲线 ›</text>
@@ -162,4 +186,25 @@
       </view>
     </view>
   </block>
+</view>
+
+<!-- 段位说明弹层：10 段区间表，当前段高亮 -->
+<view wx:if="{{ruleOpen}}" class="lv-mask" bindtap="closeRankRule">
+  <view class="lv-panel" catchtap="noop">
+    <view class="between lv-panel-head">
+      <text class="title">段位说明</text>
+      <text class="lv-close" bindtap="closeRankRule">关闭</text>
+    </view>
+    <scroll-view scroll-y class="lv-rule-list">
+      <view wx:for="{{rankSteps}}" wx:key="lv" class="lv-rule-row {{rank && item.lv === rank.cur.lv ? 'on' : ''}}">
+        <text class="lv-rule-lv">LV{{item.lv}}</text>
+        <view class="grow">
+          <view class="lv-rule-title">{{item.title}}</view>
+          <view class="muted">{{item.min}}–{{item.max}} 分</view>
+        </view>
+        <text wx:if="{{rank && item.lv === rank.cur.lv}}" class="tag orange">当前</text>
+      </view>
+    </scroll-view>
+    <view class="muted lv-rule-note">段位只看综合评分；切点仍在校准中，后续可能微调。</view>
+  </view>
 </view>

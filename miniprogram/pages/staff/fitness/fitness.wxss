@@ -4,6 +4,22 @@
   margin: 24rpx 0 8rpx;
 }
 
+/* 必传标记 + 保存前的缺口提示 */
+.req {
+  margin-left: 8rpx;
+  padding: 0 10rpx;
+  border-radius: var(--r-pill);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-size: 20rpx;
+  line-height: 32rpx;
+}
+.submit-tip {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: var(--brand-strong);
+}
+
 .report {
   width: 180rpx;
   height: 180rpx;

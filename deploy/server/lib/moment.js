@@ -9,6 +9,7 @@ const { accessToken } = require('./notify')
 const storage = require('./storage')
 const limits = require('./limits')
 const notifyTopics = require('./notify-topics')
+const features = require('./features')
 
 const MAX_CONTENT = 500
 const MAX_MEDIA = 9
@@ -139,8 +140,39 @@ async function postMoment({ me, data }) {
     date: cnDate(now),
     createdAt: now
   }
+  // 炼体宗：发帖前后各同步一次修为，差值就是这条打卡带来的修为（提示「修为 +N」）
+  const xiu = await xiuHook()
+  let before = 0
+  if (xiu) {
+    try {
+      await xiu.syncMembers([target._id])
+      before = await xiu.dayTotal(target._id, doc.date)
+    } catch (e) {
+      console.warn('xiu sync before post failed', e.message)
+    }
+  }
   const id = await tx(client => insertMoment(client, doc))
-  return momentView(momentRow((await query('select * from moments where id = $1', [id])).rows[0]), me)
+  const view = momentView(momentRow((await query('select * from moments where id = $1', [id])).rows[0]), me)
+  if (xiu) {
+    try {
+      await xiu.syncMembers([target._id])
+      view.xiuGain = Math.max(0, (await xiu.dayTotal(target._id, doc.date)) - before)
+    } catch (e) {
+      console.warn('xiu sync after post failed', e.message)
+    }
+  }
+  return view
+}
+
+// 修炼功能开着才挂钩；任何异常都不影响发帖本身
+async function xiuHook() {
+  try {
+    const state = await features.get()
+    if (state && state.xiuxian === false) return null
+    return require('./xiu').internal
+  } catch (e) {
+    return null
+  }
 }
 
 async function momentList({ me, data }) {
@@ -181,7 +213,16 @@ async function momentDetail({ me, data }) {
   need(me, 'member')
   const m = momentRow((await query('select * from moments where id = $1', [data.id])).rows[0])
   if (!m || m.status !== 'normal') fail('动态不存在或已删除')
-  return momentView(m, me)
+  const view = momentView(m, me)
+  // 炼体宗：这条动态的打卡是否已被教练 / 管理员判为无效（只给教练及以上看）
+  if (canCoach(me)) {
+    try {
+      view.xiuVoided = !!(await query('select 1 from xiu_void where moment_id = $1', [m._id])).rows.length
+    } catch (e) {
+      view.xiuVoided = false
+    }
+  }
+  return view
 }
 
 async function deleteMoment({ me, data }) {

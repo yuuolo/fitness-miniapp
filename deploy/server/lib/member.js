@@ -8,8 +8,36 @@ const limits = require('./limits')
 const layout = require('./layout')
 const { accessToken } = require('./notify')
 
+// 必填三件事：头像、昵称、手机号，缺一项就不算填完
+// 前端据此强制引导到「完善资料」页，服务端也会拦掉非白名单 action
+const PHONE_RE = /^1\d{10}$/
+
+function profileMissing(me) {
+  const miss = []
+  if (!String((me && me.avatar) || '').trim()) miss.push('avatar')
+  if (!String((me && me.nickName) || '').trim()) miss.push('nickName')
+  if (!PHONE_RE.test(String((me && me.phone) || '').trim())) miss.push('phone')
+  return miss
+}
+
+function profileReady(me) {
+  return profileMissing(me).length === 0
+}
+
+// 缺项对应的中文名，前后端提示共用一套说法
+const PROFILE_LABELS = {
+  avatar: '头像',
+  nickName: '昵称',
+  phone: '手机号'
+}
+
+function profileMissingText(me) {
+  return profileMissing(me).map(k => PROFILE_LABELS[k] || k).join('、')
+}
+
 function publicMe(me) {
   if (!me) return null
+  const missing = profileMissing(me)
   return {
     _id: me._id,
     nickName: me.nickName,
@@ -18,8 +46,9 @@ function publicMe(me) {
     blockUntil: me.blockUntil || 0,
     avatar: me.avatar || '',
     gender: me.gender || '',
-    // 前端用来提示「资料还没填完」
-    profileReady: !!(me.nickName && me.phone)
+    // 前端用来强制/提示「资料还没填完」
+    profileReady: missing.length === 0,
+    profileMissing: missing
   }
 }
 
@@ -138,4 +167,8 @@ async function bindPhone({ openid, me, data }) {
   return publicMe(Object.assign({}, me, { phone }))
 }
 
-module.exports = { home, updateProfile, bindPhone,  publicMe }
+module.exports = {
+  home, updateProfile, bindPhone, publicMe,
+  // 以下三个是纯函数，供 index.js 做资料门禁，已列入 INTERNAL_EXPORTS
+  profileMissing, profileReady, profileMissingText
+}

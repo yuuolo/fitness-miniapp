@@ -27,10 +27,15 @@
 
     <!-- 功能菜单 -->
     <view class="card menu">
+      <view wx:if="{{features.xiuxian !== false}}" class="menu-item" bindtap="goXiu">
+        <view class="mi mi-xiu"></view><text class="grow">炼体宗修炼</text>
+        <text wx:if="{{xiuName}}" class="tag orange">{{xiuName}}</text>
+        <text class="chevron">›</text>
+      </view>
       <view wx:if="{{features.fitness !== false}}" class="menu-item" bindtap="goFitness">
         <view class="mi mi-chart"></view><text class="grow">我的身体数据</text><text class="chevron">›</text>
       </view>
-      <view wx:if="{{features.rank !== false}}" class="menu-item" bindtap="goChallenges">
+      <view wx:if="{{features.challenge !== false}}" class="menu-item" bindtap="goChallenges">
         <view class="mi mi-duel"></view><text class="grow">会员挑战</text>
         <text wx:if="{{challengeBadge}}" class="tag orange">{{challengeBadge}}</text>
         <text class="chevron">›</text>
@@ -44,7 +49,7 @@
       <view wx:if="{{features.fitness !== false}}" class="menu-item" bindtap="goActivity">
         <view class="mi mi-run"></view><text class="grow">记录运动</text><text class="chevron">›</text>
       </view>
-      <view class="menu-item" bindtap="goSubscribe">
+      <view wx:if="{{features.notify !== false && (features.rank !== false || features.challenge !== false)}}" class="menu-item" bindtap="goSubscribe">
         <view class="mi mi-bell"></view><text class="grow">微信提醒</text>
         <text wx:if="{{subscribeTickets}}" class="tag orange">{{subscribeTickets}}</text>
         <text class="chevron">›</text>

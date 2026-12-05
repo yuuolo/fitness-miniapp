@@ -35,6 +35,21 @@
 
 
 
+      <!-- 炼体宗修炼卡：我的境界 / 再练几次突破 / 本周宗门名次（2.0 修仙版） -->
+      <view wx:elif="{{item.type === 'xiu' && features.xiuxian !== false}}" class="xiu-card" bindtap="goXiu">
+        <view class="xiu-por-wrap">
+          <image wx:if="{{xiu.portrait}}" class="xiu-por" src="{{xiu.portrait}}" mode="aspectFit" />
+        </view>
+        <view class="xiu-info">
+          <view class="xiu-k">炼体宗 · 我的境界</view>
+          <view class="xiu-realm">{{xiu ? xiu.fullName : '推算中…'}}</view>
+          <view class="xiu-bar"><view class="xiu-fill" style="width:{{xiu ? xiu.pct : 0}}%"></view></view>
+          <view class="xiu-hint">{{xiu ? xiu.hint : '训练和打卡都会涨修为'}}</view>
+          <view wx:if="{{xiu}}" class="xiu-week">本周修为 +{{xiu.weekGain}}{{xiu.weekRank ? ' · 宗门第 ' + xiu.weekRank + ' 名' : ''}}</view>
+        </view>
+        <view wx:if="{{xiu && xiu.levelUp}}" class="xiu-dot">{{xiu.first ? '入宗' : '突破'}}</view>
+      </view>
+
       <!-- 快捷入口 -->
       <view wx:elif="{{item.type === 'quick'}}" class="quick">
         <!-- 排行榜：六边形能力图 -->
@@ -47,6 +62,7 @@
               <text class="radar-hint">还没有数据</text>
             </view>
           </view>
+          <view wx:if="{{radarNote}}" class="radar-note">{{radarNote}}</view>
         </view>
 
         <!-- 健身友圈：最近两条缩略图 -->
@@ -63,10 +79,21 @@
             </view>
           </view>
         </view>
+
+        <!-- 秘境（2.0 取代原「炼体者」肉鸽格子）：章节制，今日次数 / 已开章节 / 星数 -->
+        <view wx:if="{{features.xiuxian !== false}}" class="q q-game" bindtap="goMijingTile">
+          <view class="q-t">秘境</view>
+          <view class="muted">五层闯关，掉法宝</view>
+          <view class="mj-tile">
+            <view class="mj-n">{{mjTile ? mjTile.left : '-'}}<text class="mj-s"> 次</text></view>
+            <view class="mj-k">今日可闯</view>
+            <view class="mj-k">{{mjTile ? '已开 ' + mjTile.open + ' 章 · ★' + mjTile.stars : '练气开放'}}</view>
+          </view>
+        </view>
       </view>
 
       <!-- 挑战预览 -->
-      <block wx:elif="{{item.type === 'challenge' && features.rank !== false}}">
+      <block wx:elif="{{item.type === 'challenge' && features.challenge !== false}}">
         <view class="between section-title">
           <text>会员挑战</text>
           <text class="muted" bindtap="goChallenges">全部挑战 ›</text>
@@ -86,6 +113,21 @@
             <text class="challenge-link">进入挑战大厅 ›</text>
             <text wx:if="{{challengeActive}}" class="muted">进行中 {{challengeActive}} 场</text>
           </view>
+          <view wx:if="{{challengePreview.length}}" class="challenge-preview">
+            <view wx:for="{{challengePreview}}" wx:key="_id" class="preview-row"
+              data-id="{{item._id}}" catchtap="goChallengeDetail">
+              <view class="between">
+                <view class="row" style="gap:8rpx;align-items:center">
+                  <text class="tag orange">{{item.liftName}}</text>
+                  <text wx:if="{{item.isMine}}" class="tag orange">我参与</text>
+                </view>
+                <text class="preview-status {{item.status === 'ready' ? 'wait' : ''}} {{item.status === 'judged' ? 'done' : ''}}">{{item.statusName}}</text>
+              </view>
+              <view class="preview-vs">{{item.challengerName}} <text class="muted">VS</text> {{item.opponentName}}</view>
+              <view wx:if="{{item.status === 'judged' && item.judgeResultName}}" class="preview-time result">{{item.judgeResultName}}</view>
+              <view wx:elif="{{item.countdownText && !item.expired}}" class="muted preview-time">剩 {{item.countdownText}}</view>
+            </view>
+          </view>
         </view>
       </block>
 
@@ -101,14 +143,22 @@
             <text class="rank-no {{item.rank <= 3 ? 'top' : ''}}">{{item.rank}}</text>
             <view class="grow">
               <view class="between">
-                <view>{{item.name}} <text wx:if="{{item.isMe}}" class="tag orange">我</text></view>
+                <view class="name-line">
+                  <view wx:if="{{item.rank === 1}}" class="champ-wrap">
+                    <text class="champ-name">{{item.name}}</text>
+                    <text class="champ-badge">TOP1</text>
+                  </view>
+                  <text wx:else>{{item.name}}</text>
+                  <text wx:if="{{item.isMe}}" class="tag orange">我</text>
+                </view>
                 <text class="price">{{item.value}} {{rankUnit}}</text>
               </view>
               <!-- 条形图：宽度按与第一名的比例，直观看出差距 -->
               <view class="bar-track">
                 <view class="bar-fill {{item.rank === 1 ? 'first' : ''}}" style="width: {{item.pct}}%"></view>
               </view>
-              <view wx:if="{{item.weight}}" class="muted">体重 {{item.weight}} kg · 评分 {{item.bodyScore}}</view>
+              <!-- 第一名不挂体重/评分，和排行榜页保持一致 -->
+              <view wx:if="{{item.weight && item.rank !== 1}}" class="muted">体重 {{item.weight}} kg · 评分 {{item.bodyScore}}</view>
             </view>
           </view>
           <view wx:if="{{rankTop.length}}" class="muted mt">

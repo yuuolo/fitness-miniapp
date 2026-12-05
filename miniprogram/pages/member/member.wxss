@@ -97,6 +97,13 @@
   margin-top: 16rpx;
   border-top: 1rpx solid var(--line-soft);
 }
+/* 表头：左 TA / 右 我，和下面的数值列对齐 */
+.pk-head .pk-name,
+.pk-head .pk-val,
+.pk-head .pk-diff {
+  font-size: 22rpx;
+  color: var(--muted);
+}
 .pk-row {
   display: flex;
   align-items: center;
@@ -135,6 +142,64 @@
 }
 .pk-note {
   font-size: 22rpx;
+}
+
+/* 六边形：两人叠图 + 图例 */
+.pk-radar {
+  margin-top: 12rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.pk-radar-box {
+  width: 330rpx;
+  height: 330rpx;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+}
+.pk-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4rpx;
+}
+.pk-lg {
+  display: flex;
+  align-items: center;
+  max-width: 240rpx;
+}
+.pk-lg + .pk-lg { margin-left: 28rpx; }
+.pk-dot {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  margin-right: 8rpx;
+  flex: none;
+}
+/* 和 utils/radar.js 里的 COLOR_ME / COLOR_OTHER 保持一致，但两边对调：
+   比对页里对方是主色（橙），我是辅色（蓝） */
+.pk-dot.me { background: #2f7de1; }
+.pk-dot.other { background: #ff5a1f; }
+.pk-lg-t {
+  font-size: 22rpx;
+  color: var(--sub);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pk-radar-note {
+  font-size: 20rpx;
+  line-height: 1.5;
+  margin-top: 8rpx;
+  text-align: center;
+}
+
+/* 名字太长时截断，不把列宽撑开 */
+.ell {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* 体测报告图：完整显示，宽度撑满 */

@@ -46,13 +46,23 @@
         <text class="rank-no {{item.rank <= 3 ? 'top' : ''}}">{{item.rank}}</text>
         <view class="grow">
           <view class="between">
-            <view>{{item.name}} <text wx:if="{{item.isMe}}" class="tag orange">我</text></view>
+            <view class="name-line">
+              <view wx:if="{{item.rank === 1}}" class="champ-wrap">
+                <text class="champ-name">{{item.name}}</text>
+                <text class="champ-badge">TOP1</text>
+              </view>
+              <text wx:else class="rank-name">{{item.name}}</text>
+              <!-- 段位徽标（F8）：没有 bodyScore 的行不显示，不做占位、不猜段位 -->
+              <text wx:if="{{item.lv}}" class="lv-chip">LV{{item.lv}}</text>
+              <text wx:if="{{item.isMe}}" class="tag orange">我</text>
+            </view>
             <text class="price">{{metric === 'relative' ? item.relative + ' 倍' : item.value + ' ' + board.unit}}</text>
           </view>
           <view class="bar-track">
             <view class="bar-fill {{item.rank === 1 ? 'first' : ''}}" style="width: {{item.pct}}%"></view>
           </view>
-          <view wx:if="{{item.weight}}" class="muted">体重 {{item.weight}} kg · 身体评分 {{item.bodyScore}}</view>
+          <!-- 第一名不挂体重/身体评分：冠军条已经把名字放大，再叠一行小字就显挤 -->
+          <view wx:if="{{item.weight && item.rank !== 1}}" class="muted">体重 {{item.weight}} kg · 身体评分 {{item.bodyScore}}</view>
         </view>
       </view>
     </view>

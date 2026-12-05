@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>段位卡 · 徽标接入验证</title>
+<style>
+  :root { --bg:#F2F1EC; --surface:#FFFFFF; --ink:#2C2C2A; --sub:#6B6A64; --muted:#9A988F; --fill:#EDEBE4; --brand:#C9722F; --brand-strong:#A9551C; }
+  body.dark { --bg:#171715; --surface:#232321; --ink:#F1F0EA; --sub:#B5B2A8; --muted:#8A877E; --fill:#2E2E2B; --brand:#E08A45; --brand-strong:#C9722F; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.5 'PingFang SC','Microsoft YaHei',sans-serif; padding:24px 28px; }
+  .phones { display:flex; gap:20px; align-items:flex-start; }
+  .phone { width:375px; background:var(--bg); border:0.5px solid rgba(0,0,0,.12); border-radius:14px; padding:14px; }
+  body.dark .phone { border-color:rgba(255,255,255,.14); }
+  .cap { font-size:11px; color:var(--muted); margin-bottom:8px; }
+  .card { background:var(--surface); border-radius:12px; padding:16px; border:0.5px solid rgba(0,0,0,.06); }
+  body.dark .card { border-color:rgba(255,255,255,.07); }
+  .row { display:flex; align-items:center; }
+  .between { display:flex; align-items:center; justify-content:space-between; }
+  .lv-head { flex:1; min-width:0; }
+  .lv-badge-wrap { width:52px; height:52px; flex:none; margin-right:10px; }
+  .lv-badge-wrap canvas { display:block; width:100%; height:100%; }
+  .lv-title { font-size:14px; font-weight:500; line-height:1.35; }
+  .muted { color:var(--muted); font-size:12px; }
+  .lv-link { flex:none; padding-left:8px; font-size:12px; color:var(--brand); }
+  .lv-bar-track { height:6px; margin:13px 0 5px; border-radius:999px; background:var(--fill); overflow:hidden; }
+  .lv-bar-fill { height:100%; border-radius:999px; background:var(--brand-strong); transition:width .35s ease; }
+  .lv-scale { font-size:11px; }
+  .lv-foot { font-size:12px; color:var(--sub); margin-top:4px; }
+  .toggle { font:inherit; font-size:12px; padding:5px 12px; border:0.5px solid rgba(0,0,0,.25); background:transparent; color:var(--ink); border-radius:8px; cursor:pointer; margin-bottom:16px; }
+</style>
+</head>
+<body>
+<button class="toggle" id="tg">切换深色</button>
+<div class="phones" id="phones"></div>
+<script src="../miniprogram/utils/lv-badge.js"></script>
+<script>
+const DPR = Math.min(2, window.devicePixelRatio || 1)
+if (new URLSearchParams(location.search).get('theme') === 'dark') document.body.classList.add('dark')
+
+const STATES = [
+  { label:'常态 · 77 分（LV7 → LV8 差 3 分）', score:77, cur:{lv:7,title:'大师',min:75}, next:{lv:8,title:'宗师',min:80}, pct:40, foot:'距宗师还差 3 分，下次体测刷新' },
+  { label:'满段 · 92 分（LV10 金环）', score:92, cur:{lv:10,title:'满分试炼',min:90}, next:null, pct:100, foot:'已是最高段位，向满分试炼' }
+]
+
+const wrap = document.getElementById('phones')
+STATES.forEach(st => {
+  const phone = document.createElement('div')
+  phone.className = 'phone'
+  phone.innerHTML = `
+    <div class="cap">${st.label}</div>
+    <div class="card">
+      <div class="between">
+        <div class="row lv-head">
+          <div class="lv-badge-wrap"><canvas></canvas></div>
+          <div>
+            <div class="lv-title">${st.cur.title}</div>
+            <div class="muted">综合评分 ${st.score} 分</div>
+          </div>
+        </div>
+        <span class="lv-link">段位说明 ›</span>
+      </div>
+      <div class="lv-bar-track"><div class="lv-bar-fill" style="width:${st.pct}%"></div></div>
+      <div class="between lv-scale">
+        <span class="muted">LV${st.cur.lv}</span>
+        <span class="muted">${st.next ? 'LV' + st.next.lv + ' ' + st.next.title + ' · ' + st.next.min + ' 分' : '已到最高段'}</span>
+      </div>
+      <div class="lv-foot">${st.foot}</div>
+    </div>`
+  wrap.appendChild(phone)
+
+  const cv = phone.querySelector('canvas')
+  const theme = document.body.classList.contains('dark') ? 'dark' : 'light'
+  cv.width = 52 * DPR; cv.height = 52 * DPR
+  cv.style.width = '52px'; cv.style.height = '52px'
+  const ctx = cv.getContext('2d')
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
+  LVBadge.drawBadge(ctx, { level: st.cur.lv, size: 52, theme })
+})
+
+document.getElementById('tg').onclick = () => location.reload()
+</script>
+</body>
+</html>

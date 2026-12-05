@@ -13,16 +13,18 @@ let cache = { at: 0, value: null }
 // 可用的模块类型（前端按 type 渲染固定样式）
 const BLOCK_TYPES = [
   { type: 'hero', name: '欢迎', desc: '顶部问候语', scope: 'all' },
+  { type: 'xiu', name: '炼体宗修炼卡', desc: '我的境界、再练几次突破、本周宗门名次', scope: 'all', feature: 'xiuxian' },
   { type: 'quick', name: '快捷入口', desc: '约团课、娱乐预约等宫格', scope: 'all' },
   { type: 'rank', name: '排行榜预览', desc: '排行榜前 5 名 + 我的名次', scope: 'all', feature: 'rank' },
   { type: 'competitions', name: '竞赛预览', desc: '进行中的竞赛', scope: 'all', feature: 'rank' },
-  { type: 'challenge', name: '挑战预览', desc: '待你应战 / 待你判决 / 进行中', scope: 'all', feature: 'rank' },
+  { type: 'challenge', name: '挑战预览', desc: '待你应战 / 待你判决 / 进行中', scope: 'all', feature: 'challenge' },
   { type: 'moments', name: '友圈预览', desc: '最新几条动态', scope: 'all', feature: 'moments' },
   { type: 'link', name: '自定义快捷入口', desc: '指向任意页面的一张卡片', scope: 'all' }
 ]
 
 // 可以做成快捷入口的页面（必须真实存在于 miniprogram/app.json）
 const PAGE_CATALOG = [
+  { path: '/pages/xiu/xiu', name: '炼体宗修炼', tab: false },
   { path: '/pages/moments/moments', name: '健身友圈', tab: true },
   { path: '/pages/rank/rank', name: '力量排行榜', tab: false },
   { path: '/pages/competitions/competitions', name: '竞赛', tab: false },
@@ -42,6 +44,10 @@ const TYPES = new Set(BLOCK_TYPES.map(b => b.type))
 const ROLES = ['member', 'coach', 'admin']
 
 const MAX_BLOCKS = 20
+// 布局版本：2 = 有了「炼体宗修炼卡」。版本 1 的老布局读出来时把新模块补到「欢迎」后面（只迁移一次），
+// 管理员保存后就是版本 2，之后删掉 / 隐藏修炼卡都会被尊重，不会再被补回来。
+const LAYOUT_VERSION = 2
+const NEW_BLOCKS = ['xiu']
 const MAX_LINKS_PER_ROLE = 8
 
 let seq = 0
@@ -66,6 +72,7 @@ function defaults() {
   // 会员首页：欢迎 → 快捷入口 → 竞赛预览 → 排行榜预览 → 友圈预览
   const social = [
     block('hero'),
+    block('xiu'),
     block('quick'),
     block('challenge'),
     block('competitions'),
@@ -74,22 +81,23 @@ function defaults() {
   ]
   return {
     member: social,
-    coach: [block('hero'), block('quick'), block('challenge'), block('competitions'), block('rank'), block('members-link', {
+    coach: [block('hero'), block('xiu'), block('quick'), block('challenge'), block('competitions'), block('rank'), block('members-link', {
       type: 'link', title: '会员资料与体测', desc: '查会员、录体测', icon: '📋',
       page: '/pages/staff/members/members', enabled: true
     })],
-    admin: [block('hero'), block('quick'), block('challenge'), block('competitions'), block('rank'), block('moments')]
+    admin: [block('hero'), block('xiu'), block('quick'), block('challenge'), block('competitions'), block('rank'), block('moments')]
   }
 }
 
 function blank() {
-  return { version: 1, roles: defaults(), updatedAt: 0, updatedBy: '' }
+  return { version: LAYOUT_VERSION, roles: defaults(), updatedAt: 0, updatedBy: '' }
 }
 
 /** 归一化：补齐缺的角色、清理非法字段 */
 function normalize(raw) {
   const base = blank()
   if (!raw || typeof raw !== 'object') return base
+  const migrate = !(Number(raw.version) >= LAYOUT_VERSION)
   const roles = {}
   for (const role of ROLES) {
     const list = Array.isArray(raw.roles && raw.roles[role]) ? raw.roles[role] : base.roles[role]
@@ -112,9 +120,15 @@ function normalize(raw) {
       if (meta.feature) out.feature = meta.feature
       return out
     }).filter(Boolean)
+    // 老布局（版本 1）里没有 2.0 新增的模块（修炼卡）：补到「欢迎」后面
+    for (const fresh of migrate ? NEW_BLOCKS : []) {
+      if (roles[role].some(b => b.type === fresh)) continue
+      const at = roles[role].findIndex(b => b.type === 'hero')
+      roles[role].splice(at + 1, 0, block(fresh, { feature: (BLOCK_TYPES.find(b => b.type === fresh) || {}).feature }))
+    }
   }
   return {
-    version: 1,
+    version: LAYOUT_VERSION,
     roles,
     updatedAt: Number(raw.updatedAt) || 0,
     updatedBy: String(raw.updatedBy || '')
@@ -156,7 +170,7 @@ async function forRole(role) {
 /** 保存整份布局（管理员） */
 async function save({ me, data }) {
   need(me, 'admin')
-  const payload = normalize({ roles: data && data.roles, updatedAt: Date.now(), updatedBy: me.nickName || '管理员' })
+  const payload = normalize({ version: LAYOUT_VERSION, roles: data && data.roles, updatedAt: Date.now(), updatedBy: me.nickName || '管理员' })
 
   // 每角色的自定义入口数量限制
   for (const role of ROLES) {

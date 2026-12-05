@@ -5,10 +5,11 @@ const features = require('../../utils/features')
 
 Page({
   data: {
-    subscribed: false, loaded: false, disabled: false, list: [] },
+    subscribed: false, loaded: false, disabled: false, features: {}, list: [] },
 
   onShow() {
     features.ensure().then(f => {
+      this.setData({ features: f })
       if (f.rank === false) {
         this.setData({ disabled: true, loaded: true })
         return

@@ -28,25 +28,31 @@
         <view class="muted mt">发起人：{{competition.createdByName}} · {{competition.playerCount}} 人参赛</view>
 
         <view wx:if="{{competition.canManage}}" class="actions mt">
-          <button class="btn" bindtap="goEntry">录入成绩</button>
+          <button wx:if="{{!isGame}}" class="btn" bindtap="goEntry">录入成绩</button>
           <button class="btn ghost" bindtap="goManage">修改竞赛</button>
         </view>
       </view>
 
+      <view wx:if="{{isGame}}" class="card muted">这是旧版闯关小游戏的竞赛，小游戏已下线，成绩只做留档展示。</view>
+
       <view class="card">
         <view class="between section-title">
           <text>实时排名</text>
-          <text class="muted">取每人最好成绩</text>
+          <text class="muted">{{isGame ? '取本次推进层数' : '取每人最好成绩'}}</text>
         </view>
-        <view wx:if="{{!ranking.length}}" class="empty">还没有人参赛</view>
+        <view wx:if="{{!ranking.length}}" class="empty">{{isGame ? '还没有人打进榜单，你可以是第一个' : '还没有人参赛'}}</view>
         <view wx:for="{{ranking}}" wx:key="openid" class="list-item">
-          <text class="rank-no">{{item.rank}}</text>
+          <text class="rank-no {{item.rank <= 3 ? 'top' : ''}}">{{item.rank}}</text>
           <view class="grow">
-            <view>
-              <text>{{item.memberName}}</text>
+            <view class="name-line">
+              <view wx:if="{{item.rank === 1}}" class="champ-wrap">
+                <text class="champ-name">{{item.memberName}}</text>
+                <text class="champ-badge">TOP1</text>
+              </view>
+              <text wx:else>{{item.memberName}}</text>
               <text wx:if="{{item.isMe}}" class="tag orange">我</text>
             </view>
-            <view class="muted">{{item.recordedText}}{{item.note ? ' · ' + item.note : ''}}</view>
+            <view class="muted">{{item.subText}}</view>
           </view>
           <view class="value-col">
             <text class="price">{{item.valueText}}</text>
@@ -61,14 +67,14 @@
           <text>最好名次 第 {{myRank.rank}} 名</text>
           <text class="price">{{myRank.valueText}}</text>
         </view>
-        <view wx:else class="muted">你还没有成绩，可以找教练帮你录一次。</view>
+        <view wx:else class="muted">{{isGame ? '没有参赛记录。' : '你还没有成绩，可以找教练帮你录一次。'}}</view>
 
         <block wx:if="{{myEntries.length}}">
-          <view class="muted mt">全部记录</view>
+          <view class="muted mt">{{isGame ? '我的最好一次' : '全部记录'}}</view>
           <view wx:for="{{myEntries}}" wx:key="_id" class="list-item">
             <view class="grow">
               <view>{{item.valueText}}</view>
-              <view class="muted">{{item.recordedText}}{{item.note ? ' · ' + item.note : ''}}</view>
+              <view class="muted">{{item.subText}}</view>
             </view>
             <text wx:if="{{item.hasVideo}}" class="video-link" data-url="{{item.videoUrl}}" catchtap="playVideo">▶ 看视频</text>
           </view>

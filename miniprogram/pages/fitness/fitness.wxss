@@ -162,11 +162,97 @@
 .metric-row:last-child { border-bottom: none; }
 .metric-name { width: 168rpx; font-size: 27rpx; color: var(--ink); }
 .metric-values { flex: 1; display: flex; align-items: baseline; gap: 16rpx; }
-.metric-now { font-size: 32rpx; font-weight: 600; color: var(--ink); }
-.metric-prev { font-size: 26rpx; color: var(--muted); }
+.metric-now { font-size: 36rpx; font-weight: 700; color: var(--ink); font-family: var(--num); }
+.metric-prev { font-size: 26rpx; color: var(--muted); font-family: var(--num); }
 .metric-u { font-size: 22rpx; margin-left: 2rpx; }
-.metric-delta { font-size: 24rpx; font-weight: 600; }
-.metric-delta.good { color: #2e9e5b; }
-.metric-delta.bad { color: #d9534f; }
+.metric-delta { font-size: 24rpx; font-weight: 700; font-family: var(--num); }
+.metric-delta.good { color: var(--ok); }
+.metric-delta.bad { color: var(--danger); }
 .metric-delta.flat { color: var(--muted); }
 .metric-arrow { color: var(--muted); font-size: 26rpx; }
+
+/* ============================================================
+   段位卡（F2）
+   颜色全部走 app.wxss 变量，深色模式自动切换。
+   LV 徽标已改为 <lv-badge> 组件（canvas 程序化绘制，见 utils/lv-badge.js）：
+   这里只负责给容器一个尺寸，徽标本身的配色/描边/字色由算法按段位决定，
+   深浅色由组件读系统主题自动重绘，不需要 CSS 参与。
+   ============================================================ */
+.lv-head { flex: 1; min-width: 0; }
+
+/* 104rpx 方块 = 组件画布尺寸；尺寸由宿主控制，组件内部不写死宽高 */
+.lv-badge-wrap {
+  width: 104rpx; height: 104rpx; flex: none;
+  margin-right: 20rpx;
+}
+
+.lv-head-text { min-width: 0; }
+.lv-title {
+  font-size: 28rpx; font-weight: 500; color: var(--ink);
+  line-height: 1.35;
+}
+.lv-link {
+  flex: none; padding-left: 16rpx;
+  font-size: 24rpx; color: var(--brand);
+}
+
+.lv-bar-track {
+  height: 12rpx;
+  margin: 26rpx 0 10rpx;
+  border-radius: var(--r-pill);
+  background: var(--fill);
+  overflow: hidden;
+}
+.lv-bar-fill {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--brand-grad-a), var(--brand-grad-b));
+  transition: width 0.35s ease;
+}
+
+.lv-scale { font-size: 22rpx; }
+.lv-foot {
+  font-size: 24rpx; color: var(--sub);
+  margin-top: 8rpx;
+}
+
+/* ---------- 段位说明弹层 ---------- */
+/* 遮罩是纯黑透明层，不承载主题色，深浅色下都成立，故不套变量 */
+.lv-mask {
+  position: fixed; left: 0; right: 0; top: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 90;
+  display: flex; align-items: flex-end;
+}
+.lv-panel {
+  width: 100%;
+  max-height: 76vh;
+  box-sizing: border-box;
+  display: flex; flex-direction: column;
+  background: var(--surface);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  padding: 28rpx 28rpx calc(28rpx + env(safe-area-inset-bottom));
+}
+.lv-panel-head { padding-bottom: 12rpx; }
+.lv-close { font-size: 26rpx; color: var(--brand); padding: 8rpx 0 8rpx 24rpx; }
+
+.lv-rule-list { max-height: 54vh; margin-top: 8rpx; }
+.lv-rule-row {
+  display: flex; align-items: center;
+  padding: 18rpx 16rpx;
+  border-bottom: 1rpx solid var(--line-soft);
+}
+.lv-rule-row:last-child { border-bottom: none; }
+.lv-rule-row.on {
+  background: var(--brand-soft);
+  border-radius: var(--r-md);
+  border-bottom-color: transparent;
+}
+.lv-rule-lv {
+  width: 92rpx; flex: none;
+  font-size: 26rpx; font-weight: 600; color: var(--muted);
+}
+.lv-rule-row.on .lv-rule-lv { color: var(--brand-strong); }
+.lv-rule-title { font-size: 28rpx; color: var(--ink); }
+.lv-rule-row.on .lv-rule-title { font-weight: 600; }
+.lv-rule-note { margin-top: 16rpx; }

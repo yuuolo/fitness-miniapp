@@ -241,7 +241,7 @@ Page(Object.assign({}, memberSearch.mixin, {
 
     // 老基础库没有压缩 API，只能靠大小兜底
     if (!wx.compressVideo) {
-      if (rawSize > lim.maxVideoBytes) {
+      if (lim.maxVideoBytes > 0 && rawSize > lim.maxVideoBytes) {
         return wx.showModal({
           title: '视频太大',
           content: '当前 ' + fmtMB(rawSize) + '，请拍短一点。',
@@ -260,7 +260,7 @@ Page(Object.assign({}, memberSearch.mixin, {
       success: r => {
         wx.hideLoading()
         const size = r.size || rawSize
-        if (size > lim.maxVideoBytes) {
+        if (lim.maxVideoBytes > 0 && size > lim.maxVideoBytes) {
           return wx.showModal({
             title: '视频仍偏大',
             content: '压缩后 ' + fmtMB(size) + '，超过 ' + fmtMB(lim.maxVideoBytes) + ' 上限，建议拍 10 秒以内。',
@@ -277,7 +277,7 @@ Page(Object.assign({}, memberSearch.mixin, {
       },
       fail: () => {
         wx.hideLoading()
-        if (rawSize > lim.maxVideoBytes) {
+        if (lim.maxVideoBytes > 0 && rawSize > lim.maxVideoBytes) {
           return wx.showModal({
             title: '视频太大',
             content: '压缩失败，原文件 ' + fmtMB(rawSize) + ' 超过上限，请拍短一点。',
@@ -341,6 +341,22 @@ Page(Object.assign({}, memberSearch.mixin, {
           .then(thumb => Object.assign(ready, { thumb }))
           .catch(() => ready)
       }
+      if (m.type === 'video') {
+        // 视频走专用接口：流式接收、按管理页的体积/时长设定执行，不受 /api/upload 的 64MB 内存上限限制
+        return api.uploadVideo(m.tempFilePath, { duration: m.duration }).then(v => {
+          const item = {
+            fileID: v.fileID,
+            type: 'video',
+            duration: Math.round(v.duration || m.duration || 0),
+            size: v.bytes || m.size || 0
+          }
+          if (v.thumbUrl) return Object.assign(item, { thumb: v.thumbUrl })
+          if (!m.thumbPath) return item
+          return upload(m.thumbPath)
+            .then(thumb => Object.assign(item, { thumb }))
+            .catch(() => item)
+        })
+      }
       return upload(m.tempFilePath).then(fileID => {
         const item = { fileID, type: m.type, duration: m.duration || 0, size: m.size || 0 }
         if (m.type !== 'video' || !m.thumbPath) return item
@@ -372,11 +388,18 @@ Page(Object.assign({}, memberSearch.mixin, {
         payload.openid = this.data.pickedMember._id
       }
       return api.call('postMoment', payload, { silent: true })
-    }).then(() => {
+    }).then(res => {
       wx.hideLoading()
       sfx.playSave()
-      wx.showToast({ title: '已发布' })
-      setTimeout(() => wx.navigateBack(), 600)
+      // 炼体宗：这条动态带来了修为（当天第一次打卡、周天奖励等）就提示一下
+      const gain = Number(res && res.xiuGain) || 0
+      if (gain > 0) {
+        wx.showToast({ title: '打卡成功，修为 +' + gain, icon: 'none', duration: 1600 })
+        setTimeout(() => wx.navigateBack(), 1200)
+      } else {
+        wx.showToast({ title: '已发布' })
+        setTimeout(() => wx.navigateBack(), 600)
+      }
     }).catch(err => {
       wx.hideLoading()
       this.setData({ submitting: false })

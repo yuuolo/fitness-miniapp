@@ -33,6 +33,9 @@ services:
       PUBLIC_BASE_URL: ${STAGING_PUBLIC_BASE_URL:-https://gym.novrein.com/test-api}
       # 测试环境用独立管理密码，避免和正式后台混用
       ADMIN_PASSWORD: ${STAGING_ADMIN_PASSWORD:-}
+      # 炼体者 H5：页面与接口都留在测试环境，票是本环境签的，不能拿去正式库换会话
+      GAME_ORIGIN: ${STAGING_GAME_ORIGIN:-https://gym.novrein.com/test-api/game}
+      GAME_API_BASE: ${STAGING_GAME_API_BASE:-https://gym.novrein.com/test-api/api}
       CONFIG_SECRET: ${CONFIG_SECRET:-}
       # 打开访问日志：排查小程序请求有没有到（正式环境不开）
       ACCESS_LOG: "1"

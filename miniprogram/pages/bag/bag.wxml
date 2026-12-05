@@ -1,0 +1,33 @@
+<view class="pg">
+  <view wx:if="{{b}}" class="head">
+    <view class="h-t">身上法宝</view>
+    <view class="h-sum">{{b.totalsText}}</view>
+    <view class="slots">
+      <view wx:for="{{b.slots}}" wx:key="id" class="slot {{item.item ? 'on' : ''}}" style="border-color:{{item.item ? item.item.color : 'rgba(255,255,255,0.12)'}}" data-slot="{{item.id}}" data-has="{{item.item ? 1 : 0}}" bindtap="unequip">
+        <image class="ic px {{item.item ? '' : 'dim'}}" src="{{base + (item.item ? item.item.icon : item.icon)}}" mode="aspectFit" />
+        <view class="s-n">{{item.item ? item.item.name : item.name}}</view>
+        <view class="s-q" style="color:{{item.item ? item.item.color : '#8f8270'}}">{{item.item ? item.item.qualityName : '空 · ' + item.statName}}</view>
+      </view>
+    </view>
+    <view class="h-tip">点身上的法宝可以卸下。每个部位穿一件：头冠减法术冷却、法袍加生命、护臂加攻击、腰坠加克制伤害、战靴加移速；玄品起多一条副属性。</view>
+  </view>
+
+  <view class="bar">
+    <text>储物袋 {{b ? b.count : 0}} / {{b ? b.cap : 30}}</text>
+    <text class="bar-r">灵石 {{b ? b.wallet.stones : 0}} · <text class="link" bindtap="salvageLow">分解全部凡品</text></text>
+  </view>
+
+  <view wx:if="{{b && !b.items.length}}" class="empty">储物袋是空的。<text class="link" bindtap="goMijing">去秘境</text>通关必掉一件法宝，奇遇「古修遗府」再送一件。</view>
+  <view wx:for="{{b.items}}" wx:key="id" class="it" style="border-left-color:{{item.color}}">
+    <image class="ic px" src="{{base + item.icon}}" mode="aspectFit" style="background:{{item.color}}22" />
+    <view class="it-m">
+      <view class="it-n"><text style="color:{{item.color}}">{{item.qualityName}}</text> {{item.name}} <text class="it-s">{{item.slotName}}</text></view>
+      <view class="it-t">{{item.text}}</view>
+    </view>
+    <view class="it-a">
+      <view class="btn" data-id="{{item.id}}" bindtap="equip">穿上</view>
+      <view class="btn ghost" data-id="{{item.id}}" data-name="{{item.name}}" data-stones="{{item.salvage}}" bindtap="salvage">分解</view>
+    </view>
+  </view>
+  <view class="foot">储物袋满 30 件后，新掉的法宝会自动分解成灵石。</view>
+</view>

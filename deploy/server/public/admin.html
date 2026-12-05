@@ -96,6 +96,11 @@
   .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 20px; border: 1px solid var(--line); color: var(--muted); }
   .badge.on { color: var(--ok); border-color: rgba(63,185,80,.45); background: rgba(63,185,80,.12); }
   .badge.off { color: var(--muted); }
+  /* 段位切点里的起始分输入框：宽度固定，否则 input 的 width:100% 会把整行撑歪 */
+  .num { width: 88px; flex: none; text-align: center; font-variant-numeric: tabular-nums; }
+  .num:disabled { opacity: .5; }
+  .range { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .range.changed { color: var(--warn); }
   .foot { color: var(--muted); font-size: 12px; text-align: center; margin-top: 26px; }
   .foot a { color: var(--muted); }
   @media (max-width: 620px) {
@@ -133,6 +138,19 @@
   .mx th:first-child, .mx td:first-child { text-align: left; color: var(--muted); font-weight: 400; }
   .mx th { color: var(--muted); font-weight: 500; }
   .mx .mini.on { border-color: var(--accent); color: #ffb59b; background: rgba(233,96,58,.14); }
+  /* 页面内确认框：预览面板的 iframe 往往会屏蔽 window.confirm，导致点删除毫无反应 */
+  .cf-mask {
+    display: none; position: fixed; inset: 0; z-index: 999;
+    background: rgba(0,0,0,.55); align-items: center; justify-content: center; padding: 20px;
+  }
+  .cf-mask.open { display: flex; }
+  .cf-box {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    max-width: 420px; width: 100%; padding: 20px; box-shadow: 0 18px 50px rgba(0,0,0,.5);
+  }
+  .cf-text { font-size: 14px; white-space: pre-wrap; word-break: break-word; margin-bottom: 18px; }
+  .cf-actions { display: flex; gap: 10px; justify-content: flex-end; }
+  .cf-actions .primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 </style>
 </head>
 <body>
@@ -289,6 +307,108 @@
       <div class="hint" style="margin-top:12px" id="featUpdated"></div>
     </div>
 
+    <div class="card" id="gameCard">
+      <h2>练体者小游戏 <span class="tag">合作闯关 · 房间管理</span></h2>
+      <div class="hint" style="margin-bottom:10px">
+        游戏总开关在上方「功能开关」（webgame）。这里管理实时合作房间：
+        房间人数上限由下方「游戏设置」决定（0 = 不限），45 秒无消息自动回收。解散房间后成员会立即收到提示并退回开始页。
+      </div>
+      <div id="gameStats" class="hint">—</div>
+      <div id="gameRooms"></div>
+      <div class="actions" style="margin-top:14px">
+        <button id="gameReloadBtn">刷新房间</button>
+      </div>
+      <div class="msg" id="gameMsg"></div>
+
+      <div style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.08)">
+        <h3 style="margin:0 0 8px">游戏设置 <span class="tag">保存后游戏内下一层生效</span></h3>
+        <label style="display:inline-flex;align-items:center;gap:8px">
+          装备穿戴上限（1~5 件）
+          <input type="number" id="gearCapInput" min="1" max="5" style="width:64px">
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:8px;margin-left:18px">
+          人物装备外观
+          <select id="gearVisSelect" style="min-width:130px">
+            <option value="simple">精简</option>
+            <option value="full">完整</option>
+          </select>
+        </label>
+        <div class="actions" style="margin-top:10px">
+          <button class="primary" id="gearCapSaveBtn">保存设置</button>
+        </div>
+        <div class="hint" style="margin-top:6px">游戏共 5 个部位（头 / 身 / 臂 / 腰 / 腿），每部位一件。调低后超出的装备开局自动收进仓库，不会丢。外观选项：5 件以内两种效果相同（都全部画出），保留只为兼容旧设置。</div>
+
+        <h3 style="margin:18px 0 8px">房间与怪物参数 <span class="tag">保存后下一层生效</span></h3>
+        <div style="display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center">
+          <label style="display:inline-flex;align-items:center;gap:8px">
+            房间人数上限（0 = 不限）
+            <input type="number" id="roomMaxInput" min="0" max="99" style="width:72px">
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:8px">
+            每层怪物数量（0 = 内置公式；同屏最多 28，超出自动分批）
+            <input type="number" id="monCountInput" min="0" max="80" style="width:72px">
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:8px">
+            出现方式
+            <select id="monModeSelect" style="min-width:120px">
+              <option value="all">全局一次性出现</option>
+              <option value="wave">逐批出现</option>
+            </select>
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:8px">
+            攻击积极性
+            <select id="monAggroSelect" style="min-width:110px">
+              <option value="normal">普通</option>
+              <option value="frenzy">狂暴</option>
+            </select>
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:8px">
+            首领体积倍数（1~4）
+            <input type="number" id="bossScaleInput" min="1" max="4" step="0.1" style="width:72px">
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:8px">
+            伤害基数倍率（0.2~5）
+            <input type="number" id="dmgBaseInput" min="0.2" max="5" step="0.1" style="width:72px">
+          </label>
+        </div>
+        <div class="hint" style="margin-top:6px">人数上限改成 0 即取消人数限制；房间一旦有人开打，其他会员在「进行中的房间」列表里点申请、房主同意一次即可加入，之后断线重连自动放行。怪物参数随身体数据快照下发到小程序与 H5 两端引擎，保存后玩家进入下一层生效。「逐批出现」把本层怪物分成 3 批按时间放出，避免开局被围。</div>
+      </div>
+    </div>
+
+    <div class="card" id="xiuCard">
+      <h2>炼体宗修炼规则 <span class="tag">修为来源数值 · 境界门槛 · 保存后全店重算</span></h2>
+      <div class="hint" style="margin-bottom:10px">
+        修为全部由业务数据推导：友圈打卡（带照片或视频，每天算一次）、力量 / 体测 / 运动记录、挑战、竞赛、点赞。
+        改数值后点保存，所有会员的修为会按新规则重新计算（历史记录同样适用）。功能总开关在上方「功能开关」（xiuxian）。
+      </div>
+      <div id="xiuFields" style="display:flex;flex-wrap:wrap;gap:10px 18px"></div>
+      <h3 style="margin:16px 0 8px">境界门槛 <span class="tag">进入该境界所需累计修为，每个境界平均分初 / 中 / 后三层</span></h3>
+      <div id="xiuThresholds" style="display:flex;flex-wrap:wrap;gap:10px 18px"></div>
+      <div class="actions" style="margin-top:14px">
+        <button class="primary" id="xiuSaveBtn">保存并重算</button>
+        <button id="xiuDefaultBtn">填入默认值</button>
+      </div>
+      <div class="msg" id="xiuMsg"></div>
+    </div>
+
+    <div class="card" id="rankCard">
+      <h2>段位切点 <span class="tag">分数 → 段位，改完 5 秒生效</span></h2>
+      <div class="hint" style="margin-bottom:10px">
+        段位只影响展示，<strong>不参与评分计算</strong>。这里改的是每段的起始分，
+        保存后会员下次进「健身数据」或「排行榜」就会用新切点，<strong>不用重新发布小程序，也不用过微信审核</strong>。<br>
+        第 1 段固定从 0 分起（0 分也要有段位），最高段上限固定 100。切点目前是推算值，
+        建议先跑两周、按真实综合分分布再回调。
+      </div>
+      <div id="rankList"></div>
+      <div class="actions" style="margin-top:14px">
+        <button class="primary" id="rankSaveBtn">保存切点</button>
+        <button id="rankResetBtn">恢复默认</button>
+        <button id="rankReloadBtn">刷新</button>
+      </div>
+      <div class="msg" id="rankMsg"></div>
+      <div class="hint" style="margin-top:12px" id="rankUpdated"></div>
+    </div>
+
         <div class="card" id="activityCard">
       <h2>运动记录 <span class="tag">会员自己记的 / 教练代录的 / 设备导入的</span></h2>
       <div class="hint" style="margin-bottom:10px">
@@ -326,6 +446,47 @@
       </div>
       <div class="msg" id="actMsg"></div>
       <div class="mx-wrap" id="actList"></div>
+    </div>
+
+    <div class="card" id="challengeCard">
+      <h2>挑战记录 <span class="tag">裁判制挑战 · 可移入历史 · 可删除</span></h2>
+      <div class="hint" style="margin-bottom:10px">
+        能看到全部挑战（含双方、项目、状态、判定结果、视频数）。已结束的挑战可以手动移入历史：小程序里不再出现在当前列表，但仍可在「历史」页签查看，数据不会删除，也可以恢复。删除会连同视频、评论、点赞一并清掉，不可恢复。
+      </div>
+      <div class="field">
+        <label>搜索（昵称 / 挑战 ID）</label>
+        <input id="chKeyword" placeholder="留空看全部">
+      </div>
+      <div class="field">
+        <label>状态</label>
+        <select id="chStatus">
+          <option value="">全部状态</option>
+          <option value="pending">待应战</option>
+          <option value="waiting_referee">上传视频中</option>
+          <option value="accepted">进行中</option>
+          <option value="ready">待判决</option>
+          <option value="judged">已判定</option>
+          <option value="declined">已拒绝</option>
+          <option value="expired">已失效</option>
+          <option value="cancelled">已取消</option>
+          <option value="void">流局</option>
+          <option value="referee_vetoed">裁判被否决</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>归档状态</label>
+        <select id="chArchived">
+          <option value="">全部（含历史）</option>
+          <option value="0">当前挑战</option>
+          <option value="1">历史挑战</option>
+        </select>
+      </div>
+      <div class="actions" style="margin-top:12px">
+        <button class="primary" id="chSearchBtn">查询</button>
+        <button id="chReloadBtn">刷新</button>
+      </div>
+      <div class="msg" id="chMsg"></div>
+      <div class="mx-wrap" id="chList"></div>
     </div>
 
         <div class="card" id="mediaLimitsCard">
@@ -472,18 +633,24 @@
   </div>
 
   <div class="foot">
-    接口：<a href="/health" target="_blank">/health</a> ·
+    接口：<a id="healthLink" href="/health" target="_blank">/health</a> ·
     <span id="versionFoot"></span>
   </div>
 </div>
 
 <script>
 (function () {
-  var TOKEN_KEY = 'gym-admin-token'
+  // 管理页同时服务正式库(/admin)和测试库(/test-api/admin)。
+  // 测试环境必须给所有请求加 /test-api 前缀，并且登录态分开存，避免改到正式库。
+  var IS_TEST = location.pathname.indexOf('/test-api') === 0
+  var PREFIX = IS_TEST ? '/test-api' : ''
+  var TOKEN_KEY = IS_TEST ? 'gym-admin-token:test' : 'gym-admin-token'
   var $ = function (id) { return document.getElementById(id) }
   var driverNames = { postgres: '服务器数据库', cos: '腾讯云 COS', oss: '阿里云 OSS' }
 
-  $('hostName').textContent = '· ' + location.host
+  $('hostName').textContent = '· ' + location.host + (IS_TEST ? '（测试环境）' : '（正式环境）')
+  $('healthLink').href = PREFIX + '/health'
+  $('healthLink').textContent = PREFIX + '/health'
 
   function token() { return localStorage.getItem(TOKEN_KEY) || '' }
   function setToken(t) { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY) }
@@ -492,7 +659,7 @@
     options = options || {}
     var headers = Object.assign({ 'content-type': 'application/json' }, options.headers || {})
     if (token()) headers['x-admin-token'] = token()
-    return fetch(path, {
+    return fetch(PREFIX + path, {
       method: options.method || 'GET',
       headers: headers,
       body: options.body ? JSON.stringify(options.body) : undefined
@@ -559,8 +726,8 @@
     })
   }
 
-  function deleteActivity(id, name) {
-    if (!confirm('确定删除「' + name + '」这条运动记录吗？')) return
+  async function deleteActivity(id, name) {
+    if (!(await askConfirm('确定删除「' + name + '」这条运动记录吗？'))) return
     var msg = document.getElementById('actMsg')
     api('/api/admin/activity', { method: 'DELETE', body: { id: id } }).then(function () {
       showMsg(msg, '已删除：' + name, 'ok')
@@ -576,6 +743,113 @@
     var btn = e.target.closest('button[data-act-del]')
     if (!btn) return
     deleteActivity(btn.getAttribute('data-act-del'), btn.getAttribute('data-act-name'))
+  })
+
+  // ---------- 挑战记录管理 ----------
+  function chTime(ts) {
+    if (!ts) return '-'
+    try { return new Date(ts).toLocaleString('zh-CN', { hour12: false }) } catch (e) { return String(ts) }
+  }
+
+  function renderChallenges(rows, total) {
+    var box = document.getElementById('chList')
+    if (!rows.length) {
+      box.innerHTML = '<div class="hint">没有符合条件的挑战记录</div>'
+      return
+    }
+    var head = '<tr><th>挑战</th><th>项目</th><th>状态</th><th>结果</th><th>视频</th><th>创建</th><th>结束</th><th>归档</th><th></th></tr>'
+    var FINAL = ['judged', 'declined', 'expired', 'cancelled', 'void', 'referee_vetoed']
+    var body = rows.map(function (r) {
+      var label = esc(r.challengerName) + ' vs ' + esc(r.opponentName)
+      var statusClass = (r.status === 'judged' || r.status === 'void') ? 'var(--ok)'
+        : (r.status === 'expired' || r.status === 'cancelled' || r.status === 'declined' || r.status === 'referee_vetoed') ? 'var(--muted)' : 'var(--warn)'
+      var ops = ''
+      if (r.archivedAt) {
+        ops = '<button class="mini" data-ch-restore="' + esc(r.id) + '" data-ch-name="' + esc(label) + '">恢复</button> '
+      } else if (FINAL.indexOf(r.status) >= 0) {
+        ops = '<button class="mini" data-ch-archive="' + esc(r.id) + '" data-ch-name="' + esc(label) + '">移入历史</button> '
+      }
+      return '<tr>' +
+        '<td>' + label + '<div class="hint" style="margin:0">' + esc(String(r.id).slice(0, 10)) + '</div></td>' +
+        '<td>' + esc(r.liftKey || '-') + '</td>' +
+        '<td style="color:' + statusClass + '">' + esc(r.statusName) + '</td>' +
+        '<td>' + esc(r.judgeResultName || '-') + '</td>' +
+        '<td>' + (r.videoCount || 0) + '</td>' +
+        '<td>' + esc(chTime(r.createdAt)) + '</td>' +
+        '<td>' + esc(chTime(r.finishedAt)) + '</td>' +
+        '<td>' + (r.archivedAt ? '<span class="tag">历史</span>' : '-') + '</td>' +
+        '<td style="white-space:nowrap">' + ops +
+          '<button class="mini danger" data-ch-del="' + esc(r.id) + '" data-ch-name="' +
+          esc(label) + '">删除</button></td>' +
+        '</tr>'
+    }).join('')
+    box.innerHTML = '<table class="mx"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>' +
+      '<div class="hint" style="margin-top:6px">共 ' + total + ' 条，显示 ' + rows.length + ' 条</div>'
+  }
+
+  function loadChallenges() {
+    var msg = document.getElementById('chMsg')
+    var q = []
+    var kw = document.getElementById('chKeyword').value.trim()
+    var status = document.getElementById('chStatus').value
+    var archived = document.getElementById('chArchived').value
+    if (kw) q.push('keyword=' + encodeURIComponent(kw))
+    if (status) q.push('status=' + encodeURIComponent(status))
+    if (archived !== '') q.push('archived=' + encodeURIComponent(archived))
+    q.push('limit=200')
+    showMsg(msg, '加载中…', 'info')
+    return api('/api/admin/challenges?' + q.join('&')).then(function (data) {
+      renderChallenges(data.rows || [], data.total || 0)
+      showMsg(msg, '已加载 ' + (data.rows || []).length + ' 条', 'ok')
+    }).catch(function (e) {
+      showMsg(msg, e.message, 'err')
+    })
+  }
+
+  async function deleteChallenge(id, name) {
+    if (!(await askConfirm('确定删除「' + name + '」这场挑战吗？\n它的视频、评论、点赞会一并删除，不可恢复。'))) return
+    var msg = document.getElementById('chMsg')
+    api('/api/admin/challenges', { method: 'DELETE', body: { id: id } }).then(function () {
+      showMsg(msg, '已删除：' + name, 'ok')
+      return loadChallenges()
+    }).catch(function (e) {
+      showMsg(msg, e.message, 'err')
+    })
+  }
+
+  document.getElementById('chSearchBtn').onclick = loadChallenges
+  document.getElementById('chReloadBtn').onclick = loadChallenges
+  async function setChallengeArchived(id, name, archived) {
+    var msg = document.getElementById('chMsg')
+    var tip = archived
+      ? '确定把「' + name + '」移入历史吗？\n小程序里不再出现在当前挑战列表，但仍可在「历史」页签查看，随时可以恢复。'
+      : '确定把「' + name + '」恢复到当前挑战列表吗？'
+    if (!(await askConfirm(tip))) return
+    api('/api/admin/challenges/archive', {
+      method: 'PUT', body: { id: id, archived: archived }
+    }).then(function () {
+      showMsg(msg, archived ? '已移入历史：' + name : '已恢复：' + name, 'ok')
+      return loadChallenges()
+    }).catch(function (e) {
+      showMsg(msg, e.message || '操作失败', 'err')
+    })
+  }
+
+  document.getElementById('chList').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-ch-del]')
+    if (btn) {
+      deleteChallenge(btn.getAttribute('data-ch-del'), btn.getAttribute('data-ch-name'))
+      return
+    }
+    var arc = e.target.closest('button[data-ch-archive]')
+    if (arc) {
+      setChallengeArchived(arc.getAttribute('data-ch-archive'), arc.getAttribute('data-ch-name'), true)
+      return
+    }
+    var restore = e.target.closest('button[data-ch-restore]')
+    if (restore) {
+      setChallengeArchived(restore.getAttribute('data-ch-restore'), restore.getAttribute('data-ch-name'), false)
+    }
   })
 
   // ---------- 上传与展示限制 ----------
@@ -638,6 +912,39 @@
   }
   function hideMsg(el) { el.className = 'msg'; el.textContent = '' }
 
+  // 页面内确认框，替代 window.confirm。
+  // 预览面板/部分内嵌浏览器会屏蔽原生 confirm（直接返回 false），
+  // 那样点「删除」看起来毫无反应，所以统一走自己的弹层。
+  function askConfirm(text) {
+    return new Promise(function (resolve) {
+      var mask = $('cfMask')
+      var okBtn = $('cfOk')
+      var cancelBtn = $('cfCancel')
+      $('cfText').textContent = text
+      mask.classList.add('open')
+      var settled = false
+      function done(v) {
+        // 连点「确定」或确定后再点遮罩都不该重复 resolve（否则删除请求会发两次）
+        if (settled) return
+        settled = true
+        mask.classList.remove('open')
+        okBtn.removeEventListener('click', onOk)
+        cancelBtn.removeEventListener('click', onCancel)
+        mask.removeEventListener('click', onMask)
+        document.removeEventListener('keydown', onKey)
+        resolve(v)
+      }
+      function onOk() { done(true) }
+      function onCancel() { done(false) }
+      function onMask(e) { if (e.target === mask) done(false) }
+      function onKey(e) { if (e.key === 'Escape') done(false) }
+      okBtn.addEventListener('click', onOk)
+      cancelBtn.addEventListener('click', onCancel)
+      mask.addEventListener('click', onMask)
+      document.addEventListener('keydown', onKey)
+    })
+  }
+
   function showLogin(text) {
     $('loginCard').classList.remove('hidden')
     $('main').classList.add('hidden')
@@ -673,6 +980,8 @@
   function esc(s) {
     return String(s === undefined || s === null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      // 引号必须转义：昵称会拼进 data-xxx="..." 属性，只转 <>& 会被引号闭合标签注入
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
   }
 
   // ---------- 状态 ----------
@@ -825,6 +1134,234 @@
   function loadFeatures() {
     return api('/api/admin/features').then(renderFeatures)
   }
+
+  // ---------- 练体者小游戏：合作房间管理 ----------
+  function renderGameRooms(data) {
+    var stats = data.stats || {}
+    $('gameStats').textContent = '当前房间 ' + (stats.rooms || 0) + ' 个 · 房间内玩家 ' + (stats.players || 0) + ' 人'
+    var rooms = data.rooms || []
+    if (!rooms.length) { $('gameRooms').innerHTML = '<div class="hint">当前没有进行中的合作房间</div>'; return }
+    $('gameRooms').innerHTML = rooms.map(function (r) {
+      var list = r.members || []
+      var online = list.filter(function (m) { return !m.down }).length
+      var down = list.length - online
+      var ms = list.map(function (m) {
+        return '<span style="margin-right:12px">' + (m.host ? '👑 ' : '') + esc(m.name) +
+          '（第 ' + m.floor + ' 层' + (m.down ? ' · ⏳离线待归 ' + m.downSec + 's' : '') + '）</span>'
+      }).join('')
+      return '<div class="feat" style="align-items:center">' +
+        '<div class="grow">' +
+          '<div class="name">房间 ' + esc(r.code) + ' · 在线 ' + online + ' 人' + (down ? ' · 待归 ' + down + ' 人' : '') + (r.started ? ' · 已开局' : '') + ' · 静默 ' + r.idleMin + ' 分钟</div>' +
+          '<div class="d">' + ms + '</div>' +
+        '</div>' +
+        '<button data-code="' + esc(r.code) + '" class="game-dissolve">解散</button>' +
+      '</div>'
+    }).join('')
+    Array.prototype.forEach.call($('gameRooms').querySelectorAll('.game-dissolve'), function (btn) {
+      btn.addEventListener('click', function () {
+        var code = btn.getAttribute('data-code')
+        if (!confirm('确定解散房间 ' + code + '？成员会立即收到提示。')) return
+        api('/api/admin/game-rooms/dissolve', { method: 'POST', body: { code: code } })
+          .then(function (d) {
+            showMsg($('gameMsg'), d.msg || (d.code === 0 ? '已解散' : '操作失败'), d.code === 0 ? 'ok' : 'err')
+            loadGameRooms().catch(function () {})
+          })
+          .catch(function (e) { showMsg($('gameMsg'), e.message, 'err') })
+      })
+    })
+  }
+  function loadGameRooms() {
+    return api('/api/admin/game-rooms').then(renderGameRooms)
+  }
+
+  // ---------- 游戏设置：装备穿戴上限 + 人物外观精简 ----------
+  function loadGameSettings() {
+    return api('/api/admin/game-settings').then(function (d) {
+      $('gearCapInput').value = Math.min(5, (d && d.gearCap) || 5)
+      $('gearVisSelect').value = (d && d.gearVis === 'full') ? 'full' : 'simple'
+      $('roomMaxInput').value = (d && d.roomMax != null) ? d.roomMax : 0
+      $('monCountInput').value = (d && d.monCount != null) ? d.monCount : 0
+      $('monModeSelect').value = (d && d.monMode === 'wave') ? 'wave' : 'all'
+      $('monAggroSelect').value = (d && d.monAggro === 'frenzy') ? 'frenzy' : 'normal'
+      $('bossScaleInput').value = (d && d.bossScale != null) ? d.bossScale : 1.5
+      $('dmgBaseInput').value = (d && d.dmgBase != null) ? d.dmgBase : 1
+    })
+  }
+
+  $('gearCapSaveBtn').addEventListener('click', function () {
+    var btn = this
+    var n = parseInt($('gearCapInput').value, 10)
+    if (!(n >= 1 && n <= 5)) { showMsg($('gameMsg'), '装备上限须在 1~5 之间（共 5 个部位）', 'err'); return }
+    btn.disabled = true
+    api('/api/admin/game-settings', { method: 'POST', body: {
+      gearCap: n, gearVis: $('gearVisSelect').value,
+      roomMax: $('roomMaxInput').value, monCount: $('monCountInput').value,
+      monMode: $('monModeSelect').value, monAggro: $('monAggroSelect').value,
+      bossScale: $('bossScaleInput').value, dmgBase: $('dmgBaseInput').value
+    } })
+      .then(function (d) {
+        showMsg($('gameMsg'), d.msg || '已保存', d.code === 0 ? 'ok' : 'err')
+        $('gearCapInput').value = (d.data && d.data.gearCap) || n
+        if (d.data && d.data.gearVis) $('gearVisSelect').value = d.data.gearVis
+        if (d.data) {
+          $('roomMaxInput').value = d.data.roomMax
+          $('monCountInput').value = d.data.monCount
+          $('monModeSelect').value = d.data.monMode
+          $('monAggroSelect').value = d.data.monAggro
+          $('bossScaleInput').value = d.data.bossScale
+          $('dmgBaseInput').value = d.data.dmgBase
+        }
+      })
+      .catch(function (e) { showMsg($('gameMsg'), e.message, 'err') })
+      .finally(function () { btn.disabled = false })
+  })
+
+  // ---------- 炼体宗修炼规则 ----------
+  var xiuMeta = null
+  function fillXiu(rules) {
+    if (!xiuMeta) return
+    xiuMeta.fields.forEach(function (f) {
+      var el = $('xiu_' + f.key)
+      if (el) el.value = rules[f.key]
+    })
+    ;(rules.thresholds || []).forEach(function (v, i) {
+      var el = $('xiu_t' + i)
+      if (el) el.value = v
+    })
+  }
+  function loadXiuRules() {
+    return api('/api/admin/xiu-rules').then(function (d) {
+      xiuMeta = d
+      $('xiuFields').innerHTML = d.fields.map(function (f) {
+        return '<label style="display:inline-flex;align-items:center;gap:8px">' + esc(f.name) +
+          '<input type="number" id="xiu_' + f.key + '" min="' + f.min + '" max="' + f.max + '" style="width:80px"></label>'
+      }).join('')
+      $('xiuThresholds').innerHTML = d.realms.map(function (name, i) {
+        return '<label style="display:inline-flex;align-items:center;gap:8px">' + esc(name) +
+          '<input type="number" id="xiu_t' + i + '" min="0" style="width:96px"' + (i === 0 ? ' disabled' : '') + '></label>'
+      }).join('')
+      fillXiu(d.rules)
+    })
+  }
+  $('xiuDefaultBtn').addEventListener('click', function () {
+    if (!xiuMeta) return
+    fillXiu(xiuMeta.defaults)
+    showMsg($('xiuMsg'), '已填入默认值，记得点「保存并重算」', 'info')
+  })
+  $('xiuSaveBtn').addEventListener('click', function () {
+    if (!xiuMeta) return
+    var btn = this
+    var body = { thresholds: [] }
+    xiuMeta.fields.forEach(function (f) { body[f.key] = Number($('xiu_' + f.key).value) })
+    xiuMeta.realms.forEach(function (n, i) { body.thresholds.push(Number($('xiu_t' + i).value)) })
+    btn.disabled = true
+    api('/api/admin/xiu-rules', { method: 'POST', body: body })
+      .then(function (d) {
+        if (d && d.rules) fillXiu(d.rules)
+        showMsg($('xiuMsg'), '已保存，全部会员的修为已按新规则重算', 'ok')
+      })
+      .catch(function (e) { showMsg($('xiuMsg'), e.message, 'err') })
+      .finally(function () { btn.disabled = false })
+  })
+
+  // ---------- 段位切点 ----------
+  // 只改每段起始分：第 1 段固定 0，最高段上限固定 100。
+  // 保存后服务端 5 秒内生效，小程序不用发版——这是 F1「待验证」能零发版回调的原因。
+  function renderRankSteps(data) {
+    var steps = data.steps || []
+    $('rankList').innerHTML = steps.map(function (s, i) {
+      var first = i === 0
+      return '<div class="feat" style="align-items:center">' +
+        '<div class="grow">' +
+          '<div class="name">LV' + s.lv + ' · ' + esc(s.title) + '</div>' +
+          // 只有第 1 行带说明：其余 9 行重复同一句话只是噪声，规则在上方 hint 里已写清
+          (first ? '<div class="d">固定从 0 分起，0 分也要有段位</div>' : '') +
+        '</div>' +
+        '<span class="range" data-range="' + i + '">' + s.min + '–' + s.max + ' 分</span>' +
+        '<input class="num" type="number" min="0" max="100" step="1" data-i="' + i + '" value="' + s.min + '"' +
+          (first ? ' disabled' : '') + '>' +
+        '</div>'
+    }).join('')
+
+    Array.prototype.forEach.call($('rankList').querySelectorAll('input[data-i]'), function (input) {
+      input.addEventListener('input', function () {
+        refreshRankRanges()
+        hideMsg($('rankMsg'))
+      })
+    })
+    refreshRankRanges()
+    $('rankUpdated').textContent = data.isDefault
+      ? '当前是默认切点（还没按真实综合分分布校准）'
+      : '上次修改：' + fmtTime(data.updatedAt) + '（' + (data.updatedBy || '—') + '）'
+  }
+
+  function collectRankMins() {
+    var inputs = $('rankList').querySelectorAll('input[data-i]')
+    return Array.prototype.map.call(inputs, function (x) { return Number(x.value) })
+  }
+
+  // 边填边算区间：填错了当场标黄，不用等点保存才被服务端打回
+  function refreshRankRanges() {
+    var mins = collectRankMins()
+    Array.prototype.forEach.call($('rankList').querySelectorAll('[data-range]'), function (el) {
+      var i = Number(el.getAttribute('data-range'))
+      var max = i + 1 < mins.length ? mins[i + 1] - 1 : 100
+      var bad = i > 0 && (!isFinite(mins[i]) || mins[i] <= mins[i - 1] || mins[i] > 100)
+      el.textContent = isFinite(mins[i]) ? (mins[i] + '–' + max + ' 分') : '—'
+      el.className = 'range' + (bad ? ' changed' : '')
+    })
+  }
+
+  function checkRankMins(mins) {
+    if (mins.length !== 10) return '切点必须是 10 段'
+    if (mins[0] !== 0) return '第 1 段必须从 0 分起'
+    for (var i = 1; i < mins.length; i++) {
+      if (!Number.isInteger(mins[i])) return '第 ' + (i + 1) + ' 段必须是 0–100 的整数'
+      if (mins[i] > 100) return '第 ' + (i + 1) + ' 段不能超过 100'
+      if (mins[i] <= mins[i - 1]) return '第 ' + (i + 1) + ' 段起始分必须大于第 ' + i + ' 段（' + mins[i - 1] + '）'
+    }
+    return ''
+  }
+
+  function loadRankSteps() {
+    return api('/api/admin/rank-steps').then(renderRankSteps)
+  }
+
+  $('rankSaveBtn').addEventListener('click', function () {
+    var btn = this
+    var mins = collectRankMins()
+    var bad = checkRankMins(mins)
+    hideMsg($('rankMsg'))
+    if (bad) return showMsg($('rankMsg'), bad, 'err')
+    btn.disabled = true
+    api('/api/admin/rank-steps', { method: 'PUT', body: { mins: mins } })
+      .then(function (data) {
+        renderRankSteps(data)
+        showMsg($('rankMsg'), '已保存，5 秒内生效；会员下次进页面就会用新切点。', 'ok')
+      })
+      .catch(function (e) { showMsg($('rankMsg'), e.message, 'err') })
+      .then(function () { btn.disabled = false })
+  })
+
+  $('rankResetBtn').addEventListener('click', function () {
+    var btn = this
+    askConfirm('把段位切点恢复成默认值？会员看到的段位会跟着变，但评分分数不受影响。').then(function (ok) {
+      if (!ok) return
+      btn.disabled = true
+      api('/api/admin/rank-steps/reset', { method: 'POST' })
+        .then(function (data) {
+          renderRankSteps(data)
+          showMsg($('rankMsg'), '已恢复默认切点', 'ok')
+        })
+        .catch(function (e) { showMsg($('rankMsg'), e.message, 'err') })
+        .then(function () { btn.disabled = false })
+    })
+  })
+
+  $('rankReloadBtn').addEventListener('click', function () {
+    hideMsg($('rankMsg'))
+    loadRankSteps().catch(function (e) { showMsg($('rankMsg'), e.message, 'err') })
+  })
 
   // ---------- 首页布局 ----------
   var layoutData = { roles: {}, meta: null }
@@ -1056,7 +1593,7 @@
     loadLayout().catch(function (e) { showMsg($('layoutMsg'), e.message, 'err') })
   })
 
-  $('layoutResetBtn').addEventListener('click', function () {
+  $('layoutResetBtn').addEventListener('click', async function () {
     var meta = needMeta()
     var def = meta.defaults[currentRole]
     if (!def || !def.length) {
@@ -1067,7 +1604,7 @@
     if (JSON.stringify(current) === JSON.stringify(def)) {
       return showMsg($('layoutMsg'), '当前「' + roleName(currentRole) + '」已经是默认布局了，不需要恢复', 'info')
     }
-    if (!confirm('把「' + roleName(currentRole) + '」的布局恢复成默认？\n\n恢复后还要点「保存布局」才会生效。')) return
+    if (!(await askConfirm('把「' + roleName(currentRole) + '」的布局恢复成默认？\n\n恢复后还要点「保存布局」才会生效。'))) return
     layoutData.roles[currentRole] = JSON.parse(JSON.stringify(def))
     renderLayoutList()
     markDirty(true)
@@ -1207,10 +1744,10 @@
     })
 
     Array.prototype.forEach.call($('liftList').querySelectorAll('[data-del]'), function (btn) {
-      btn.addEventListener('click', function () {
+      btn.addEventListener('click', async function () {
         if (this.disabled) return
         var key = this.getAttribute('data-del')
-        if (!confirm('确定删除这个项目？删除后排行榜里就没有它了。')) return
+        if (!(await askConfirm('确定删除这个项目？删除后排行榜里就没有它了。'))) return
         api('/api/admin/lifts/delete', { method: 'POST', body: { key: key } })
           .then(function () { return loadLifts() })
           .then(function () { showMsg($('liftMsg'), '已删除', 'ok') })
@@ -1235,7 +1772,7 @@
     if (!pw) return showMsg($('loginMsg'), '请输入密码', 'err')
     btn.disabled = true
     hideMsg($('loginMsg'))
-    fetch('/api/admin/login', {
+    fetch(PREFIX + '/api/admin/login', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ password: pw })
@@ -1245,7 +1782,9 @@
         setToken(data.data.token)
         $('password').value = ''
         showMain()
-        return Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadLifts(), loadLayout(), loadLimits(), loadActivity()])
+        loadCleanup().catch(function () {})
+        loadChallenges().catch(function () {})
+        return Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadGameRooms().catch(function () {}), loadGameSettings().catch(function () {}), loadXiuRules().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()])
       })
       .catch(function (e) { showMsg($('loginMsg'), e.message, 'err') })
       .finally(function () { btn.disabled = false })
@@ -1293,6 +1832,10 @@
       .finally(function () { btn.disabled = false })
   })
 
+  $('gameReloadBtn').addEventListener('click', function () {
+    loadGameRooms().then(function () { showMsg($('gameMsg'), '已刷新', 'ok') }).catch(function (e) { showMsg($('gameMsg'), e.message, 'err') })
+  })
+
   $('featReloadBtn').addEventListener('click', function () {
     hideMsg($('featMsg'))
     loadFeatures().catch(function (e) { showMsg($('featMsg'), e.message, 'err') })
@@ -1319,8 +1862,8 @@
     loadLifts().catch(function (e) { showMsg($('liftMsg'), e.message, 'err') })
   })
 
-  $('liftRestoreBtn').addEventListener('click', function () {
-    if (!confirm('把「卧推/深蹲/硬拉/站姿肩推/引体向上」补回来？（已存在的不受影响，隐藏的会重新启用）')) return
+  $('liftRestoreBtn').addEventListener('click', async function () {
+    if (!(await askConfirm('把「卧推/深蹲/硬拉/站姿肩推/引体向上」补回来？（已存在的不受影响，隐藏的会重新启用）'))) return
     hideMsg($('liftMsg'))
     api('/api/admin/lifts/restore', { method: 'POST', body: {} })
       .then(function (r) {
@@ -1341,19 +1884,30 @@
   // ---------- 启动 ----------
   if (token()) {
     showMain()
-    Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadLifts(), loadLayout(), loadLimits(), loadActivity()]).catch(function (e) {
+    Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadGameRooms().catch(function () {}), loadGameSettings().catch(function () {}), loadXiuRules().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()]).catch(function (e) {
       if (e.message !== '未登录') showMsg($('storageMsg'), e.message, 'err')
     })
+    loadCleanup().catch(function () {})
+    loadChallenges().catch(function () {})
   } else {
     showLogin()
   }
 
-  fetch('/health').then(function (r) { return r.json() }).then(function () {
+  fetch(PREFIX + '/health').then(function (r) { return r.json() }).then(function () {
     $('versionFoot').textContent = '服务正常'
   }).catch(function () {
     $('versionFoot').textContent = '服务异常'
   })
 })()
 </script>
+<div class="cf-mask" id="cfMask">
+  <div class="cf-box">
+    <div class="cf-text" id="cfText"></div>
+    <div class="cf-actions">
+      <button id="cfCancel">取消</button>
+      <button class="primary danger" id="cfOk">确定</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>

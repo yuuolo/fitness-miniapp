@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "秘境",
+  "navigationBarBackgroundColor": "#15110d",
+  "navigationBarTextStyle": "white",
+  "backgroundColor": "#15110d",
+  "backgroundTextStyle": "light",
+  "enablePullDownRefresh": true
+}

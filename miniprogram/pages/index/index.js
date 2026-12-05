@@ -4,6 +4,8 @@ const heroAnim = require('../../utils/hero-anim')
 const sfx = require('../../utils/sfx')
 const fmt = require('../../utils/format')
 const features = require('../../utils/features')
+// 六边形能力图：取值规则和 SVG 绘制放在 utils 里，和会员比对页共用一套
+const radar = require('../../utils/radar')
 
 // tabBar 页面必须用 switchTab，其它用 navigateTo
 const TAB_PAGES = [
@@ -20,145 +22,6 @@ function withPct(list, unit) {
     pct: top > 0 ? Math.max(4, Math.round(((Number(it.value) || 0) / top) * 100)) : 0,
     unit: it.unit || unit || 'kg'
   }))
-}
-
-// ---------- 快捷入口：六边形能力图 ----------
-// 不用图表库也不用 canvas：算出雷达图的点和线，拼成 SVG，转 base64 当背景图。
-// 这样在 wxss 里由 view 承载就行，深色模式、缩放都不用额外处理。
-const B64CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-
-// 字符串 → UTF-8 字节数组（SVG 里可能有中文，不能按单字节编码）
-function utf8Bytes(str) {
-  const out = []
-  for (let i = 0; i < str.length; i++) {
-    const c = str.charCodeAt(i)
-    if (c < 0x80) {
-      out.push(c)
-    } else if (c < 0x800) {
-      out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f))
-    } else if (c < 0xd800 || c >= 0xe000) {
-      out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f))
-    } else {
-      const c2 = str.charCodeAt(++i)
-      const cp = 0x10000 + ((c - 0xd800) << 10) + (c2 - 0xdc00)
-      out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f))
-    }
-  }
-  return out
-}
-
-function base64(str) {
-  const bytes = utf8Bytes(str)
-  let out = ''
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b1 = bytes[i]
-    const b2 = bytes[i + 1]
-    const b3 = bytes[i + 2]
-    out += B64CHARS[b1 >> 2]
-    out += B64CHARS[((b1 & 3) << 4) | (b2 === undefined ? 0 : b2 >> 4)]
-    if (b2 === undefined) { out += '=='; break }
-    out += B64CHARS[((b2 & 15) << 2) | (b3 === undefined ? 0 : b3 >> 6)]
-    if (b3 === undefined) { out += '='; break }
-    out += B64CHARS[b3 & 63]
-  }
-  return out
-}
-
-
-// 六个维度，值都是 0~100；拿不到数据的维度记 0
-function radarValues(f) {
-  const body = (f && f.latestBody) || {}
-  const best = (f && f.bestLift) || {}
-  const weight = Number(body.weight) || 0
-  const ratio = (v) => (weight > 0 ? (Number(v) || 0) / weight : 0)
-  const clamp01 = (x) => Math.max(0, Math.min(1, x))
-
-  // 力量：相对体重的倍数，按「新手 ~ 较强」区间映射
-  const bench = clamp01((ratio(best.bench) - 0.3) / 1.1) * 100
-  const squat = clamp01((ratio(best.squat) - 0.5) / 1.4) * 100
-  const dead = clamp01((ratio(best.deadlift) - 0.7) / 1.7) * 100
-  // 体脂：越低越好，8% 满分、35% 零分
-  const fat = Number(body.bodyFat) > 0 ? clamp01((35 - body.bodyFat) / 27) * 100 : 0
-  // 肌肉率：35% 零分、55% 满分
-  const muscle = Number(body.muscleRate) > 0 ? clamp01((body.muscleRate - 35) / 20) * 100 : 0
-  // 综合评分
-  const score = Number(body.score) > 0 ? Number(body.score) : 0
-
-  return [
-    { key: 'bench', label: '卧推', value: round1(bench) },
-    { key: 'squat', label: '深蹲', value: round1(squat) },
-    { key: 'dead', label: '硬拉', value: round1(dead) },
-    { key: 'fat', label: '体脂', value: round1(fat) },
-    { key: 'muscle', label: '肌肉', value: round1(muscle) },
-    { key: 'score', label: '综合', value: round1(score) }
-  ]
-}
-
-function round1(n) {
-  return Math.round((Number(n) || 0) * 10) / 10
-}
-
-// 生成雷达图 SVG（6 边形，20~100 分档）
-function radarSvg(values) {
-  const SIZE = 120
-  const C = SIZE / 2
-  const R = 33            // 网格半径（比原来小，给六角的字留位置）
-  const N = 6
-  const LABEL_R = 49      // 文字离中心的距离
-
-  const angleOf = i => -Math.PI / 2 + (Math.PI * 2 * i) / N
-
-  const point = (i, ratio) => {
-    // 从正上方开始，顺时针分布
-    const angle = angleOf(i)
-    return [C + Math.cos(angle) * R * ratio, C + Math.sin(angle) * R * ratio]
-  }
-  const poly = (ratio) => {
-    const pts = []
-    for (let i = 0; i < N; i++) {
-      const [x, y] = point(i, ratio)
-      pts.push(x.toFixed(1) + ',' + y.toFixed(1))
-    }
-    return pts.join(' ')
-  }
-
-  // 网格：外框 + 两圈内环
-  let grid = ''
-  ;[1, 0.66, 0.33].forEach(r => {
-    grid += '<polygon points="' + poly(r) + '" fill="none" stroke="#c9c2ba" stroke-width="1" opacity="0.55"/>'
-  })
-  // 轴线
-  for (let i = 0; i < N; i++) {
-    const [x, y] = point(i, 1)
-    grid += '<line x1="' + C + '" y1="' + C + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) +
-      '" stroke="#c9c2ba" stroke-width="1" opacity="0.45"/>'
-  }
-
-  // 六个角上的名称（即六个维度的参考值含义）
-  let labels = ''
-  values.forEach((v, i) => {
-    const angle = angleOf(i)
-    const lx = C + Math.cos(angle) * LABEL_R
-    const ly = C + Math.sin(angle) * LABEL_R
-    labels += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" ' +
-      'text-anchor="middle" dominant-baseline="middle" font-size="11" ' +
-      'font-family="-apple-system, PingFang SC, Microsoft YaHei, sans-serif" ' +
-      'fill="#9c948c">' + v.label + '</text>'
-  })
-
-  // 数据多边形
-  const dataPts = values.map((v, i) => {
-    const [x, y] = point(i, Math.max(0.04, Math.min(1, v.value / 100)))
-    return x.toFixed(1) + ',' + y.toFixed(1)
-  }).join(' ')
-
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + SIZE + ' ' + SIZE + '">' +
-    grid +
-    '<polygon points="' + dataPts + '" fill="#e9603a" fill-opacity="0.35" stroke="#e9603a" stroke-width="2" stroke-linejoin="round"/>' +
-    labels +
-    '</svg>'
-
-  return 'data:image/svg+xml;base64,' + base64(svg)
 }
 
 Page({
@@ -183,28 +46,52 @@ Page({
     radarSvg: '',
     radarScore: null,
     radarEmpty: true,
+    radarNote: '',
     // 快捷入口：最近两条动态的缩略图（友圈格子）
     momentThumbs: [],
     // 会员挑战模块
     challengeBadge: 0,
     challengeCounts: {},
     challengeActive: 0,
+    challengePreview: [],
     // 欢迎栏里的运动小人（Canvas 动画，姿势每天一个）
     heroPoseKey: '',
     heroPoseName: '',
     heroFigSize: 78,
-    figureState: ''
+    figureState: '',
+    // 2.0 炼体宗修炼卡
+    xiu: null,
+    // 快捷入口：秘境格子
+    mjTile: null
   },
 
-  // 首页挑战模块：待办数字
+  // 首页挑战模块：待办数字 + 进行中预览
   loadChallengeSummary() {
     api.call('challengeSummary', {}, { silent: true }).then(r => {
+      const preview = ((r && r.preview) || []).map(p => Object.assign({}, p, {
+        countdownText: this.countdown(p.deadline)
+      }))
       this.setData({
         challengeBadge: (r && r.badge) || 0,
         challengeCounts: r || {},
-        challengeActive: (r && r.active) || 0
+        challengeActive: (r && r.active) || 0,
+        challengePreview: preview
       })
     }, () => {})
+  },
+
+  // 倒计时文案（与挑战大厅一致）
+  countdown(ts) {
+    const left = Number(ts) - Date.now()
+    if (!ts || left <= 0) return ''
+    const m = Math.floor(left / 60000)
+    const h = Math.floor(m / 60)
+    if (h > 0) return h + ' 小时 ' + (m % 60) + ' 分'
+    return Math.max(1, m) + ' 分钟'
+  },
+
+  goChallengeDetail(e) {
+    wx.navigateTo({ url: '/pages/challenges/detail/detail?id=' + e.currentTarget.dataset.id })
   },
 
   // 打开小程序时提示订阅（微信要求必须用户点击才能弹授权，所以是「提示 + 一键订阅」）
@@ -212,6 +99,8 @@ Page({
   promptSubscribe() {
     if (this._prompted) return
     this._prompted = true
+    // 「微信提醒」总闸关掉时连提示都不弹
+    if (!features.enabled('notify')) return
     api.call('mySubscriptions', {}, { silent: true }).then(r => {
       const topics = (r && r.topics) || {}
       const total = Object.keys(topics).reduce((n, k) => n + (Number(topics[k]) || 0), 0)
@@ -247,8 +136,16 @@ Page({
   },
 
   onShow() {
-    this.loadChallengeSummary()
-    this.promptSubscribe()
+    // 会员挑战关掉时不再请求待办汇总（服务端同样会拦，这里省掉一次 400）
+    features.ensure().then(f => {
+      if (f.challenge === false) {
+        this.setData({ challengeBadge: 0, challengeCounts: {}, challengeActive: 0, challengePreview: [] })
+      } else {
+        this.loadChallengeSummary()
+      }
+      // 竞赛与挑战都关了，就没有可订阅的内容，别再弹授权
+      if (!(f.rank === false && f.challenge === false)) this.promptSubscribe()
+    })
     if (this.data.heroPoseKey && !this.heroAnimOn) this.startHeroAnim()
     this.syncTabBar()
     this.load()
@@ -408,13 +305,14 @@ Page({
 
       this.loadExtras(hasBlock, res.features || {})
 
-      // 资料没填完时，每次启动小程序自动引导一次去完善（只引导一次，避免反复弹）
-      if (res.initialized && res.me && !res.me.profileReady) this.promptProfile()
+      // 头像 / 昵称 / 手机号没填完：直接强制跳到完善资料（页面栈只留那一页）
+      if (res.me && !res.me.profileReady) this.promptProfile()
     })
   },
 
   // 按布局里实际出现的模块，只拉需要的附加数据
   loadExtras(hasBlock, feat) {
+    if (hasBlock.xiu && feat.xiuxian !== false) this.loadXiu()
     if (hasBlock.rank && feat.rank !== false) this.loadRank()
     else this.setData({ rankTop: [], rankMe: null, rankTotal: 0 })
 
@@ -427,8 +325,42 @@ Page({
     }
     // 快捷入口里的友圈缩略图：即使没有「友圈预览」模块也要拉
     if (hasBlock.quick && feat.moments !== false && !hasBlock.moments) this.loadMoments()
+    // 快捷入口里的秘境格子（2.0 取代原「炼体者 / 无尽试炼」肉鸽格子）
+    if (hasBlock.quick && feat.xiuxian !== false) this.loadMijingTile()
   },
 
+  loadMijingTile() {
+    return api.call('xiuMijing', {}, { silent: true }).then(r => {
+      const open = (r.chapters || []).filter(c => c.unlocked)
+      const stars = (r.chapters || []).reduce((a, c) => a + (c.stars || 0), 0)
+      this.setData({ mjTile: { left: r.attempts ? r.attempts.left : 0, open: open.length, stars, next: open.length ? open[open.length - 1].name : '' } })
+    }, () => {})
+  },
+
+
+  // 炼体宗修炼卡：境界、再练几次突破、本周名次（lite：不带明细）
+  loadXiu() {
+    return api.call('xiuMe', { lite: true }, { silent: true }).then(r => {
+      const st = r.status || {}
+      const wk = r.week || {}
+      this.setData({
+        xiu: {
+          fullName: st.fullName || '',
+          pct: st.pct || 0,
+          hint: st.hint || '',
+          portrait: st.art && st.art.portrait ? api.base() + st.art.portrait : '',
+          weekGain: wk.gain || 0,
+          weekRank: wk.rank || 0,
+          levelUp: !!r.levelUp,
+          first: !!(r.levelUp && r.levelUp.first)
+        }
+      })
+    }, () => {})
+  },
+
+  goXiu() {
+    wx.navigateTo({ url: '/pages/xiu/xiu' })
+  },
 
   // 快捷入口：拉自己的身体数据，算六边形能力图
   // 综合评分榜里我的名次（给快捷入口显示）
@@ -441,15 +373,14 @@ Page({
 
   loadRadar() {
     return api.call('myFitness', {}, { silent: true }).then(f => {
-      const values = radarValues(f)
-      // 六个维度全是 0 说明还没录数据
-      const empty = values.every(v => v.value <= 0)
-      const score = values[values.length - 1]
+      const r = radar.axesOf(f)
       this.setData({
-        radarEmpty: empty,
-        radarScore: empty ? null : Math.round(score.value),
-        radarSvg: empty ? '' : radarSvg(values),
-        radarValues: values
+        radarEmpty: r.empty,
+        radarScore: r.empty ? null : Math.round(r.score),
+        radarSvg: r.empty ? '' : radar.toSvg([{ values: r.values, color: radar.COLOR_ME }]),
+        radarValues: r.values,
+        // 缺体重时力量轴按绝对重量估算，界面上要说明一句
+        radarNote: r.estimated ? '缺体重，力量按绝对重量估算' : ''
       })
     }, () => {})
   },
@@ -511,13 +442,9 @@ Page({
   },
 
   promptProfile() {
-    const app = getApp()
-    if (!app.globalData) app.globalData = {}
-    if (app.globalData.profilePrompted) return
-    app.globalData.profilePrompted = true
-    setTimeout(() => {
-      wx.navigateTo({ url: '/pages/profile/profile?first=1' })
-    }, 500)
+    // 资料是硬性门槛：头像、昵称、手机号缺一项都不让继续用
+    // reLaunch 之后页面栈只有资料页，左上角没有返回按钮，跳不过去
+    setTimeout(() => api.gotoProfile(true, '/pages/index/index'), 200)
   },
 
   // ---------- 跳转 ----------
@@ -554,6 +481,11 @@ Page({
   goRankLift() {
     wx.navigateTo({ url: '/pages/rank/rank' })
   },
+
+  goMijingTile() {
+    wx.navigateTo({ url: '/pages/mijing/mijing' })
+  },
+
 
   goCompetitions() {
     wx.navigateTo({ url: '/pages/competitions/competitions' })

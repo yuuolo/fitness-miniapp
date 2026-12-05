@@ -4,18 +4,23 @@ const path = require('path')
 const https = require('https')
 const express = require('express')
 const http = require('http')
+const QRCode = require('qrcode')
 
 const { query, one, pool, ensureSchema } = require('./lib/db')
 const { BizError, getMember } = require('./lib/common')
+// 资料完整度（头像 / 昵称 / 手机号）判定，用于 /api 的门禁
+const { profileMissing, profileMissingText } = require('./lib/member')
 const storage = require('./lib/storage')
 const limits = require('./lib/limits')
 const video = require('./lib/video')
 const { receiveToFile } = require('./lib/receive')
 const manage = require('./lib/manage')
 const features = require('./lib/features')
+let COOP_WS = null   // coop-ws 模块引用（attach 后可用：管理接口读房间/解散房间）
 const backup = require('./lib/backup')
 const liftItems = require('./lib/lift-items')
 const layout = require('./lib/layout')
+const rank = require('./lib/rank')
 
 // 管理页没有微信登录态，用一个虚拟管理员身份调用需要权限的模块函数
 const ADMIN_ME = { _id: 'admin-page', openid: 'admin-page', role: 'admin', nickName: '管理页', phone: '' }
@@ -99,9 +104,27 @@ async function ensureMember(openid) {
 // 这些导出是内部工具/纯函数，不是可调用 action
 const INTERNAL_EXPORTS = new Set([
   'LIFTS', 'bmiOf', 'oneRM', 'scoreBody', 'publicMe', 'isInitialized',
-  'markNoShows', 'remindClasses', 'remindExpiringCards', 'statusOf'
+  'markNoShows', 'remindClasses', 'remindExpiringCards', 'statusOf',
+  // 这些只是 fitness.js 内部复用的小工具，不该注册成可被小程序直接调用的 action
+  'sbdOf', 'sbdCountOf', 'sbdMissingOf', 'fatRange',
+  // rank.js 里除 rankSteps 之外都是内部工具/需 admin 的写操作，不能当公开 action
+  'withRanges', 'normalizeMins', 'readSteps', 'describeSteps', 'saveSteps', 'resetSteps', 'clearCache',
+  // member.js 的资料完整度判定，只给下面的门禁逻辑用
+  'profileMissing', 'profileReady', 'profileMissingText',
+  // 游戏模块内部工具：会话/token 解析、天赋折算、排行榜镜像，不能当公开 action 调用
+  'GAME_SESSION_ACTIONS', 'openidFor', 'talentOf', 'topScorers', 'versionOf', 'gameUrl',
+  // 游戏设置读写只走管理接口（/api/admin/game-settings），不作为公开 action
+  'gameSettings', 'gameSettingsSet',
+  'ATK_PER_STR', 'HP_PER_BMI', 'REGEN_PER_FAT', 'AFFINITY_BONUS',
+  // 竞赛模块的游戏赛登记：由 gameSavePut 内部调用，不能当公开 action
+  'recordGameProgress',
+  // 周赛（race.js）内部工具：期号/种子/计分，不注册成 action
+  'weekOf', 'seedOfWeek', 'scoreOf'
 ])
-const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions']
+// race（本周步赛）已下线：门店没有实际运营，前端入口与成绩上交全部移除，
+// 这里不再注册 raceInfo / raceSubmit；lib/race.js 与历史成绩表保留，随时可恢复。
+// 游戏内排行改由 achievement 模块提供（成就 + 多维排行榜）。
+const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'game', 'achievement', 'xiu']
 const handlers = {}
 for (const name of MODULES) {
   const file = path.join(__dirname, 'lib', name + '.js')
@@ -117,6 +140,12 @@ for (const name of MODULES) {
   }
 }
 console.log('actions (' + Object.keys(handlers).length + '):', Object.keys(handlers).sort().join(', '))
+
+// 游戏数据链路（M2）：H5 没有 wx code，用 game_token / game_session 解出 openid。
+// 模块缺省时整段跳过，老部署不受影响。
+let game = null
+const gameFile = path.join(__dirname, 'lib', 'game.js')
+if (fs.existsSync(gameFile)) game = require(gameFile)
 
 // ---------- 功能开关：action → 所属模块 ----------
 // 关闭模块后，这些 action 统一返回「功能暂未开放」，防止旧链接/缓存页面绕过界面隐藏。
@@ -148,31 +177,34 @@ const ACTION_FEATURE = {
   bodyHistory: 'fitness',
   parseBodyReport: 'fitness',
   ocrBodyReport: 'fitness',
-  // 会员挑战（裁判制）
-  createChallenge: 'rank',
-  challengeOpponents: 'rank',
-  pickReferee: 'rank',
-  respondChallenge: 'rank',
-  refereeRespond: 'rank',
-  submitChallengeVideo: 'rank',
-  deleteChallengeVideo: 'rank',
-  judgeChallenge: 'rank',
-  challengeList: 'rank',
-  challengeDetail: 'rank',
-  challengeSummary: 'rank',
-  refereeOptions: 'rank',
-  commentChallenge: 'rank',
-  deleteChallengeComment: 'rank',
-  likeChallengeComment: 'rank',
-  challengeBoard: 'rank',
-  notifyTemplates: 'rank',
-  notifyTopicTemplates: 'rank',
-  subscribeTopic: 'rank',
-  mySubscriptions: 'rank',
-  clearSubscription: 'rank',
+  // 会员挑战（裁判制）—— 独立开关，可与排行榜/竞赛分开灰度
+  createChallenge: 'challenge',
+  challengeOpponents: 'challenge',
+  pickReferee: 'challenge',
+  respondChallenge: 'challenge',
+  refereeRespond: 'challenge',
+  submitChallengeVideo: 'challenge',
+  deleteChallengeVideo: 'challenge',
+  deleteChallenge: 'challenge',
+  judgeChallenge: 'challenge',
+  archiveChallenge: 'challenge',
+  restoreChallenge: 'challenge',
+  challengeList: 'challenge',
+  challengeDetail: 'challenge',
+  challengeSummary: 'challenge',
+  refereeOptions: 'challenge',
+  commentChallenge: 'challenge',
+  deleteChallengeComment: 'challenge',
+  likeChallengeComment: 'challenge',
+  challengeBoard: 'challenge',
+  // 订阅通知：「微信提醒」是总闸（all），竞赛/挑战任一侧开着即可（any）
+  notifyTemplates: { all: ['notify'], any: ['rank', 'challenge'] },
+  notifyTopicTemplates: { all: ['notify'], any: ['rank', 'challenge'] },
+  subscribeTopic: { all: ['notify'], any: ['rank', 'challenge'] },
+  mySubscriptions: { all: ['notify'], any: ['rank', 'challenge'] },
+  clearSubscription: { all: ['notify'], any: ['rank', 'challenge'] },
   // 排行榜与竞赛
-  leaderboard: 'rank',
-  listLiftItems: 'rank',
+  leaderboard: 'rank',  listLiftItems: 'rank',
   saveLiftItem: 'rank',
   setLiftItemEnabled: 'rank',
   deleteLiftItem: 'rank',
@@ -184,6 +216,36 @@ const ACTION_FEATURE = {
   competitionEntries: 'rank',
   deleteCompetitionEntry: 'rank',
   myCompetitions: 'rank',
+  // 肉鸽小游戏（M2）：独立开关，可整链路灰度/关闭
+  gameTokenMint: 'webgame',
+  gameSessionExchange: 'webgame',
+  gameSnapshot: 'webgame',
+  gameSaveGet: 'webgame',
+  gameSavePut: 'webgame',
+  // 炼体宗 · 修为与境界（修仙版）
+  xiuMe: 'xiuxian',
+  xiuSeen: 'xiuxian',
+  xiuLedger: 'xiuxian',
+  xiuBoard: 'xiuxian',
+  xiuVoid: 'xiuxian',
+  xiuFigure: 'xiuxian',
+  xiuIdleClaim: 'xiuxian',
+  xiuTribStart: 'xiuxian',
+  xiuTribFinish: 'xiuxian',
+  xiuSpells: 'xiuxian',
+  xiuSpellEquip: 'xiuxian',
+  xiuSpellUpgrade: 'xiuxian',
+  xiuMijing: 'xiuxian',
+  xiuMijingStart: 'xiuxian',
+  xiuMijingFinish: 'xiuxian',
+  xiuDuel: 'xiuxian',
+  xiuDuelStart: 'xiuxian',
+  xiuDuelFinish: 'xiuxian',
+  xiuDaohao: 'xiuxian',
+  xiuBag: 'xiuxian',
+  xiuItemEquip: 'xiuxian',
+  xiuItemUnequip: 'xiuxian',
+  xiuItemSalvage: 'xiuxian',
 }
 
 const app = express()
@@ -267,13 +329,13 @@ app.post('/api/upload', express.raw({ type: () => true, limit: UPLOAD_LIMIT }), 
     const kind = String(req.query.kind || '').toLowerCase()
     const cfg = limits.bytesOf(await limits.get())
     if (mime.indexOf('video/') === 0 || kind === 'video') {
-      if (bytes.length > cfg.maxVideoBytes) {
+      if (cfg.maxVideoBytes > 0 && bytes.length > cfg.maxVideoBytes) {
         return res.json({
           code: 400,
           msg: '视频约 ' + (bytes.length / 1024 / 1024).toFixed(1) + 'MB，超过 ' + cfg.maxVideoMB + 'MB 上限'
         })
       }
-    } else if (bytes.length > cfg.maxTotalBytes) {
+    } else if (cfg.maxTotalBytes > 0 && bytes.length > cfg.maxTotalBytes) {
       return res.json({
         code: 400,
         msg: '图片约 ' + (bytes.length / 1024 / 1024).toFixed(1) + 'MB，超过 ' + cfg.maxTotalMB + 'MB 上限'
@@ -343,10 +405,23 @@ app.post('/api/video', async (req, res) => {
     const saved = await storage.put(bytes, { ext, mime })
     await ensureMember(openid)
 
+    // 抽一帧当封面（失败不影响上传）：封面单独存一份，随视频一起返回
+    let thumbUrl = ''
+    try {
+      const thumbBuf = await video.thumbnail(outPath)
+      if (thumbBuf) {
+        const thumbSaved = await storage.put(thumbBuf, { ext: 'jpg', mime: 'image/jpeg' })
+        thumbUrl = thumbSaved.url
+      }
+    } catch (e) {
+      console.warn('video thumbnail failed', e.message)
+    }
+
     res.json({
       code: 0,
       data: {
         fileID: saved.url,
+        thumbUrl,
         bytes: bytes.length,
         mime,
         storage: saved.driver,
@@ -397,6 +472,74 @@ app.get('/favicon.ico', (req, res) => res.status(204).end())
 app.get('/admin', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'))
 })
+
+// ---------- 微信业务域名校验文件 ----------
+// web-view 只能打开小程序后台登记过的「业务域名」，登记时微信要求根目录能访问
+// https://<域名>/MP_verify_xxxx.txt。这里按根路径直出，文件放 server/public/verify/ 下即可，
+// 不用改反代配置（Caddy / 外层 nginx 都是整站反代到本服务）。
+const VERIFY_DIR = path.join(__dirname, 'public', 'verify')
+app.get(/^\/(MP_verify_[A-Za-z0-9_-]+\.txt)$/, (req, res) => {
+  const name = req.params[0]
+  const file = path.join(VERIFY_DIR, name)
+  if (!fs.existsSync(file)) {
+    return res.status(404).type('text/plain; charset=utf-8')
+      .send('校验文件未上传：请把微信后台下载的 ' + name + ' 放到 server/public/verify/ 后重启服务')
+  }
+  res.type('text/plain; charset=utf-8').setHeader('cache-control', 'no-store')
+  res.sendFile(file)
+})
+
+// ---------- 游戏二维码（个人主体小程序的唯一入口） ----------
+// 个人主体不能用 web-view（微信不给配业务域名），只能让用户长按识别二维码，
+// 由微信内置浏览器打开 H5。二维码里就是 gameUrl(token)，与 web-view 用的是同一个地址。
+// 只接受票据字符集，URL 由服务端拼，避免被拼成任意跳转。
+app.get('/api/game/qr', async (req, res) => {
+  const token = String(req.query.t || '')
+  if (!/^[A-Za-z0-9_.-]{10,400}$/.test(token) || !game) {
+    return res.status(400).type('text/plain; charset=utf-8').send('票据格式不对')
+  }
+  try {
+    const png = await QRCode.toBuffer(game.gameUrl(token), {
+      type: 'png', width: 520, margin: 2, errorCorrectionLevel: 'M'
+    })
+    res.setHeader('content-type', 'image/png')
+    res.setHeader('cache-control', 'no-store')
+    res.end(png)
+  } catch (e) {
+    console.error('game qr failed', e)
+    res.status(500).type('text/plain; charset=utf-8').send('二维码生成失败')
+  }
+})
+
+// ---------- 游戏页（H5，公开） ----------
+// 由 deploy/scripts/sync-game.sh 从 docs/ 同步到 public/game/（index.html + rogue-sprites-lib.js）。
+// 放在主域名的 /game/ 下：省一张证书、省一条 nginx 反代，web-view 业务域名也能直接复用。
+const GAME_DIR = path.join(__dirname, 'public', 'game')
+app.use('/game', (req, res, next) => {
+  if (!fs.existsSync(path.join(GAME_DIR, 'index.html'))) {
+    return res.status(503).type('text/plain; charset=utf-8')
+      .send('游戏页未部署：请先执行 deploy/scripts/sync-game.sh 再重启服务')
+  }
+  next()
+}, express.static(GAME_DIR, {
+  index: 'index.html',
+  etag: true,
+  setHeaders(res, file) {
+    // 页面不缓存（发版立即生效），素材库可短缓存
+    res.setHeader('cache-control', /\.html$/.test(file) ? 'no-cache' : 'public, max-age=600')
+  }
+}))
+
+// ---------- 炼体宗美术素材（境界立绘 / 洞府背景 / 法相）：放服务器，不进小程序包 ----------
+// 文件名带版本参数 ?v=，换图时改 lib/xiu.js 的 ART_VERSION，这里可以放心长缓存
+const XIU_DIR = path.join(__dirname, 'public', 'xiu')
+app.use('/xiu', express.static(XIU_DIR, {
+  index: false,
+  etag: true,
+  setHeaders(res) {
+    res.setHeader('cache-control', 'public, max-age=604800')
+  }
+}))
 
 function requireAdmin(req, res, next) {
   if (!manage.enabled()) {
@@ -484,6 +627,51 @@ app.get('/api/admin/features', requireAdmin, async (req, res) => {
   }
 })
 
+// ---------- 练体者小游戏管理：合作房间列表 / 解散 ----------
+app.get('/api/admin/game-rooms', requireAdmin, (req, res) => {
+  try {
+    if (!COOP_WS) return res.json({ code: 503, msg: '合作服务未启动' })
+    res.json({ code: 0, data: { stats: COOP_WS.stats(), rooms: COOP_WS.roomsInfo() } })
+  } catch (e) {
+    console.error('admin game-rooms read failed', e)
+    res.json({ code: 500, msg: '读取房间列表失败' })
+  }
+})
+
+app.post('/api/admin/game-rooms/dissolve', requireAdmin, (req, res) => {
+  try {
+    if (!COOP_WS) return res.json({ code: 503, msg: '合作服务未启动' })
+    const code = String((req.body || {}).code || '').toUpperCase().trim()
+    if (!code) return res.json({ code: 400, msg: '缺少房间码' })
+    const ok = COOP_WS.dissolveRoom(code)
+    res.json({ code: ok ? 0 : 404, msg: ok ? '房间 ' + code + ' 已解散，成员已收到通知' : '房间不存在或已结束' })
+  } catch (e) {
+    console.error('admin game-rooms dissolve failed', e)
+    res.json({ code: 500, msg: '解散房间失败' })
+  }
+})
+
+// ---------- 练体者小游戏设置：装备穿戴上限等 ----------
+app.get('/api/admin/game-settings', requireAdmin, async (req, res) => {
+  try {
+    res.json({ code: 0, data: await game.gameSettings() })
+  } catch (e) {
+    console.error('admin game-settings read failed', e)
+    res.json({ code: 500, msg: '读取游戏设置失败' })
+  }
+})
+
+app.post('/api/admin/game-settings', requireAdmin, async (req, res) => {
+  try {
+    const data = await game.gameSettingsSet(req.body || {})
+    try { COOP_WS && COOP_WS.refreshRoomMax && COOP_WS.refreshRoomMax() } catch (e) {}
+    res.json({ code: 0, data, msg: '已保存，游戏内下一层生效' })
+  } catch (e) {
+    console.error('admin game-settings save failed', e)
+    res.json({ code: e.code || 400, msg: e.message || '保存游戏设置失败' })
+  }
+})
+
 app.put('/api/admin/features', requireAdmin, async (req, res) => {
   try {
     const patch = (req.body && req.body.state) || {}
@@ -492,6 +680,63 @@ app.put('/api/admin/features', requireAdmin, async (req, res) => {
     const off = data.features.filter(f => !f.enabled).map(f => f.name)
     console.log('features changed ->', JSON.stringify(data.state))
     res.json({ code: 0, data: Object.assign({}, data, { summary: off.length ? '已关闭：' + off.join('、') : '全部功能已开启' }) })
+  } catch (e) {
+    res.json({ code: 400, msg: e.message })
+  }
+})
+
+// ---------- 炼体宗修炼规则（修为来源数值、境界门槛）：改完 5 秒生效，整店修为按新规则重算 ----------
+app.get('/api/admin/xiu-rules', requireAdmin, async (req, res) => {
+  try {
+    const xiu = require('./lib/xiu').internal
+    res.json({ code: 0, data: Object.assign({ rules: await xiu.rulesGet() }, xiu.rulesDescribe()) })
+  } catch (e) {
+    console.error('admin xiu-rules read failed', e)
+    res.json({ code: 500, msg: '读取修炼规则失败' })
+  }
+})
+
+app.post('/api/admin/xiu-rules', requireAdmin, async (req, res) => {
+  try {
+    const xiu = require('./lib/xiu').internal
+    const rules = await xiu.rulesSet(req.body || {})
+    await xiu.syncAll(true)
+    res.json({ code: 0, data: { rules }, msg: '已保存，全部会员的修为已按新规则重算' })
+  } catch (e) {
+    if (e instanceof BizError) return res.json({ code: 400, msg: e.message })
+    console.error('admin xiu-rules save failed', e)
+    res.json({ code: 500, msg: '保存修炼规则失败' })
+  }
+})
+
+// ---------- 段位切点（管理页） ----------
+// 切点存在 config 表里，改完 5 秒生效。这是 F1「待验证」的落点：
+// 两周后按真实综合分分布回调切点，只改数据，不用重新发布小程序。
+app.get('/api/admin/rank-steps', requireAdmin, async (req, res) => {
+  try {
+    res.json({ code: 0, data: await rank.describeSteps() })
+  } catch (e) {
+    console.error('admin rank-steps read failed', e)
+    res.json({ code: 500, msg: '读取段位切点失败' })
+  }
+})
+
+app.put('/api/admin/rank-steps', requireAdmin, async (req, res) => {
+  try {
+    const mins = (req.body && req.body.mins) || null
+    const data = await rank.saveSteps({ me: ADMIN_ME, data: { mins } })
+    console.log('rank steps changed ->', JSON.stringify(data.mins))
+    res.json({ code: 0, data, msg: '已保存，5 秒内生效，无需重新发布小程序' })
+  } catch (e) {
+    res.json({ code: 400, msg: e.message })
+  }
+})
+
+app.post('/api/admin/rank-steps/reset', requireAdmin, async (req, res) => {
+  try {
+    const data = await rank.resetSteps({ me: ADMIN_ME })
+    console.log('rank steps reset ->', JSON.stringify(data.mins))
+    res.json({ code: 0, data, msg: '已恢复默认切点' })
   } catch (e) {
     res.json({ code: 400, msg: e.message })
   }
@@ -568,6 +813,99 @@ function activityTypeName(key) {
   }
   return names[key] || key
 }
+
+// ---------- 挑战记录管理 ----------
+const CHALLENGE_STATUS_NAMES = {
+  pending: '待应战', waiting_referee: '上传视频中', accepted: '进行中', ready: '待判决',
+  judged: '已判定', declined: '已拒绝', expired: '已失效', cancelled: '已取消',
+  void: '流局', referee_vetoed: '裁判被否决'
+}
+const CHALLENGE_RESULT_NAMES = {
+  win_challenger: '发起方胜', win_opponent: '应战方胜', draw: '平局', void: '流局'
+}
+
+app.get('/api/admin/challenges', requireAdmin, async (req, res) => {
+  try {
+    const keyword = String(req.query.keyword || '').trim()
+    const status = String(req.query.status || '').trim()
+    const archived = String(req.query.archived || '')
+    const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500)
+    const where = []
+    const args = []
+    if (status) { args.push(status); where.push('c.status = $' + args.length) }
+    if (archived === '1') where.push('c.archived_at > 0')
+    else if (archived === '0') where.push('c.archived_at = 0')
+    if (keyword) {
+      args.push('%' + keyword + '%')
+      where.push('(mc.nick_name ilike $' + args.length + ' or mo.nick_name ilike $' + args.length +
+        ' or c.id ilike $' + args.length + ')')
+    }
+    const cond = where.length ? ' where ' + where.join(' and ') : ''
+    const selArgs = args.concat([limit])
+    const sql =
+      'select c.*, mc.nick_name as challenger_name, mo.nick_name as opponent_name, ' +
+      '(select count(*)::int from challenge_videos v where v.challenge_id = c.id) as video_count ' +
+      'from challenges c ' +
+      'left join members mc on mc.openid = c.challenger ' +
+      'left join members mo on mo.openid = c.opponent' + cond +
+      ' order by c.created_at desc limit $' + selArgs.length
+    const rows = (await query(sql, selArgs)).rows.map(r => ({
+      id: r.id,
+      challengerName: r.challenger_name || String(r.challenger || '').slice(0, 8),
+      opponentName: r.opponent_name || String(r.opponent || '').slice(0, 8),
+      liftKey: r.lift_key,
+      status: r.status,
+      statusName: CHALLENGE_STATUS_NAMES[r.status] || r.status,
+      archivedAt: Number(r.archived_at) || 0,
+      judgeResult: r.judge_result || '',
+      judgeResultName: CHALLENGE_RESULT_NAMES[r.judge_result] || '',
+      videoCount: Number(r.video_count) || 0,
+      createdAt: Number(r.created_at) || 0,
+      finishedAt: Number(r.finished_at) || Number(r.judged_at) || 0
+    }))
+    const countSql = 'select count(*)::int as n from challenges c ' +
+      'left join members mc on mc.openid = c.challenger ' +
+      'left join members mo on mo.openid = c.opponent' + cond
+    const total = (await query(countSql, args)).rows[0].n
+    res.json({ code: 0, data: { rows, total, limit } })
+  } catch (e) {
+    console.error('admin challenge list failed', e)
+    res.json({ code: 500, msg: '读取挑战记录失败' })
+  }
+})
+
+app.delete('/api/admin/challenges', requireAdmin, async (req, res) => {
+  try {
+    const id = String((req.body && req.body.id) || req.query.id || '')
+    if (!id) return res.json({ code: 400, msg: '缺少挑战 ID' })
+    const row = (await query('select status from challenges where id = $1', [id])).rows[0]
+    if (!row) return res.json({ code: 400, msg: '挑战记录不存在或已删除' })
+    // 复用同一个删除逻辑：级联清关联数据 + 清理媒体文件。
+    // force=true：管理页不受「仅待应战」限制，可删任意状态（这是管理页的能力）。
+    const result = await handlers.deleteChallenge({ me: ADMIN_ME, data: { id, force: true } })
+    console.log('admin deleted challenge', id)
+    res.json({ code: 0, data: result })
+  } catch (e) {
+    console.error('admin challenge delete failed', e)
+    res.json({ code: 500, msg: '删除失败' })
+  }
+})
+
+// 手动归档 / 恢复挑战（不删数据，小程序里变成只读的历史记录）
+app.put('/api/admin/challenges/archive', requireAdmin, async (req, res) => {
+  try {
+    const id = String((req.body && req.body.id) || '')
+    if (!id) return res.json({ code: 400, msg: '缺少挑战 ID' })
+    const archived = (req.body && req.body.archived) === true || (req.body && req.body.archived) === '1'
+    const action = archived ? 'archiveChallenge' : 'restoreChallenge'
+    const result = await handlers[action]({ me: ADMIN_ME, data: { id } })
+    console.log('admin', archived ? 'archived' : 'restored', 'challenge', id)
+    res.json({ code: 0, data: result })
+  } catch (e) {
+    console.error('admin challenge archive failed', e)
+    res.json({ code: 400, msg: e.message || '操作失败' })
+  }
+})
 
 // ---------- 上传与展示限制 ----------
 app.get('/api/admin/media-limits', requireAdmin, async (req, res) => {
@@ -701,6 +1039,18 @@ app.post('/api/admin/layout/link', requireAdmin, (req, res) => {
   }
 })
 
+// 资料未完善时仍然允许调用的 action：
+//   首页要能打开（拿 me / 布局 / 功能开关）、资料页要能保存、手机号要能授权绑定
+const PROFILE_FREE_ACTIONS = new Set([
+  'home', 'updateProfile', 'bindPhone', 'featureFlags', 'uploadLimits',
+  // 段位切点只是一张常量表，不含会员数据；进页面先拉它，免得资料没填完时拿不到、段位画错
+  'rankSteps',
+  // 游戏链路：H5 内无法补资料，且只读身体数据 + 写自己的游戏存档/档案，不因资料不全中断
+  'gameTokenMint', 'gameSessionExchange', 'gameSnapshot', 'gameSaveGet', 'gameSavePut',
+  // 角色档案与成就：练体者内的页面（H5 / 小程序共用），同属游戏链路
+  'wardrobeGet', 'wardrobeSave', 'wardrobeBoard', 'achReport', 'achBoard'
+])
+
 app.post('/api', async (req, res) => {
   const { action, data, code } = req.body || {}
   try {
@@ -708,10 +1058,27 @@ app.post('/api', async (req, res) => {
       ? handlers[action]
       : null
     if (!fn) return res.json({ code: 404, msg: '未知操作' })
+    // 游戏链路：H5 没有 wx code，允许用 game_token / game_session 解出 openid；
+    // 其余 action 走原来的 code 换 openid（游戏会话不能调用白名单之外的业务写接口）
+    const gameOpenid = game ? await game.openidFor(action, data || {}) : null
+    const openid = gameOpenid || await resolveOpenid(req, code)
+    const me = await ensureMember(openid)
+
+    // 资料门禁：头像 / 昵称 / 手机号三项齐全才能使用业务功能
+    // 前端会据此自动跳到「完善资料」页，服务端这一层保证绕过前端也拦得住
+    if (!PROFILE_FREE_ACTIONS.has(action)) {
+      const missing = profileMissing(me)
+      if (missing.length) {
+        return res.json({
+          code: 428,
+          msg: '请先完善' + profileMissingText(me),
+          data: { profileMissing: missing }
+        })
+      }
+    }
+
     const featureKey = ACTION_FEATURE[action]
     if (featureKey) await features.assertEnabled(featureKey)
-    const openid = await resolveOpenid(req, code)
-    const me = await ensureMember(openid)
     const result = await fn({ openid, me, data: data || {} })
     res.json({ code: 0, data: result === undefined ? null : result })
   } catch (e) {
@@ -749,6 +1116,9 @@ function startCron() {
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err)
   const status = err.status || err.statusCode || 500
+  if (status === 413) {
+    return res.status(413).json({ code: 413, msg: '文件太大，超过单次上传上限' })
+  }
   if (status >= 400 && status < 500) {
     return res.status(status).json({ code: status, msg: '请求格式不正确' })
   }
@@ -764,7 +1134,56 @@ ensureSchema()
     } catch (e) {
       console.error('lift items seed failed', e)
     }
-    app.listen(PORT, () => console.log('listening on ' + PORT))
+    // 双人合作 WebSocket（M-C1）：与 /api 共用同一 HTTP server，路径 /ws
+    try {
+      const srv = http.createServer(app)
+      COOP_WS = require('./lib/coop-ws')
+      COOP_WS.attach(srv)
+      // 体验版 WS：/test-api/ws 升级请求转发给 staging 容器（HTTP 代理不管 upgrade，这里手动接管）
+      if (process.env.STAGING_PROXY_URL) {
+        const stagingUrl = new URL(process.env.STAGING_PROXY_URL)
+        srv.on('upgrade', (req, socket, head) => {
+          if (!String(req.url || '').startsWith('/test-api/ws')) return   // 其余路径归 coop-ws
+          const preq = http.request({
+            hostname: stagingUrl.hostname,
+            port: stagingUrl.port || 80,
+            path: String(req.url).replace(/^\/test-api/, ''),
+            method: req.method,
+            headers: Object.assign({}, req.headers, { host: stagingUrl.host })
+          })
+          preq.on('upgrade', (pres, psocket, phead) => {
+            const lines = ['HTTP/1.1 101 Switching Protocols']
+            for (const [k, v] of Object.entries(pres.headers)) lines.push(k + ': ' + v)
+            socket.write(lines.join('\r\n') + '\r\n\r\n')
+            // 关键：Node 的 http.request 把「101 响应之后紧跟的字节」当作 phead 交回来，
+            // 它已经从 socket 里被读走，不在 psocket 的缓冲里，必须显式写回客户端。
+            // staging 在 connection 回调里立刻发的 hi 帧，高并发时常与 101 落在同一个 TCP 包里 →
+            // 旧实现忽略 phead，导致部分客户端握手成功却永远收不到 hi（表现：只有房主能进，
+            // 其他人一直「连接超时」）。这里补齐 phead，同时把客户端侧的 head 写给上游。
+            if (phead && phead.length) socket.write(phead)
+            if (head && head.length) psocket.write(head)
+            psocket.pipe(socket); socket.pipe(psocket)
+            psocket.on('error', () => socket.destroy())
+            socket.on('error', () => psocket.destroy())
+          })
+          // 上游没给 101（404/502/鉴权失败）：把响应原样回给客户端并关链，
+          // 否则 socket 一直挂住，客户端只能等到 8s 超时。
+          preq.on('response', pres => {
+            const lines = ['HTTP/1.1 ' + pres.statusCode + ' ' + (pres.statusMessage || '')]
+            for (const [k, v] of Object.entries(pres.headers)) lines.push(k + ': ' + v)
+            socket.write(lines.join('\r\n') + '\r\n\r\n')
+            pres.pipe(socket)
+            pres.on('end', () => { try { socket.end() } catch (e) {} })
+          })
+          preq.on('error', () => socket.destroy())
+          preq.end()
+        })
+      }
+      srv.listen(PORT, () => console.log('listening on ' + PORT + ' (api + coop ws /ws)'))
+    } catch (e) {
+      console.warn('coop ws 不可用，仅 API：' + e.message)
+      app.listen(PORT, () => console.log('listening on ' + PORT))
+    }
     startCron()
   })
   .catch(err => {

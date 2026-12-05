@@ -12,9 +12,11 @@
      变量取不到时 background/color 会整条失效 → 背景透明、文字用默认色，
      在深色系统下就变成「深文字压深背景」，看起来像 tab 不见了。
      所以这里每个值都带硬编码兜底，并在下面单独处理深色模式。 */
-  background: var(--surface, #ffffff);
-  border-top: 1rpx solid var(--line, #efe8e1);
-  box-shadow: var(--shadow-up, 0 -2rpx 12rpx rgba(35, 32, 29, 0.04));
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border-top: 1rpx solid #e4e7ec;
+  box-shadow: 0 -4rpx 20rpx rgba(14, 17, 23, 0.06);
 }
 
 .tab {
@@ -28,36 +30,38 @@
 
 .tab-text {
   font-size: 26rpx;
-  color: var(--muted, #9c948c);
+  color: #8a92a0;
+  letter-spacing: 1rpx;
   transition: color 0.15s;
 }
 
-/* 选中态：文字变品牌色，并在上方加一小段指示条 */
+/* 选中态：品牌色加粗 + 文字下方一颗发光能量点 */
 .tab.on .tab-text {
-  color: var(--brand, #e9603a);
-  font-weight: 600;
+  color: #ff5a1f;
+  font-weight: 700;
 }
-.tab.on::before {
+.tab.on::after {
   content: '';
   position: absolute;
-  top: 0;
+  bottom: 14rpx;
   left: 50%;
-  transform: translateX(-50%);
-  width: 40rpx;
-  height: 4rpx;
-  border-radius: 0 0 4rpx 4rpx;
-  background: var(--brand, #e9603a);
+  width: 10rpx;
+  height: 10rpx;
+  margin-left: -5rpx;
+  border-radius: 50%;
+  background: #ff5a1f;
+  box-shadow: 0 0 12rpx 2rpx rgba(255, 90, 31, 0.55);
 }
 
 /* ---------- 深色：跟随系统 ---------- */
 /* 组件是独立作用域，颜色保留硬编码兜底，不依赖 page 上的变量 */
 @media (prefers-color-scheme: dark) {
   .tabbar {
-    background: #1c1a18;
-    border-top-color: #302d29;
-    box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.3);
+    background: rgba(16, 19, 25, 0.92);
+    border-top-color: rgba(255, 255, 255, 0.06);
+    box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.45);
   }
-  .tab-text { color: #948c84; }
-  .tab.on .tab-text { color: #f0704a; }
-  .tab.on::before { background: #f0704a; }
+  .tab-text { color: #707887; }
+  .tab.on .tab-text { color: #ff6a2b; }
+  .tab.on::after { background: #ff6a2b; box-shadow: 0 0 14rpx 3rpx rgba(255, 106, 43, 0.6); }
 }

@@ -39,6 +39,10 @@ const RAW_FIELDS = [
   'bodyShape', 'bodyType', 'deviceName', 'reportImage', 'date'
 ]
 
+// raw 字段里，除这些基础项外都是「体测仪实测值」：至少要有一项才允许保存
+const BASE_KEYS = ['weight', 'height', 'date', 'bodyShape', 'bodyType', 'deviceName', 'reportImage']
+const MEASURE_KEYS = RAW_FIELDS.filter(k => BASE_KEYS.indexOf(k) < 0)
+
 // 按运动类型给出填写提示
 function hintOf(type) {
   if (!type || !type.fields) return ''
@@ -208,7 +212,9 @@ Page({
     const patch = { body }
     if (gi >= 0) patch.genderIndex = gi
 
-    const tip = '已填入 ' + count + ' 项' + (warnings && warnings.length ? '；' + warnings[0] : '')
+    const tip = '已填入 ' + count + ' 项' +
+      (body.reportImage ? '' : '；还需上传报告照片') +
+      (warnings && warnings.length ? '；' + warnings[0] : '')
     patch.recognizeMsg = tip
     this.setData(patch)
     wx.showToast({ title: '已填入 ' + count + ' 项', icon: 'none' })
@@ -352,7 +358,30 @@ Page({
 
   submitBody() {
     const b = this.data.body
+    const filled = v => v !== '' && v !== undefined && v !== null
+
+    // 三道门禁，挡住「点错了／什么都没填就存」这类误操作
+    if (this.data.uploading) return wx.showToast({ title: '报告照片还在上传，稍等一下', icon: 'none' })
+    if (!b.reportImage) {
+      return wx.showModal({
+        title: '先上传体测报告照片',
+        content: '每次录入都要把设备出的报告拍下来存档，之后才方便核对数据。',
+        showCancel: false
+      })
+    }
     if (!b.weight) return wx.showToast({ title: '体重必填', icon: 'none' })
+    const fatSeg = b.segmentFat || {}
+    const musSeg = b.segmentMuscle || {}
+    const measured = MEASURE_KEYS.some(k => filled(b[k])) ||
+      SEG_KEYS.some(s => filled(fatSeg[s.key]) || filled(musSeg[s.key]))
+    if (!measured) {
+      return wx.showModal({
+        title: '没有可保存的体测数据',
+        content: '除了体重，至少填一项体测数据（体脂率、肌肉量等），否则这条记录没有意义。',
+        showCancel: false
+      })
+    }
+
     const payload = { openid: this.data.id }
     RAW_FIELDS.forEach(k => {
       if (b[k] !== '' && b[k] !== undefined && b[k] !== null) payload[k] = b[k]
@@ -435,15 +464,33 @@ Page({
     const s = this.data.strength
     const lift = this.data.lifts[this.data.liftIndex]
     if (!lift) return wx.showToast({ title: '请选择动作', icon: 'none' })
-    const payload = { openid: this.data.id, lift: lift.key, weight: Number(s.weight), reps: Number(s.reps) }
-    // 附了视频就一起提交（视频已在 /api/video 按管理设定处理过）
-    if (this.data.strengthVideo) {
-      payload.videoUrl = this.data.strengthVideo
-      if (this.data.strengthVideoThumb) payload.videoThumb = this.data.strengthVideoThumb
+    // 每条成绩都要有视频：一是留档可核对，二是保存后会自动发到友圈
+    if (this.data.videoUploading) return wx.showToast({ title: '视频还在上传，稍等一下', icon: 'none' })
+    if (!this.data.strengthVideo) {
+      return wx.showModal({
+        title: '先上传成绩视频',
+        content: '每一条力量成绩都要有对应的视频，保存后会自动代会员发一条友圈。',
+        showCancel: false
+      })
     }
+    const payload = {
+      openid: this.data.id,
+      lift: lift.key,
+      weight: Number(s.weight),
+      reps: Number(s.reps),
+      videoUrl: this.data.strengthVideo
+    }
+    if (this.data.strengthVideoThumb) payload.videoThumb = this.data.strengthVideoThumb
     api.call('saveStrength', payload, { loading: '保存中' }).then(r => {
       sfx.playSave()
-      wx.showToast({ title: '1RM 约 ' + r.oneRM + ' kg' })
+      wx.showToast({ title: r.momentError ? '已保存；友圈未发送' : '已保存并发到友圈' })
+      if (r.momentError) {
+        wx.showModal({
+          title: '成绩已保存，但友圈没发出去',
+          content: r.momentError + '。可以到友圈手动发一次，成绩不受影响。',
+          showCancel: false
+        })
+      }
       this.setData({
         strength: EMPTY_STRENGTH,
         strengthVideo: '',

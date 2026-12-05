@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>LV 标徽算法演示</title>
+<style>
+  :root { --bg:#F5F4EF; --card:#FFFFFF; --ink:#2C2C2A; --sub:#6B6A64; }
+  body.dark { --bg:#1C1C1A; --card:#262624; --ink:#F2F1EC; --sub:#A8A69E; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.6 'PingFang SC','Microsoft YaHei',sans-serif; padding:28px 32px 40px; }
+  h1 { font-size:15px; font-weight:500; margin:0 0 4px; }
+  .hint { font-size:12px; color:var(--sub); margin:0 0 18px; }
+  .bar { display:flex; gap:8px; margin-bottom:20px; }
+  button { font:inherit; font-size:12px; padding:5px 12px; border:0.5px solid rgba(0,0,0,.25); background:transparent; color:var(--ink); border-radius:8px; cursor:pointer; }
+  body.dark button { border-color:rgba(255,255,255,.3); }
+  .stage { display:flex; gap:28px; align-items:flex-start; }
+  .bigcard { background:var(--card); border:0.5px solid rgba(0,0,0,.14); border-radius:12px; padding:20px; display:flex; flex-direction:column; align-items:center; gap:10px; }
+  body.dark .bigcard { border-color:rgba(255,255,255,.14); }
+  .bigcard .name { font-size:13px; font-weight:500; }
+  .bigcard .meta { font-size:11px; color:var(--sub); }
+  .grid { flex:1; display:grid; grid-template-columns:repeat(5,1fr); gap:14px; }
+  .cell { background:var(--card); border:0.5px solid rgba(0,0,0,.12); border-radius:10px; padding:12px 6px 10px; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  body.dark .cell { border-color:rgba(255,255,255,.12); }
+  .cell .name { font-size:11px; color:var(--sub); }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+<h1>LV 标徽 · 程序化绘制</h1>
+<p class="hint">同一算法按 level 参数生成形状/刻度/色阶；96px 与 220px 两种尺寸验证缩放清晰度</p>
+<div class="bar">
+  <button id="btnTheme">切换深色</button>
+  <button id="btnPng">导出主标 PNG</button>
+</div>
+<div class="stage">
+  <div class="bigcard">
+    <canvas id="big" width="220" height="220" style="width:220px;height:220px"></canvas>
+    <div class="name" id="bigName">LV7 大师</div>
+    <div class="meta">220 × 220 · DPR 2</div>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+<script src="../miniprogram/utils/lv-badge.js"></script>
+<script>
+const DPR = Math.min(2, window.devicePixelRatio || 1)
+if (new URLSearchParams(location.search).get('theme') === 'dark') document.body.classList.add('dark')
+
+function paint(canvas, size, level, theme) {
+  canvas.width = size * DPR
+  canvas.height = size * DPR
+  canvas.style.width = size + 'px'
+  canvas.style.height = size + 'px'
+  const ctx = canvas.getContext('2d')
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
+  ctx.clearRect(0, 0, size, size)
+  LVBadge.drawBadge(ctx, { level, size, theme })
+}
+
+const grid = document.getElementById('grid')
+for (let lv = 1; lv <= 10; lv++) {
+  const cell = document.createElement('div')
+  cell.className = 'cell'
+  const cv = document.createElement('canvas')
+  cell.appendChild(cv)
+  const nm = document.createElement('div')
+  nm.className = 'name'
+  nm.textContent = 'LV' + lv + ' ' + LVBadge.tierOf(lv).name
+  cell.appendChild(nm)
+  grid.appendChild(cell)
+  paint(cv, 96, lv, document.body.classList.contains('dark') ? 'dark' : 'light')
+}
+
+const big = document.getElementById('big')
+paint(big, 220, 7, 'light')
+
+document.getElementById('btnTheme').onclick = () => {
+  document.body.classList.toggle('dark')
+  const theme = document.body.classList.contains('dark') ? 'dark' : 'light'
+  grid.querySelectorAll('canvas').forEach((cv, i) => paint(cv, 96, i + 1, theme))
+  paint(big, 220, 7, theme)
+}
+
+document.getElementById('btnPng').onclick = () => {
+  const a = document.createElement('a')
+  a.download = 'lv7.png'
+  a.href = big.toDataURL('image/png')
+  a.click()
+}
+</script>
+</body>
+</html>

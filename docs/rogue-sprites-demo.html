@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>炼体者 · 素材程序化绘制 Demo v7（22 怪物 · 十八般武器 · 特效 · 会员名牌）</title>
+<style>
+  :root {
+    --bg: #f2efe8; --card: #ffffff; --ink: #2a2620; --sub: #8a8377; --line: #e5e0d5;
+  }
+  .dark { --bg: #14161b; --card: #1e212a; --ink: #e8e4da; --sub: #8f8a80; --line: #2e323d; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); font-family: 'PingFang SC','Microsoft YaHei',sans-serif;
+         padding: 28px; transition: background .3s; }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  .desc { font-size: 12px; color: var(--sub); margin-bottom: 20px; }
+  .row-label { font-size: 13px; font-weight: 600; margin: 18px 0 10px; color: var(--ink); }
+  .row-label small { font-weight: 400; color: var(--sub); margin-left: 8px; }
+  .grid { display: flex; gap: 14px; flex-wrap: wrap; }
+  .cell { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+          padding: 10px 10px 8px; width: 172px; text-align: center; }
+  canvas { width: 150px; height: 150px; display: block; border-radius: 8px; }
+  .name { font-size: 13px; font-weight: 600; margin-top: 4px; }
+  .stat { font-size: 11px; color: var(--sub); margin-top: 2px; }
+  .stat b { color: var(--ink); }
+  .note { margin-top: 26px; font-size: 12px; color: var(--sub); line-height: 1.8;
+          border-top: 1px dashed var(--line); padding-top: 12px; }
+</style>
+</head>
+<body>
+<h1>炼体者 · 素材程序化绘制 Demo v7（22 怪物 · 十八般武器 · 特效 · 会员名牌）</h1>
+<div class="desc">零图片资源 · Canvas 2D · 素材库与游戏共用 rogue-sprites-lib.js · URL 加 ?theme=dark 看深色</div>
+
+<div class="row-label">场景 · 四类层区 + 传送门 <small>层区主题对应四类怪物家族（力学/代谢/恢复/应激），每 5 层轮换；怪物与角色在此背景上另行叠加</small></div>
+<div class="grid" id="rowScene"></div>
+
+<div class="row-label">角色模型 · 男女双体态 <small>数值细案 §7.1：sex←members.gender、腰臀比→躯干宽、segment_muscle→四肢、身高→比例；体型参数由 body_shape/body_type 归一化得到</small></div>
+<div class="grid" id="rowHero"></div>
+
+<div class="row-label">武器 · 十八般武艺 × 健身器械（18 件） <small>刀枪剑戟斧钩叉棍槊棒鞭锏锤爪拐钺弓杖；每件绑定一个主动技能（手动施放·冷却制），怪物掉宝掉出、拾取即切换</small></div>
+<div class="grid" id="rowWeapon"></div>
+
+<div class="row-label">会员身份 · 多人在线名牌 <small>avatar(ctx,x,y,r,seed,o)：seed=会员 id → hash 出专属配色与图形指纹（弧环/三角/点阵/斜杠四型）+ 名字首字；nameTag() = 头像 + 昵称底板 + 头衔小字，同一会员永远同一张头像</small></div>
+<div class="grid" id="rowId"></div>
+
+<div class="row-label">攻击动作 · 三阶段 <small>前摇(0–0.35) 举械 → 斩击(0.35–0.62) 快劈（带轨迹残影）→ 收招(0.62–1) 回位；o.atkAng 可直指定持械角（突刺/拉弓）</small></div>
+<div class="grid" id="rowAtk"></div>
+
+<div class="row-label">行走动作 <small>o.step 步态相位（0-1 循环）· o.moveAmp 步幅 · o.face 朝向翻转；摆腿相位差半周 + 摆动腿抬脚 + 重心起伏 + 交叉摆臂 + 运动鞋，游戏侧另加脚步扬尘</small></div>
+<div class="grid" id="rowWalk"></div>
+
+<div class="row-label">体态连续光谱 · 体脂轴 <small>男 · muscle 固定 0.55，fat 从 0.30 每格 +0.04——腰围/腹部凸起/下颌/腿围连续变化，细微数值差肉眼可辨</small></div>
+<div class="grid" id="rowFat"></div>
+<div class="row-label">体态连续光谱 · 肌肉轴 <small>男 · fat 固定 0.22，muscle 从 0.34 每格 +0.06——肩宽/臂围渐增，胸腹线条清晰度（def）连续渐深，高肌肉显第三行腹肌 + 侧腹线</small></div>
+<div class="grid" id="rowMus"></div>
+
+<div class="row-label">怪物家族 · 22 种 / 四类 <small>代谢 6 · 力学 6 · 恢复 6 · 应激 4；基数值取自数值细案 §3.1（第 1 层）</small></div>
+<div class="grid" id="rowNormal"></div>
+
+<div class="row-label">精英怪（抽样 8/22） <small>每类抽 2，基值 ×2.2 · 金色光环 + 金冠</small></div>
+<div class="grid" id="rowElite"></div>
+
+<div class="row-label">亚种分级 <small>同一绘制函数只改 size 与 crown，即出幼虫 / 常态 / 首领三档——无一帧新素材</small></div>
+<div class="grid" id="rowVariant"></div>
+
+<div class="row-label">状态与无限缩放演示</div>
+<div class="grid" id="rowState"></div>
+
+<div class="row-label">攻击特效 <small>弧光斩 / 命中爆闪 / 蛋白弹道 / 冲击环 / 暴击数字 / 毒液溅射；全部 fx(ctx,x,y,S,t,o)，demo 内按相位循环播放，游戏内由事件触发一次性相位</small></div>
+<div class="grid" id="rowFx"></div>
+
+<div class="note">
+  v6 更新：补全战斗表现层四件套 —— <b>场景</b>（四类层区 + 传送门：石阶回廊/代谢熔炉/恢复冰窖/应激雷场，含透视地砖、双火炬光池、脉动血管、霜裂冰锥、闪烁电弧、涡旋吸入粒子）、<b>武器</b>（健身器械系 6 件：哑铃长剑、壶铃战锤、杠铃重矛、弹力带弓、跳绳鞭、蛋白摇壶杖，全部 metalGrad 五段金属渐变 + metalDisc 配重片）、<b>攻击动作</b>（hero 新增 o.atk 相位：前摇→斩击→收招三段缓动，持械臂两段式摆动，斩击相位自动叠轨迹残影；o.atkAng 直指定角支持突刺/拉弓，o.pull 弓拉满度）、<b>攻击特效</b>（fxSlash/fxHit/fxBolt/fxRing/fxCrit/fxPoison 六函数，循环相位驱动，接游戏时改为事件时间戳驱动）。<br>
+  v6.3 更新：体态参数<b>全连续化</b>——fat/muscle 为 0-1 连续值（无限体态组合），新增高敏感细节通道：训练痕迹清晰度 def（线条透明度/宽度/第三行腹肌连续渐变）、腹部凸起 belly（0.30 起渐进，不再阈值开关）、面部饱满度 jaw（下颌/脸颊随体脂渐变）；见「体态连续光谱」两行实测。<br>
+  v7 更新：<b>武器扩到十八般</b>（刀枪剑戟斧钩叉棍槊棒鞭锏锤爪拐钺弓杖 × 健身器械映射，游戏内怪物掉宝掉出、拾取切换，每件绑定主动技能 J 键手动施放）；新增 <b>avatar()/nameTag()</b> 会员头像与名牌（seed hash → 专属图形指纹，多人在线预备）。<br>
+  v6.1 行走细节：hero 新增 o.step（步态相位 0-1）/ o.moveAmp（步幅）/ o.face（朝向镜像翻转）——两腿相位差半周摆动、摆动腿抬脚、运动鞋、重心随步态起伏（双腿张开时最低）、非持械臂交叉摆臂；游戏侧怪物以脚底为锚点做 waddle 摇摆 + 呼吸挤压 + 面向玩家翻转，双端移动时脚下扬尘（粒子）。<br>
+  v3–v5：角色性别二态（窄肩/细腰/宽臀/抹胸/长发 vs 宽肩/喉结/短发）、22 怪物写实化（皮下褶皱/噪声颗粒/分面假光照/囊体脉络）。<br>
+  素材库与 M1 游戏共用 <code>docs/rogue-sprites-lib.js</code>，本页仅做装配展示；游戏接入 scene/weapon/fx 即可获得全套表现层。
+</div>
+
+<script src="rogue-sprites-lib.js"></script>
+<script>
+'use strict'
+// URL 参数主题切换（?theme=dark）
+if (/[?&]theme=dark/.test(location.search)) document.documentElement.classList.add('dark')
+const DPR = Math.min(2, window.devicePixelRatio || 1)
+const cells = []
+const t0 = performance.now()
+
+function makeCell(parent, name, stat, draw) {
+  const wrap = document.createElement('div')
+  wrap.className = 'cell'
+  const cv = document.createElement('canvas')
+  cv.width = 150 * DPR; cv.height = 150 * DPR
+  wrap.appendChild(cv)
+  const n = document.createElement('div'); n.className = 'name'; n.textContent = name
+  const s = document.createElement('div'); s.className = 'stat'; s.innerHTML = stat
+  wrap.appendChild(n); wrap.appendChild(s)
+  parent.appendChild(wrap)
+  cells.push({ ctx: cv.getContext('2d'), draw })
+}
+
+// ---------- 场景 ----------
+const SCENES = [
+  { name: '石阶回廊 · 力学层', stat: '石砖 + 火炬光池 + 拱门', kind: 'stone' },
+  { name: '代谢熔炉 · 代谢层', stat: '脉动血管 + 发热裂缝', kind: 'metabolic' },
+  { name: '恢复冰窖 · 恢复层', stat: '霜裂冰面 + 冰锥飘雪', kind: 'recovery' },
+  { name: '应激雷场 · 应激层', stat: '闪烁电弧 + 紫色裂纹', kind: 'stress' },
+  { name: '层间传送门', stat: '涡旋 + 石拱 + 吸入粒子', kind: 'portal' }
+]
+
+// ---------- 角色 ----------
+const HEROES = [
+  { name: '男 · 瘦长形', stat: 'fat <b>0.15</b> · mus <b>0.30</b>', o: { fat: 0.15, muscle: 0.30, sex: 'm' } },
+  { name: '女 · 瘦长形', stat: 'fat <b>0.18</b> · mus <b>0.28</b>', o: { fat: 0.18, muscle: 0.28, sex: 'f' } },
+  { name: '男 · 标准形', stat: 'fat <b>0.40</b> · mus <b>0.55</b>', o: { fat: 0.40, muscle: 0.55, sex: 'm' } },
+  { name: '女 · 标准形', stat: 'fat <b>0.42</b> · mus <b>0.52</b>', o: { fat: 0.42, muscle: 0.52, sex: 'f' } },
+  { name: '男 · 壮硕形', stat: 'fat <b>0.45</b> · mus <b>0.95</b>', o: { fat: 0.45, muscle: 0.95, sex: 'm' } },
+  { name: '女 · 壮硕形', stat: 'fat <b>0.40</b> · mus <b>0.92</b>', o: { fat: 0.40, muscle: 0.92, sex: 'f' } },
+  { name: '男 · 超重形', stat: 'fat <b>0.95</b> · mus <b>0.35</b>', o: { fat: 0.95, muscle: 0.35, sex: 'm' } },
+  { name: '女 · 超重形', stat: 'fat <b>0.92</b> · mus <b>0.32</b>', o: { fat: 0.92, muscle: 0.32, sex: 'f' } }
+]
+
+// ---------- 武器（十八般武艺 × 健身器械，共 18 件，与游戏 WEAPONS 表同源） ----------
+const WEAPONS = [
+  { name: '战绳刀 · 刀', stat: '技能【绳浪斩】扇形横斩 · cd 5s', kind: 'bro' },
+  { name: '杠铃重枪 · 枪', stat: '技能【穿云突刺】冲刺贯穿 · cd 6s', kind: 'barbell' },
+  { name: '哑铃长剑 · 剑', stat: '技能【剑气斩】扇形挥斩 · cd 5s', kind: 'dumbbell' },
+  { name: '筋膜枪戟 · 戟', stat: '技能【震荡刺】勾拽重击 · cd 7s', kind: 'gun' },
+  { name: '泡沫轴斧 · 斧', stat: '技能【劈山斧】砸地 AOE · cd 8s', kind: 'foam' },
+  { name: 'TRX 悬钩 · 钩', stat: '技能【锁拽钩】勾拽重击 · cd 7s', kind: 'trx' },
+  { name: '拉力器叉 · 叉', stat: '技能【三叉锁扣】三束贯穿 · cd 6s', kind: 'cable' },
+  { name: '单杠长棍 · 棍', stat: '技能【横扫千军】360° 旋棍 · cd 6s', kind: 'bar' },
+  { name: '史密斯槊 · 槊', stat: '技能【滑轨冲锋】冲刺贯穿 · cd 6s', kind: 'smith' },
+  { name: '实心球棒 · 棒', stat: '技能【实心球砸】砸地 AOE · cd 8s', kind: 'slam' },
+  { name: '跳绳鞭 · 鞭', stat: '技能【回旋鞭扫】360° 鞭击 · cd 7s', kind: 'rope' },
+  { name: '哑铃锏 · 锏', stat: '技能【破甲锏】扇形破甲 · cd 5s', kind: 'mace' },
+  { name: '壶铃战锤 · 锤', stat: '技能【撼地锤】砸地 AOE · cd 8s', kind: 'kettlebell' },
+  { name: '握力爪 · 爪', stat: '技能【碎握爪】锁拽重击 · cd 6s', kind: 'gripper' },
+  { name: '瑜伽砖拐 · 拐', stat: '技能【双拐连击】三束连打 · cd 6s', kind: 'block' },
+  { name: '健腹轮钺 · 钺', stat: '技能【轮转斩】周身轮切 · cd 7s', kind: 'wheel' },
+  { name: '弹力带弓 · 弓', stat: '技能【蓄力贯穿】直线光束 · cd 7s', kind: 'band' },
+  { name: '蛋白摇壶杖 · 杖', stat: '技能【蛋白溅射】范围腐蚀 · cd 9s', kind: 'shaker' }
+]
+
+// ---------- 攻击动作 ----------
+const ATK = [
+  { name: '男 · 前摇（举械）', stat: 'atk <b>0.15</b> · 哑铃长剑', o: { fat: 0.40, muscle: 0.55, sex: 'm', atk: 0.15, weapon: 'dumbbell' } },
+  { name: '男 · 斩击', stat: 'atk <b>0.50</b> · 轨迹残影', o: { fat: 0.40, muscle: 0.55, sex: 'm', atk: 0.50, weapon: 'dumbbell' } },
+  { name: '男 · 收招', stat: 'atk <b>0.85</b>', o: { fat: 0.40, muscle: 0.55, sex: 'm', atk: 0.85, weapon: 'dumbbell' } },
+  { name: '女 · 壶铃劈砸', stat: 'atk <b>0.50</b> · 壶铃战锤', o: { fat: 0.42, muscle: 0.52, sex: 'f', atk: 0.50, weapon: 'kettlebell' } },
+  { name: '男 · 杠铃突刺', stat: 'atkAng <b>1.50</b> 直指定角', o: { fat: 0.45, muscle: 0.95, sex: 'm', atkAng: 1.50, weapon: 'barbell', weaponLen: 0.42 } },
+  { name: '女 · 弹力带拉弓', stat: 'pull <b>0.8</b> · 弹力带弓', o: { fat: 0.18, muscle: 0.28, sex: 'f', atkAng: 1.45, weapon: 'band', weaponLen: 0.5, pull: 0.8 } }
+]
+
+// 22 家族按语义分四类：代谢 / 力学 / 恢复 / 应激——刷怪时按层数区间配比抽选
+const FAMILIES = [
+  { cat: '代谢', name: '脂肪团',     stat: 'HP <b>90</b> · ATK <b>8</b> · 死亡分裂',    draw: fatBlob },
+  { cat: '代谢', name: '糖化黏体',   stat: 'HP <b>100</b> · ATK <b>7</b> · 近身粘滞',   draw: glycationSlime },
+  { cat: '代谢', name: '炎症火灵',   stat: 'HP <b>65</b> · ATK <b>12</b> · 灼烧 3s',     draw: inflammationFlame },
+  { cat: '代谢', name: '尿酸结晶兽', stat: 'HP <b>85</b> · ATK <b>10</b> · 物理减伤 25%', draw: uricCrystal },
+  { cat: '代谢', name: '血脂浮游体', stat: 'HP <b>70</b> · ATK <b>6</b> · 死亡爆油',     draw: lipidDrifter },
+  { cat: '代谢', name: '泡沫细胞团', stat: 'HP <b>110</b> · ATK <b>5</b> · 破裂分裂 3',  draw: foamCluster },
+  { cat: '力学', name: '平台期石像', stat: 'HP <b>120</b> · ATK <b>6</b> · DEF 80',      draw: plateauGolem },
+  { cat: '力学', name: '代偿蝎',     stat: 'HP <b>75</b> · ATK <b>11</b> · 尾刺反击',   draw: compensateScorpion },
+  { cat: '力学', name: '瓶颈藤',     stat: 'HP <b>140</b> · ATK <b>5</b> · 缠绕回血',   draw: plateauVine },
+  { cat: '力学', name: '圆肩鹰',     stat: 'HP <b>65</b> · ATK <b>12</b> · 蓄力俯冲 ×1.8', draw: kyphosisVulture },
+  { cat: '力学', name: '骨盆前倾蛇', stat: 'HP <b>80</b> · ATK <b>9</b> · 缠绕束缚 1.5s', draw: aptSerpent },
+  { cat: '力学', name: '筋膜粘连网', stat: 'HP <b>95</b> · ATK <b>4</b> · 减速场·需破网', draw: fasciaWeb },
+  { cat: '恢复', name: '惰性灵',     stat: 'HP <b>45</b> · ATK <b>12</b> · 命中减速',   draw: slothWisp },
+  { cat: '恢复', name: '乳酸蛛',     stat: 'HP <b>55</b> · ATK <b>9</b> · 酸痛叠层',    draw: lactateSpider },
+  { cat: '恢复', name: '脱水幽灵',   stat: 'HP <b>50</b> · ATK <b>13</b> · 闪避 30%',    draw: dehydraWraith },
+  { cat: '恢复', name: '失眠蝠',     stat: 'HP <b>45</b> · ATK <b>11</b> · 闪避后隐身 1s', draw: insomniaBat },
+  { cat: '恢复', name: '自由基火花', stat: 'HP <b>35</b> · ATK <b>15</b> · 死亡自爆',    draw: radicalSpark },
+  { cat: '恢复', name: '食欲蠕虫',   stat: 'HP <b>105</b> · ATK <b>7</b> · 吞噬掉落物回血', draw: appetiteWorm },
+  { cat: '应激', name: '皮质醇兽',   stat: 'HP <b>60</b> · ATK <b>10</b> · 低血狂暴',   draw: cortisolBeast },
+  { cat: '应激', name: '伤病妖',     stat: 'HP <b>40</b> · ATK <b>14</b> · 毒区 3%/s',  draw: ailmentSprite },
+  { cat: '应激', name: '焦虑蜂群',   stat: 'HP <b>30</b>（5×6）· ATK <b>3</b>×6 · 受击分裂增数', draw: anxietySwarm },
+  { cat: '应激', name: '倦怠巨像',   stat: 'HP <b>180</b> · ATK <b>8</b> · 高防·行动极慢', draw: burnoutColossus }
+]
+
+// ---------- 攻击特效 ----------
+const FXS = [
+  { name: '弧光斩', stat: '月牙扫掠 + 前缘白热', fn: fxSlash, o: {} },
+  { name: '命中爆闪', stat: '星芒 + 冲击细环 + 火花', fn: fxHit, o: {} },
+  { name: '蛋白弹道', stat: '弹头 + 拖尾 + 出膛微闪', fn: fxBolt, o: {} },
+  { name: '冲击环', stat: 'AOE · 双环 + 尘浪碎石', fn: fxRing, o: {} },
+  { name: '暴击数字', stat: '弹跳放大 + 星爆 ×1.5', fn: fxCrit, o: { crit: true, v: 248 } },
+  { name: '毒液溅射', stat: '抛物线液滴 + 地面水洼', fn: fxPoison, o: {} }
+]
+
+// ---------- 装配 ----------
+const rowScene = document.getElementById('rowScene')
+const rowHero = document.getElementById('rowHero')
+const rowW = document.getElementById('rowWeapon')
+const rowA = document.getElementById('rowAtk')
+const rowWalk = document.getElementById('rowWalk')
+const rowFat = document.getElementById('rowFat')
+const rowMus = document.getElementById('rowMus')
+const rowId = document.getElementById('rowId')
+const rowN = document.getElementById('rowNormal')
+const rowE = document.getElementById('rowElite')
+const rowS = document.getElementById('rowState')
+const rowV = document.getElementById('rowVariant')
+const rowFx = document.getElementById('rowFx')
+
+SCENES.forEach(s => makeCell(rowScene, s.name, s.stat, (ctx, t) => scene(ctx, 150, 150, t, s.kind)))
+HEROES.forEach(h => makeCell(rowHero, h.name, h.stat, (ctx, t) => hero(ctx, 75, 74, 108, t, h.o)))
+WEAPONS.forEach(w => makeCell(rowW, w.name, w.stat, (ctx, t) => {
+  // 深色展示底 + 展台
+  ctx.fillStyle = '#171A20'; ctx.fillRect(0, 0, 150, 150)
+  ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(0, 118, 150, 32)
+  ctx.fillStyle = 'rgba(255,255,255,0.04)'
+  ctx.beginPath(); ctx.ellipse(75, 122, 46, 8, 0, 0, Math.PI * 2); ctx.fill()
+  weapon(ctx, 75, 30 + Math.sin(t * 1.2) * 2, 88, Math.sin(t * 0.7) * 0.06, w.kind, t, { pull: w.kind === 'band' ? 0.45 : 0 })
+}))
+
+// 会员身份：avatar 图形指纹四型 + nameTag 完整名牌（多人在线预备）
+;[
+  { name: '铁牛', seed: 'al1001', tag: '队友 · 壮硕' },
+  { name: '小潔', seed: 'al2002', tag: '队友 · 敏捷' },
+  { name: 'WindRunner', seed: 'wx30917', tag: 'LV7 竞技者' },
+  { name: '碳酸天使', seed: 'ab5822', tag: 'LV4 觉醒者' }
+].forEach(m => makeCell(rowId, m.name + ' · ' + m.seed, 'seed hash → <b>专属头像指纹</b>', (ctx, t) => {
+  ctx.fillStyle = '#171A20'; ctx.fillRect(0, 0, 150, 150)
+  avatar(ctx, 75, 52, 30, m.seed, { name: m.name })
+  ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center'
+  ctx.fillText('avatar · ' + m.seed, 75, 96)
+  nameTag(ctx, 75, 126, 11, m.name, { seed: m.seed, tag: m.tag })
+}))
+ATK.forEach(a => makeCell(rowA, a.name, a.stat, (ctx, t) => {
+  ctx.fillStyle = '#171A20'; ctx.fillRect(0, 0, 150, 150)
+  ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(0, 108, 150, 42)
+  hero(ctx, 72, 82, 96, t, a.o)
+}))
+
+// 行走动作：step 相位随 t 循环推进，face 周期翻转演示镜像
+const WALKS = [
+  { name: '男 · 标准体 · 行走', stat: '步频 1.5Hz · 摆腿/摆臂/起伏', o: { fat: 0.40, muscle: 0.55, sex: 'm' } },
+  { name: '女 · 标准体 · 行走', stat: '修长腿 + 抬脚 + 运动鞋', o: { fat: 0.42, muscle: 0.52, sex: 'f' } },
+  { name: '男 · 超重体 · 行走', stat: '重心更沉 · 步幅不变', o: { fat: 0.95, muscle: 0.35, sex: 'm' } }
+]
+WALKS.forEach(w => makeCell(rowWalk, w.name, w.stat, (ctx, t) => {
+  ctx.fillStyle = '#171A20'; ctx.fillRect(0, 0, 150, 150)
+  ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(0, 112, 150, 38)
+  hero(ctx, 72, 84, 96, t, Object.assign({}, w.o, {
+    step: (t * 1.5) % 1, moveAmp: 1, face: Math.sin(t * 0.4) > -0.3 ? 1 : -1
+  }))
+}))
+
+// 体态连续光谱：细微参数差的可见性实测（每格只差 0.04-0.06）
+for (let i = 0; i < 8; i++) {
+  const fat = 0.30 + i * 0.04
+  makeCell(rowFat, 'fat ' + fat.toFixed(2), 'muscle 0.55 固定', (ctx, t) => {
+    ctx.fillStyle = '#171A20'; ctx.fillRect(0, 0, 150, 150)
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(0, 116, 150, 34)
+    hero(ctx, 75, 76, 100, t, { fat, muscle: 0.55, sex: 'm' })
+  })
+}
+for (let i = 0; i < 7; i++) {
+  const mus = 0.34 + i * 0.06
+  makeCell(rowMus, 'muscle ' + mus.toFixed(2), 'fat 0.22 固定', (ctx, t) => {
+    ctx.fillStyle = '#171A20'; ctx.fillRect(0, 0, 150, 150)
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(0, 116, 150, 34)
+    hero(ctx, 75, 76, 100, t, { fat: 0.22, muscle: mus, sex: 'm' })
+  })
+}
+FAMILIES.forEach(f => makeCell(rowN, '[' + f.cat + '] ' + f.name, f.stat, (ctx, t) => f.draw(ctx, 75, 72, 110, t, {})))
+// 精英行各类抽 2 个（8/22，全 22 个页面过长）：基值 ×2.2 + 金冠
+FAMILIES.filter((f, i) => [0, 3, 6, 9, 12, 15, 18, 20].includes(i)).forEach(f =>
+  makeCell(rowE, '精英 ' + f.name, '基值 ×<b>2.2</b> · 随机 1 词条',
+    (ctx, t) => { aura(ctx, 75, 96, 52, t); f.draw(ctx, 75, 66, 96, t, { crown: true }) }))
+
+// 亚种分级：同一函数只改 size + crown，就能出小怪 / 常态 / 首领三档
+makeCell(rowV, '乳酸蛛 · 幼虫', 'size <b>0.72</b> · HP ×0.5',
+  (ctx, t) => lactateSpider(ctx, 75, 84, 80, t, {}))
+makeCell(rowV, '乳酸蛛 · 常态', 'size <b>1.00</b> · 基准',
+  (ctx, t) => lactateSpider(ctx, 75, 72, 110, t, {}))
+makeCell(rowV, '乳酸蛛 · 母巢', 'size <b>1.28</b> · HP ×3 · 一次召 2 只',
+  (ctx, t) => lactateSpider(ctx, 75, 66, 128, t, { crown: true }))
+makeCell(rowV, '糖化黏体 · 液滴', 'size <b>0.72</b> · HP ×0.5',
+  (ctx, t) => glycationSlime(ctx, 75, 84, 80, t, {}))
+makeCell(rowV, '糖化黏体 · 常态', 'size <b>1.00</b> · 基准',
+  (ctx, t) => glycationSlime(ctx, 75, 72, 110, t, {}))
+makeCell(rowV, '糖化黏体 · 糖罐', 'size <b>1.28</b> · HP ×3 · 粘滞加强',
+  (ctx, t) => glycationSlime(ctx, 75, 66, 128, t, { crown: true }))
+
+makeCell(rowS, '皮质醇兽 · 狂暴态', 'HP&lt;30% → ATK ×<b>1.5</b>',
+  (ctx, t) => cortisolBeast(ctx, 75, 78, 104, t, { rage: true }))
+makeCell(rowS, '伤病妖 · 毒区', '弹道残留 3%/s × 3s',
+  (ctx, t) => ailmentSprite(ctx, 75, 72, 110, t, { puddle: true }))
+const FLOORS = [[1, 90], [25, 1933], [50, 42100]]
+FLOORS.forEach(([n, hp]) => makeCell(rowS, '脂肪团 · 第 ' + n + ' 层',
+  'HP <b>' + hp.toLocaleString() + '</b>（×' + Math.pow(1.13, n - 1).toFixed(1) + '）',
+  (ctx, t) => fatBlob(ctx, 75, 72, 110, t, {})))
+
+// 攻击特效：深色底保证光效对比度
+FXS.forEach(f => makeCell(rowFx, f.name, f.stat, (ctx, t) => {
+  ctx.fillStyle = '#14171C'; ctx.fillRect(0, 0, 150, 150)
+  ctx.fillStyle = 'rgba(255,255,255,0.05)'
+  ctx.beginPath(); ctx.ellipse(75, 118, 46, 10, 0, 0, Math.PI * 2); ctx.fill()
+  f.fn(ctx, 75, 78, 62, t, f.o)
+}))
+
+// ---------- 主循环 ----------
+function frame(now) {
+  const t = (now - t0) / 1000
+  for (const c of cells) {
+    const ctx = c.ctx
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
+    ctx.clearRect(0, 0, 150, 150)
+    c.draw(ctx, t)
+  }
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script>
+</body>
+</html>

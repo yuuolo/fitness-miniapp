@@ -1,4 +1,5 @@
 const api = require('../../utils/api')
+const rankConfig = require('../../utils/rank-config')
 
 const PERIODS = [
   { days: 7, label: '7 天' },
@@ -121,7 +122,9 @@ Page({
     hasBody: false, score: 0, scoreDetail: [], openid: '',
     metrics: [], compare: [], compareHint: '', bestList: [], bodyList: [], actList: [],
     periods: PERIODS, days: 30, trend: null, trendList: [],
-    segTab: 'fat', seg: null, segCurrent: null
+    segTab: 'fat', seg: null, segCurrent: null,
+    // 段位卡（F2）：rank 为 null 时不渲染，交给页面自身的「还没有身体数据」空态引导
+    rank: null, rankSteps: rankConfig.steps(), ruleOpen: false
   },
 
   onShow() {
@@ -135,7 +138,9 @@ Page({
   },
 
   load() {
-    return api.call('myFitness').then(f => {
+    // 切点由后端下发（管理页可改），进页面先确保拿到再算段位；
+    // 拿不到 ensure 会退回内置默认表，不会卡住页面
+    return rankConfig.ensure().then(() => api.call('myFitness')).then(f => {
       const latest = f.latestBody || null
       // 最新一条可能没填节段，往前找最近一条有节段数据的
       const hasSeg = x => !!x && !!x.segmentFat && Object.keys(x.segmentFat).length > 0
@@ -153,6 +158,10 @@ Page({
         segCurrent: seg ? seg[segTab] : null,
         score: latest && latest.score != null ? latest.score : 0,
         scoreDetail: (latest && latest.detail) || [],
+        // 段位只认后端算好的 score；没有分数就不给段位（不按 0 分兜底成 LV1，那是在编段位）
+        rank: latest && latest.score != null ? rankConfig.progressOf(latest.score) : null,
+        // 段位说明弹层里的区间表用同一份切点，避免卡片和弹层各说一套
+        rankSteps: rankConfig.steps(),
         // 有值的指标才展示，避免满屏空行
         metrics: latest ? METRICS.filter(m => latest[m.key] != null && latest[m.key] !== '').map(m => ({
           key: m.key, name: m.name, unit: m.unit, value: latest[m.key]
@@ -249,6 +258,18 @@ Page({
   goRank() {
     wx.navigateTo({ url: '/pages/rank/rank' })
   },
+
+  // 段位说明弹层（10 段区间表）
+  openRankRule() {
+    this.setData({ ruleOpen: true })
+  },
+
+  closeRankRule() {
+    this.setData({ ruleOpen: false })
+  },
+
+  // 面板内部点击不穿透到遮罩
+  noop() {},
 
   // 报告图：点击全屏查看（和看相册里的图一样）
   // 会员自己记录运动

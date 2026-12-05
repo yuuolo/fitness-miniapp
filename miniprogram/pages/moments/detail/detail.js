@@ -1,5 +1,6 @@
 const api = require('../../../utils/api')
 const sfx = require('../../../utils/sfx')
+const features = require('../../../utils/features')
 
 const W = 750
 const H = 1200
@@ -49,18 +50,22 @@ function loadImage(canvas, src) {
 
 Page({
 
-  data: { m: null, loaded: false, error: '', isStaff: false, posterOn: true },
+  data: { m: null, loaded: false, error: '', isStaff: false, posterOn: true, xiuOn: false },
 
   onLoad(query) {
     const q = query || {}
     // 判断能否上传静态小程序码（员工/教练才行）
     api.call('home', {}, { silent: true }).then(res => {
       const role = res.me && res.me.role
-      const feat = (res && res.features) || {}
+      // home 顺带下发功能开关：写进 features 后统一用 enabled('poster') 判断。
+      // 之前这里是直接读 feat.poster，和别处的 features.enabled() 是两套判断，
+      // 一旦分叉就会出现「开关关了、按钮还在」。
+      if (res && res.features) features.set(res.features)
       this.setData({
         isStaff: !!role && role !== 'member',
         // 管理页可以关掉「友圈海报」
-        posterOn: feat.poster !== false
+        posterOn: features.enabled('poster'),
+        xiuOn: features.enabled('xiuxian')
       })
     }, () => {})
     // 扫海报上的小程序码进来：scene 形如 s=xxxxxxxxxx
@@ -131,6 +136,24 @@ Page({
         sfx.playDelete()
           wx.showToast({ title: '已删除' })
           setTimeout(() => wx.navigateBack(), 500)
+        })
+      }
+    })
+  },
+
+  // 炼体宗：教练 / 管理员把这条打卡判为无效（或撤销），作者修为自动重算
+  toggleXiuVoid() {
+    const m = this.data.m
+    if (!m) return
+    const voiding = !m.xiuVoided
+    wx.showModal({
+      title: voiding ? '判为无效打卡' : '撤销无效判定',
+      content: voiding ? '这条动态将不再计打卡和点赞修为，作者的修为会扣回。确定吗？' : '恢复这条动态的打卡修为？',
+      success: r => {
+        if (!r.confirm) return
+        api.call('xiuVoid', { id: m._id, void: voiding }, { loading: '处理中' }).then(() => {
+          this.setData({ m: Object.assign({}, m, { xiuVoided: voiding }) })
+          wx.showToast({ title: voiding ? '已判无效' : '已撤销' })
         })
       }
     })

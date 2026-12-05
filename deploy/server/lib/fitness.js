@@ -8,6 +8,9 @@ const liftItems = require('./lift-items')
 const notifyTopics = require('./notify-topics')
 const bodyReport = require('./body-report')
 const ocr = require('./ocr')
+const { assertOwnMediaUrl } = require('./media-guard')
+const moment = require('./moment')
+const features = require('./features')
 const { query: dbQuery } = require('./db')
 
 // 可排行的力量动作改为从 lift_items 表读取（管理员可以增删），
@@ -67,6 +70,18 @@ function num(v, min, max, label) {
   const n = Number(v)
   if (!Number.isFinite(n) || n < min || n > max) fail(label + '需在 ' + min + '–' + max + ' 之间')
   return round(n, 1)
+}
+
+// 测量日期统一成 YYYY-MM-DD。列表按 date 文本倒序取「最新」，
+// 一旦存成「2026年11月23日」这种格式，文本比较会把旧记录排到最前面，
+// 首页/会员页读到的「最新身体数据」就错了，这里兜一下。
+function normDate(v) {
+  const s = String(v === undefined || v === null ? '' : v).trim()
+  const m = s.match(/^(20\d{2})[-/年](\d{1,2})[-/月](\d{1,2})日?$/)
+  if (!m) return ''
+  const mm = String(Number(m[2])).padStart(2, '0')
+  const dd = String(Number(m[3])).padStart(2, '0')
+  return m[1] + '-' + mm + '-' + dd
 }
 
 function int(v, min, max, label) {
@@ -265,10 +280,6 @@ function readSegments(raw, label) {
   return out
 }
 
-function isImageRef(s) {
-  return /^(cloud:\/\/|https:\/\/)/.test(String(s || ''))
-}
-
 async function saveBodyRecord({ me, data }) {
   need(me, 'coach')
   const target = memberRow((await query('select * from members where openid = $1', [data.openid])).rows[0])
@@ -279,7 +290,7 @@ async function saveBodyRecord({ me, data }) {
   const height = data.height ? num(data.height, 80, 250, '身高(cm)') : (target.height || 0)
   if (!height) fail('请填写身高(cm)')
   const gender = data.gender === 'female' || data.gender === 'male' ? data.gender : (target.gender || '')
-  const date = data.date || cnDate(now)
+  const date = normDate(data.date) || cnDate(now)
   const bmi = bmiOf(weight, height)
 
   const extra = {}
@@ -294,7 +305,15 @@ async function saveBodyRecord({ me, data }) {
   const bodyShape = text(data.bodyShape, 20, '身体形态')
   const bodyType = text(data.bodyType, 20, '身体类型')
   const deviceName = text(data.deviceName, 30, '设备名称')
-  const reportImage = isImageRef(data.reportImage) ? String(data.reportImage) : ''
+
+  // 两道门禁，专门挡「手一滑就存了一条空记录」：
+  // 1) 体测报告照片必传 —— 数字没有原始报告可核对，事后谁也说不清
+  // 2) 除体重外至少一项体测指标 —— 只有体重时 BMI 是算出来的，没有真实测量内容
+  const reportImage = await assertOwnMediaUrl(data.reportImage, '体测报告照片')
+  if (!reportImage) fail('请先上传体测报告照片，再保存')
+  if (!Object.keys(extra).length && !Object.keys(segmentFat).length && !Object.keys(segmentMuscle).length) {
+    fail('除了体重，至少还要填一项体测数据（如体脂率、肌肉量）')
+  }
 
   const scored = scoreBody({
     gender,
@@ -512,19 +531,22 @@ async function saveStrength({ me, data }) {
   const reps = int(data.reps, 1, 200, '次数')
   if (item.metric !== 'reps' && weight <= 0) fail('请填写重量')
   const now = Date.now()
-  const date = data.date || cnDate(now)
+  const date = normDate(data.date) || cnDate(now)
   // one_rm 列存的是「按该项目算法算出的成绩」，排行榜直接按它排名
   const score = liftItems.computeValue(item.metric, weight, reps)
-  // 可选：附一段视频（已由 /api/video 上传，超时长的会被自动裁切）
-  const videoUrl = String(data.videoUrl || '')
-  const videoThumb = String(data.videoThumb || '')
-  if (videoUrl && !/^(cloud:\/\/|https:\/\/)/.test(videoUrl)) fail('视频地址不正确')
+  // 每条成绩都必须有视频留档：报了数没人能核对，等于把争议留给以后
+  // 视频走 /api/video（按管理设定裁切/压缩），地址只认本系统存储
+  const videoUrl = await assertOwnMediaUrl(data.videoUrl, '成绩视频')
+  if (!videoUrl) fail('请先上传这条成绩的视频，再保存')
+  const videoThumb = await assertOwnMediaUrl(data.videoThumb, '视频封面')
 
-  return tx(async client => {
+  let targetOpenid = ''
+  const result = await tx(async client => {
     const target = memberRow((await client.query(
       'select * from members where openid = $1 for update', [data.openid]
     )).rows[0])
     if (!target) fail('会员不存在')
+    targetOpenid = target._id
 
     await client.query(
       `insert into strength_records (id, openid, lift, weight, reps, one_rm, date, video_url, video_thumb, operator, created_at)
@@ -577,6 +599,27 @@ async function saveStrength({ me, data }) {
     }
     return result
   })
+
+  // 成绩落库之后，由录入的教练代这个会员发一条友圈：视频就是刚上传的那段
+  // 友圈没发出去不影响成绩（成绩已经成立），把原因带回前端提示即可
+  try {
+    await features.assertEnabled('moments')
+    const content = '新力量成绩：' + item.name + ' ' + (item.metric === 'reps'
+      ? reps + ' 次'
+      : weight + 'kg × ' + reps + ' 次，估算极限 ' + score + 'kg')
+    const posted = await moment.postMoment({
+      me,
+      data: {
+        openid: targetOpenid,
+        content,
+        media: [{ fileID: videoUrl, type: 'video', thumb: videoThumb }]
+      }
+    })
+    result.momentId = (posted && posted._id) || ''
+  } catch (e) {
+    result.momentError = e.message || '自动发布友圈失败'
+  }
+  return result
 }
 
 // 删除一条力量成绩（录错时用），删除后重算「最好成绩」与评分
@@ -647,7 +690,7 @@ async function saveActivity({ me, data }) {
   const target = memberRow((await query('select * from members where openid = $1', [targetOpenid])).rows[0])
   if (!target) fail('会员不存在')
   const now = Date.now()
-  const date = data.date || cnDate(now)
+  const date = normDate(data.date) || cnDate(now)
 
   const typeKey = ACTION_BY_KEY[data.type] ? data.type : 'other'
   const type = ACTION_BY_KEY[typeKey]

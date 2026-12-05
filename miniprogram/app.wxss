@@ -1,48 +1,69 @@
 /* ============================================================
-   设计变量（暖色系）
-   原来界面里 32 种颜色全是硬编码，冷灰底（#f5f6f8）配暖橙主色（#ff6a3d），
-   冷暖混搭是「看着不和谐」的根因。这里统一成一套暖色体系：
-   底色偏暖、文字用暖黑、主色压暗一点去掉荧光感，
-   所有语义色（成功/警告/危险）也统一降饱和，跟主色同一个温度。
+   设计变量 · 2.0「运动科技」
+   - 深色为主视觉（跟随系统；不提供开关，见 commit 5bc482a 的取舍）
+   - 主色：电光橙（原暖橙提亮去灰）；数据色：电光青，用在进度、图表、数值强调
+   - 浅色：冷中性灰底 + 纯白卡，干净的科技感（原米色暖底会让橙色显脏）
+   - 数字统一走 --num 字体（iOS DIN Alternate），等宽、硬朗
+   所有页面只用 var() 取色；新增变量都带兜底值的用法见下方组件。
    ============================================================ */
 /* 浅色：默认、显式浅色、跟随系统（系统浅色时）共用 */
 page {
   /* 品牌色 */
-  --brand: #e9603a;
-  --brand-strong: #cf4f2b;
-  --brand-soft: #fdf0ea;
-  --brand-line: #f7d5c6;
-  --brand-grad-a: #e9603a;
-  --brand-grad-b: #f18a5f;
+  --brand: #ff5a1f;
+  --brand-strong: #e04a12;
+  --brand-soft: #fff0e8;
+  --brand-line: #ffd2bd;
+  --brand-grad-a: #ff5a1f;
+  --brand-grad-b: #ff8f3d;
+  --brand-glow: rgba(255, 90, 31, 0.28);
+
+  /* 数据强调色（电光青） */
+  --accent: #0aa6b8;
+  --accent-soft: #e2f6f8;
 
   /* 文字 */
-  --ink: #23201d;
-  --sub: #6b645c;
-  --muted: #9c948c;
-  --ph: #c3bab1;
+  --ink: #0e1117;
+  --sub: #4b5363;
+  --muted: #8a92a0;
+  --ph: #b9c0cb;
 
   /* 背景与线条 */
-  --bg: #f7f4f1;
+  --bg: #f2f4f7;
   --surface: #ffffff;
-  --line: #efe8e1;
-  --line-soft: #f5f0ea;
-  --fill: #f4efea;
+  --surface-2: #f7f8fa;
+  --line: #e4e7ec;
+  --line-soft: #eef0f3;
+  --fill: #eef1f5;
+
+  /* 主视觉卡（首页欢迎 / 个人卡）：两种模式都用深底，是整套界面的「门面」 */
+  --hero-a: #1a2030;
+  --hero-b: #0b0e15;
+  --hero-ink: #f5f7fa;
+  --hero-sub: #9aa4b5;
 
   /* 语义色 */
-  --ok: #2e9668;
-  --ok-soft: #e9f6ef;
-  --warn: #b9821c;
-  --warn-soft: #fbf2e1;
-  --danger: #c9433d;
-  --danger-soft: #fceceb;
+  --ok: #12a26a;
+  --ok-soft: #e4f6ee;
+  --warn: #c98a10;
+  --warn-soft: #fcf3df;
+  --danger: #e0443c;
+  --danger-soft: #fdeceb;
 
   /* 圆角与阴影 */
   --r-sm: 12rpx;
-  --r-md: 18rpx;
-  --r-lg: 24rpx;
+  --r-md: 20rpx;
+  --r-lg: 28rpx;
   --r-pill: 999rpx;
-  --shadow: 0 4rpx 20rpx rgba(35, 32, 29, 0.05);
-  --shadow-up: 0 -2rpx 12rpx rgba(35, 32, 29, 0.04);
+  --shadow: 0 6rpx 24rpx rgba(14, 17, 23, 0.06);
+  --shadow-up: 0 -4rpx 20rpx rgba(14, 17, 23, 0.06);
+  --card-border: rgba(14, 17, 23, 0.04);
+  --card-sheen: rgba(255, 255, 255, 0);
+
+  /* 数字字体：等宽、硬朗（iOS 有 DIN Alternate；安卓回落到系统无衬线） */
+  --num: 'DIN Alternate', 'DINAlternate-Bold', 'Helvetica Neue', 'Roboto', Arial, sans-serif;
+
+  /* 榜首名字 */
+  --champ-ink: #d9480f;
 
   background: var(--bg);
   color: var(--ink);
@@ -71,19 +92,37 @@ page {
 .feature-off .d { font-size: 26rpx; line-height: 1.7; color: var(--muted); }
 
 /* ---------- 容器 ---------- */
+/* 卡片：发丝描边 + 顶部一层极淡的高光（深色下才看得出，像玻璃边） */
 .card {
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--card-sheen), rgba(255, 255, 255, 0) 120rpx), var(--surface);
   border-radius: var(--r-lg);
-  padding: 28rpx;
+  padding: 30rpx;
   margin-bottom: 24rpx;
   box-shadow: var(--shadow);
+  border: 1rpx solid var(--card-border);
 }
 
+/* 分区标题：左侧一根渐变能量条 */
 .section-title {
-  font-size: 30rpx;
-  font-weight: 600;
+  position: relative;
+  font-size: 32rpx;
+  font-weight: 700;
   color: var(--ink);
-  margin: 8rpx 4rpx 20rpx;
+  margin: 12rpx 4rpx 20rpx;
+  padding-left: 20rpx;
+  letter-spacing: 0.5rpx;
+}
+.section-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 6rpx;
+  height: 28rpx;
+  margin-top: -14rpx;
+  border-radius: 6rpx;
+  background: linear-gradient(180deg, var(--brand-grad-b), var(--brand-grad-a));
+  box-shadow: 0 0 12rpx var(--brand-glow);
 }
 
 /* ---------- 布局工具 ---------- */
@@ -93,7 +132,11 @@ page {
 .mt { margin-top: 16rpx; }
 
 /* ---------- 文字 ---------- */
-.title { font-size: 32rpx; font-weight: 600; color: var(--ink); }
+.title { font-size: 32rpx; font-weight: 700; color: var(--ink); letter-spacing: 0.3rpx; }
+/* 数字：等宽硬朗字体（分数、名次、体测数值都用它） */
+.num { font-family: var(--num); font-variant-numeric: tabular-nums; letter-spacing: 0.5rpx; }
+/* 小号大写式眉标：卡片顶部的分类提示 */
+.eyebrow { font-size: 20rpx; font-weight: 700; letter-spacing: 4rpx; color: var(--muted); }
 .muted { color: var(--muted); font-size: 24rpx; }
 .price { color: var(--brand); font-weight: 600; }
 .empty { text-align: center; color: var(--muted); padding: 48rpx 0; }
@@ -101,14 +144,17 @@ page {
 /* ---------- 标签 ---------- */
 .tag {
   display: inline-block;
-  font-size: 22rpx;
-  padding: 2rpx 12rpx;
-  border-radius: var(--r-sm);
+  font-size: 21rpx;
+  font-weight: 600;
+  padding: 2rpx 14rpx;
+  border-radius: 8rpx;
   background: var(--fill);
   color: var(--sub);
   margin-right: 8rpx;
   line-height: 1.6;
+  letter-spacing: 0.5rpx;
 }
+.tag.cyan { background: var(--accent-soft); color: var(--accent); }
 .tag.orange { background: var(--brand-soft); color: var(--brand-strong); }
 .tag.green { background: var(--ok-soft); color: var(--ok); }
 .tag.red { background: var(--danger-soft); color: var(--danger); }
@@ -123,22 +169,25 @@ page {
   padding: 0 28rpx;
   border-radius: var(--r-pill);
   font-size: 26rpx;
-  background: var(--brand);
+  background: linear-gradient(135deg, var(--brand-grad-a), var(--brand-grad-b));
   color: #fff;
   border: none;
   line-height: 60rpx;
   margin: 0;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+  box-shadow: 0 8rpx 24rpx var(--brand-glow);
 }
 .btn::after { border: none; }
-.btn:active { background: var(--brand-strong); }
+.btn:active { background: var(--brand-strong); box-shadow: none; transform: scale(0.98); }
 .btn.ghost {
   background: var(--surface);
   color: var(--brand);
   border: 1rpx solid var(--brand-line);
+  box-shadow: none;
 }
 .btn.ghost:active { background: var(--brand-soft); }
-.btn.gray { background: var(--fill); color: var(--sub); }
+.btn.gray { background: var(--fill); color: var(--sub); box-shadow: none; }
 .btn.gray:active { background: var(--line); }
 .btn.block {
   display: flex;
@@ -174,8 +223,8 @@ page {
   border-radius: var(--r-sm);
 }
 .date-bar .d .w { font-size: 22rpx; color: var(--muted); }
-.date-bar .d .n { font-size: 32rpx; font-weight: 600; color: var(--ink); }
-.date-bar .d.on { background: var(--brand); }
+.date-bar .d .n { font-size: 34rpx; font-weight: 700; color: var(--ink); font-family: var(--num); }
+.date-bar .d.on { background: linear-gradient(135deg, var(--brand-grad-a), var(--brand-grad-b)); box-shadow: 0 6rpx 18rpx var(--brand-glow); }
 .date-bar .d.on .w,
 .date-bar .d.on .n { color: #fff; }
 
@@ -201,10 +250,12 @@ page {
 .stats { display: flex; margin-top: 16rpx; }
 .stats .s { flex: 1; text-align: center; }
 .stats .s .n {
-  font-size: 40rpx;
-  font-weight: 600;
+  font-size: 44rpx;
+  font-weight: 700;
   color: var(--ink);
   line-height: 1.2;
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 工具类 ---------- */
@@ -213,10 +264,12 @@ page {
   width: 70rpx;
   flex: none;
   text-align: center;
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 30rpx;
+  font-family: var(--num);
   color: var(--muted);
 }
-.rank-no.top { color: var(--brand); }
+.rank-no.top { color: var(--brand); text-shadow: 0 0 16rpx var(--brand-glow); }
 
 /* 左右留白（picker 并排时用） */
 .ml { margin-left: 20rpx; }
@@ -269,33 +322,116 @@ page {
 .empty.sm { padding: 24rpx 0; }
 
 /* ============================================================
+   榜首标记：只给第一名的名字加「皇冠 + TOP1」，其余和普通行一样
+   用在排行榜页 / 首页预览 / 竞赛实时排名 / 挑战榜：
+     <view class="list-item rank-row">
+       <text class="rank-no top">1</text>
+       <view class="champ-wrap">
+         <text class="champ-name">名字</text>
+         <text class="champ-badge">TOP1</text>
+       </view>
+     </view>
+   不加底色、不加奖牌、不放大字号——名字仍是列表字号，靠皇冠和 TOP1 徽章区分，
+   免得榜首那一行跟别的行长得完全不像，反而显得臃肿。
+   ============================================================ */
+.champ-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+/* 皇冠：金色小图标，一眼看出「榜首」 */
+.champ-wrap::before {
+  content: '';
+  flex: none;
+  width: 32rpx;
+  height: 27rpx;
+  margin-right: 8rpx;
+  background: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyMCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjIwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImMiIHgxPSIwIiB5MT0iMjAiIHgyPSIwIiB5Mj0iMCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2UwN2ExMiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2ZmYzQ0ZCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxwYXRoIGZpbGw9InVybCgjYykiIGQ9Ik0xLjQgNi4yIDMuOSAxNi40aDE2LjJMMjIuNiA2LjIgMTYuNiAxMCAxMiAzLjEgNy40IDEwWiIvPjxyZWN0IHg9IjMuNiIgeT0iMTcuMyIgd2lkdGg9IjE2LjgiIGhlaWdodD0iMi4yIiByeD0iMS4xIiBmaWxsPSJ1cmwoI2MpIi8+PC9zdmc+") no-repeat center / contain;
+}
+
+.champ-name {
+  position: relative;
+  display: inline-block;
+  z-index: 1;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--champ-ink);
+  /* 名字太长就省略，别把右侧成绩和 TOP1 挤出去（字号已回到列表字号，放宽一档） */
+  max-width: 260rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.champ-badge {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin-left: 8rpx;
+  padding: 2rpx 10rpx;
+  border-radius: var(--r-pill);
+  font-size: 19rpx;
+  font-weight: 800;
+  letter-spacing: 0.6rpx;
+  line-height: 1.45;
+  color: #fff;
+  background: linear-gradient(90deg, var(--brand-grad-b), var(--brand-grad-a));
+  box-shadow: 0 2rpx 10rpx var(--brand-glow);
+}
+
+/* 名字所在的整行（冠军名 + 「我」标签），避免窄屏挤压 */
+.name-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.name-line .tag { flex: none; }
+
+/* ============================================================
    深色模式：跟随系统
    所有页面都用 var() 取色，这里只覆盖变量即可整体切换。
    ============================================================ */
 @media (prefers-color-scheme: dark) {
   page {
-    --brand: #f0704a;
-    --brand-strong: #f58a68;
-    --brand-soft: rgba(240, 112, 74, 0.16);
-    --brand-line: rgba(240, 112, 74, 0.38);
-    --brand-grad-a: #ef6b45;
-    --brand-grad-b: #f28a60;
-    --ink: #ece8e4;
-    --sub: #b7afa6;
-    --muted: #948c84;
-    --ph: #6f6860;
-    --bg: #121110;
-    --surface: #1c1a18;
-    --line: #302d29;
-    --line-soft: #262320;
-    --fill: #262320;
-    --ok: #4bbd8b;
-    --ok-soft: rgba(75, 189, 139, 0.16);
-    --warn: #d8a33e;
-    --warn-soft: rgba(216, 163, 62, 0.16);
-    --danger: #e2685f;
-    --danger-soft: rgba(226, 104, 95, 0.16);
-    --shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.35);
-    --shadow-up: 0 -2rpx 12rpx rgba(0, 0, 0, 0.3);
+    --brand: #ff6a2b;
+    --brand-strong: #ff8a55;
+    --brand-soft: rgba(255, 106, 43, 0.14);
+    --brand-line: rgba(255, 106, 43, 0.40);
+    --brand-grad-a: #ff5a1f;
+    --brand-grad-b: #ff9a42;
+    --brand-glow: rgba(255, 106, 43, 0.38);
+    --accent: #35e0d0;
+    --accent-soft: rgba(53, 224, 208, 0.14);
+    --ink: #f2f4f7;
+    --sub: #aab1bd;
+    --muted: #707887;
+    --ph: #4b5260;
+    --bg: #0a0c10;
+    --surface: #14171e;
+    --surface-2: #1b1f28;
+    --line: #262b35;
+    --line-soft: #1e222b;
+    --fill: #1e222b;
+    --hero-a: #1d2333;
+    --hero-b: #0d1017;
+    --ok: #3ddc97;
+    --ok-soft: rgba(61, 220, 151, 0.14);
+    --warn: #f2b53d;
+    --warn-soft: rgba(242, 181, 61, 0.14);
+    --danger: #ff5c55;
+    --danger-soft: rgba(255, 92, 85, 0.15);
+    --shadow: 0 8rpx 28rpx rgba(0, 0, 0, 0.45);
+    --shadow-up: 0 -4rpx 20rpx rgba(0, 0, 0, 0.4);
+    --card-border: rgba(255, 255, 255, 0.06);
+    --card-sheen: rgba(255, 255, 255, 0.035);
+
+    /* 榜首名字 */
+    --champ-ink: #ffb38a;
   }
+
+
 }

@@ -40,10 +40,28 @@ Page({
     const id = (query || {}).id || ''
     this.setData({ id })
     this.load()
-    this.timer = setInterval(() => this.refresh(), 30000)
+  },
+
+  // 倒计时只在页面可见时跑：onShow 启动、onHide/onUnload 停掉，
+  // 避免反复进出页面时留下多个 interval（旧代码在 onLoad 建、onUnload 才清）
+  onShow() {
+    this.startTimer()
+  },
+
+  onHide() {
+    this.stopTimer()
   },
 
   onUnload() {
+    this.stopTimer()
+  },
+
+  startTimer() {
+    this.stopTimer()
+    this.timer = setInterval(() => this.refresh(), 30000)
+  },
+
+  stopTimer() {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
   },
@@ -126,7 +144,8 @@ Page({
     const mk = person => {
       const videos = all.filter(v => v.openid === person.openid).map(v => Object.assign({}, v, {
         // 本人可删自己的，裁判可删任意（已判定后只有管理员能删，服务端会再校验）
-        canDelete: !!(person.isMe || isRef),
+        // 归档后整场只读，不显示删除入口
+        canDelete: !!(person.isMe || isRef) && !c.archived,
         uploadedByName: v.uploadedBy === c.referee.openid
           ? '裁判代传'
           : (v.uploadedBy === person.openid ? '本人上传' : '')
@@ -204,6 +223,7 @@ Page({
     api.uploadVideo(file.tempFilePath, { duration: file.duration }).then(v => {
       if (v.compressed) wx.showToast({ title: '已按设定压缩后上传', icon: 'none' })
       payload.videoUrl = v.fileID
+      payload.videoThumb = v.thumbUrl || ''
       return api.call('submitChallengeVideo', payload, { silent: true }).then(() => {
         if (v.trimmed) {
           wx.showToast({ title: '第 ' + (index + 1) + ' 段按设定裁到 ' + v.keptSeconds + ' 秒', icon: 'none' })
@@ -238,6 +258,31 @@ Page({
         if (!r.confirm) return
         api.call('deleteChallengeVideo', { id }, { loading: '删除中' })
           .then(() => this.load())
+          .catch(err => wx.showToast({ title: err.message || '删除失败', icon: 'none' }))
+      }
+    })
+  },
+
+  // 管理员删除整场挑战（含视频/评论/媒体文件，不可恢复）
+  deleteChallenge() {
+    if (!this.data.c || !this.data.c.canDelete) return
+    const label = this.data.c.challenger.name + ' VS ' + this.data.c.opponent.name
+    wx.showModal({
+      title: '删除待确认挑战',
+      content: '确定删除「' + label + '」这场还没应战的挑战？\n删除后不可恢复。（只有还没人应战的待确认挑战可以删除）',
+      confirmText: '删除',
+      confirmColor: '#e64340',
+      success: r => {
+        if (!r.confirm) return
+        api.call('deleteChallenge', { id: this.data.id }, { loading: '删除中' })
+          .then(() => {
+            wx.showToast({ title: '已删除', icon: 'success' })
+            setTimeout(() => {
+              const pages = getCurrentPages()
+              if (pages.length > 1) wx.navigateBack()
+              else wx.redirectTo({ url: '/pages/challenges/list/list' })
+            }, 600)
+          })
           .catch(err => wx.showToast({ title: err.message || '删除失败', icon: 'none' }))
       }
     })

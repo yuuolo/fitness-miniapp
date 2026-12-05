@@ -7,6 +7,8 @@ Page({
     id: '',
     loaded: false,
     disabled: false,
+    isGame: false,
+    features: {},
     competition: null,
     ranking: [],
     myRank: null,
@@ -19,6 +21,7 @@ Page({
 
   onShow() {
     features.ensure().then(f => {
+      this.setData({ features: f })
       if (f.rank === false) {
         this.setData({ disabled: true, loaded: true })
         return
@@ -35,19 +38,30 @@ Page({
   load() {
     if (!this.data.id) return Promise.resolve()
     return api.call('competitionDetail', { id: this.data.id }).then(r => {
-      const ranking = (r.ranking || []).map(x => Object.assign(x, {
-        // 只有带视频的成绩才显示播放入口
-        hasVideo: !!x.videoUrl,
+      const isGame = r.competition.kind === 'game'
+      const unit = r.competition.unit
+      // 游戏赛的 value 是「竞赛期内新推进的层数」，真正打到第几层在 extra.floor
+      const decorate = x => {
+        const ex = x.extra || {}
+        const floor = Number(ex.floor) || 0
+        const kills = Number(ex.kills) || 0
+        return Object.assign(x, {
+          // 只有带视频的成绩才显示播放入口
+          hasVideo: !!x.videoUrl,
+          valueText: isGame ? '第 ' + floor + ' 层' : x.value + ' ' + unit,
+          subText: isGame
+            ? '本次 +' + x.value + ' 层 · ' + kills + ' 杀 · ' + x.recordedText
+            : x.recordedText + (x.note ? ' · ' + x.note : '')
+        })
+      }
+      const ranking = (r.ranking || []).map(x => decorate(Object.assign(x, {
         // 「我」标记在这里算好，避免 WXML 里对可能为 null 的对象取属性
-        isMe: !!(r.myRank && x.openid === r.myRank.openid),
-        valueText: x.value + ' ' + r.competition.unit
-      }))
-      const myEntries = (r.myEntries || []).map(x => Object.assign(x, {
-        hasVideo: !!x.videoUrl,
-        valueText: x.value + ' ' + r.competition.unit
-      }))
+        isMe: !!(r.myRank && x.openid === r.myRank.openid)
+      })))
+      const myEntries = (r.myEntries || []).map(decorate)
       this.setData({
         loaded: true,
+        isGame,
         competition: r.competition,
         ranking,
         myRank: r.myRank,

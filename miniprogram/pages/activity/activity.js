@@ -154,7 +154,7 @@ Page({
       title: '删除这条记录',
       content: '确定删除「' + name + '」吗？',
       confirmText: '删除',
-      confirmColor: '#e9603a',
+      confirmColor: '#ff5a1f',
       success: r => {
         if (!r.confirm) return
         api.call('deleteActivity', { id }, { silent: true }).then(() => {

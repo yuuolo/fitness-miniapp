@@ -26,7 +26,13 @@
     "pages/challenges/new/new",
     "pages/challenges/detail/detail",
     "pages/staff/challenges/challenges",
-    "pages/manual/manual"
+    "pages/manual/manual",
+    "pages/xiu/xiu",
+    "pages/trib/trib",
+    "pages/spells/spells",
+    "pages/mijing/mijing",
+    "pages/duel/duel",
+    "pages/bag/bag"
   ],
   "window": {
     "navigationBarBackgroundColor": "@navBgColor",
@@ -37,8 +43,8 @@
   },
   "tabBar": {
     "custom": true,
-    "color": "#8a8f99",
-    "selectedColor": "#e9603a",
+    "color": "#8a92a0",
+    "selectedColor": "#ff5a1f",
     "backgroundColor": "#ffffff",
     "list": [
       {
