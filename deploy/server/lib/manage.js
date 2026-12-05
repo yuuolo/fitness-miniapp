@@ -128,9 +128,6 @@ async function status() {
       appid: process.env.WX_APPID || '',
       hasSecret: !!process.env.WX_SECRET,
       miniprogramState: process.env.WX_MP_STATE || 'developer',
-      templates: {
-      },
-      shopAddress: process.env.SHOP_ADDRESS || '',
       publicBaseUrl: process.env.PUBLIC_BASE_URL || ''
     },
     cron: lastCron,
