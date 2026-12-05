@@ -1,0 +1,63 @@
+<view class="pg">
+  <view wx:if="{{d && d.me}}" class="head">
+    <view class="h-l">
+      <view class="h-rank">第 <text class="n">{{d.me.rank}}</text> 名</view>
+      <view class="h-name" bindtap="editName">{{d.me.name}} <text class="edit">改道号 ›</text></view>
+      <view class="h-sub">{{d.me.realmName}} · 本命 <text class="el" style="background:{{d.me.color}}">{{d.me.elem || '无'}}</text> · 胜 {{d.me.wins}} / 负 {{d.me.losses}} · 守住 {{d.me.defends}}</view>
+    </view>
+    <view class="h-r">
+      <view class="h-k">今日次数</view>
+      <view class="h-v">{{d.attempts.left}}<text class="h-s">/{{d.attempts.total}}</text></view>
+      <view class="h-w">灵石 {{d.wallet.stones}}</view>
+    </view>
+  </view>
+  <view wx:elif="{{d}}" class="head"><view class="h-sub">先打一次卡、有了修为，你的分身就会自动上斗法台。</view></view>
+
+  <view class="rule">挑战榜上同门的分身（由 AI 用对方携带的法术来打）。赢了：名次比你高就互换，并得灵石 {{d.rules.win}}（越阶 ×2）；输了不掉任何东西。本命五行 = 你携带法术里最多的那种，克制对方伤害 +30%。<text class="link" bindtap="goSpells">调整法术 ›</text></view>
+
+  <view class="tabs">
+    <view class="tb {{tab === 'fight' ? 'on' : ''}}" data-t="fight" bindtap="tapTab">挑战</view>
+    <view class="tb {{tab === 'top' ? 'on' : ''}}" data-t="top" bindtap="tapTab">排行</view>
+    <view class="tb {{tab === 'log' ? 'on' : ''}}" data-t="log" bindtap="tapTab">防守记录</view>
+  </view>
+
+  <view wx:if="{{tab === 'fight'}}" class="panel">
+    <view class="p-tip">只显示同境界和上下一个大境界的同门</view>
+    <view wx:if="{{d && !d.opponents.length}}" class="empty">附近境界还没有同门，过几天再来看看</view>
+    <view wx:for="{{d.opponents}}" wx:key="pid" class="row">
+      <text class="rk">{{item.rank}}</text>
+      <image wx:if="{{item.avatar}}" class="av" src="{{item.avatar}}" mode="aspectFill" />
+      <view wx:else class="av av-t">{{item.initial}}</view>
+      <view class="who">
+        <view class="nm">{{item.name}}</view>
+        <view class="sub">{{item.realmName}} · <text class="el" style="background:{{item.color}}">{{item.elem || '无'}}</text>
+          <text wx:if="{{item.edge === 'good'}}" class="tag good">你克它</text>
+          <text wx:if="{{item.edge === 'bad'}}" class="tag bad">它克你</text>
+          <text wx:if="{{item.crossTier}}" class="tag gold">越阶 ×2</text>
+          <text wx:if="{{item.canSwap}}" class="tag">可换位</text>
+        </view>
+      </view>
+      <view class="btn" data-pid="{{item.pid}}" bindtap="challenge">挑战</view>
+    </view>
+  </view>
+
+  <view wx:if="{{tab === 'top'}}" class="panel">
+    <view wx:for="{{d.top}}" wx:key="pid" class="row {{item.isMe ? 'me' : ''}}">
+      <text class="rk {{item.rank <= 3 ? 'top' : ''}}">{{item.rank}}</text>
+      <image wx:if="{{item.avatar}}" class="av" src="{{item.avatar}}" mode="aspectFill" />
+      <view wx:else class="av av-t">{{item.initial}}</view>
+      <view class="who">
+        <view class="nm">{{item.name}}<text wx:if="{{item.isMe}}" class="me-tag">我</text></view>
+        <view class="sub">{{item.realmName}} · <text class="el" style="background:{{item.color}}">{{item.elem || '无'}}</text> · 胜 {{item.wins}} · 守住 {{item.defends}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{tab === 'log'}}" class="panel">
+    <view wx:if="{{d && !d.log.length}}" class="empty">还没有人挑战过你的分身</view>
+    <view wx:for="{{d.log}}" wx:key="at" class="log {{item.held ? 'held' : ''}}">
+      <text class="lg-d">{{item.time}}</text>
+      <text class="lg-t">{{item.text}}</text>
+    </view>
+  </view>
+</view>
