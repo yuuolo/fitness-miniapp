@@ -34,7 +34,8 @@
     "pages/game/help/help",
     "pages/xiu/xiu",
     "pages/trib/trib",
-    "pages/spells/spells"
+    "pages/spells/spells",
+    "pages/mijing/mijing"
   ],
   "window": {
     "navigationBarBackgroundColor": "@navBgColor",

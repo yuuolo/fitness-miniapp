@@ -1,0 +1,34 @@
+<view class="pg">
+  <view wx:if="{{d}}" class="head">
+    <view>
+      <view class="h-k">今日秘境次数</view>
+      <view class="h-v">{{d.attempts.left}} <text class="h-s">/ {{d.attempts.total}}</text></view>
+    </view>
+    <view class="h-r">
+      <view class="h-tip">{{d.attempts.checkedIn ? '今天已打卡，多送了一次' : '今天打卡后再送一次'}}</view>
+      <view class="h-w">灵石 {{d.wallet.stones}} · 灵草 {{d.wallet.herbs}} · 残卷 {{d.wallet.scrolls}}</view>
+    </view>
+  </view>
+
+  <view wx:for="{{d.chapters}}" wx:key="n" class="ch {{item.unlocked ? '' : 'locked'}}" data-n="{{item.n}}" bindtap="open">
+    <image class="ch-bg" src="{{item.bgUrl}}" mode="aspectFill" />
+    <view class="ch-mask"></view>
+    <view class="ch-body">
+      <view class="ch-k">第 {{item.n}} 章 <text class="el" style="background:{{item.color}}">{{item.elem}}</text></view>
+      <view class="ch-name">{{item.name}}</view>
+      <view class="ch-sub">首领：{{item.bossName}}{{item.terrain === 'ice' ? ' · 冰面打滑、寒气池' : ''}}</view>
+      <view class="ch-foot">
+        <view class="stars"><text wx:for="{{item.starArr}}" wx:for-item="on" wx:key="index" class="star {{on ? 'on' : ''}}">★</text></view>
+        <text class="ch-go">{{item.unlocked ? (item.cleared ? '再闯 ›' : '进入 ›') : item.unlockName + '解锁'}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view wx:for="{{d.more}}" wx:key="n" class="more">
+    <text class="el" style="background:{{item.color}}">{{item.elem}}</text>
+    <text class="more-n">第 {{item.n}} 章 · {{item.name}}</text>
+    <text class="more-u">{{item.unlockName}}开放 · 制作中</text>
+  </view>
+
+  <view class="foot">秘境不给修为，境界只靠训练。秘境给的是灵石、灵草和法术残卷，<text class="link" bindtap="goSpells">去法术页 ›</text></view>
+</view>
