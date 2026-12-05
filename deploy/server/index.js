@@ -305,13 +305,13 @@ app.post('/api/upload', express.raw({ type: () => true, limit: UPLOAD_LIMIT }), 
     const kind = String(req.query.kind || '').toLowerCase()
     const cfg = limits.bytesOf(await limits.get())
     if (mime.indexOf('video/') === 0 || kind === 'video') {
-      if (bytes.length > cfg.maxVideoBytes) {
+      if (cfg.maxVideoBytes > 0 && bytes.length > cfg.maxVideoBytes) {
         return res.json({
           code: 400,
           msg: '视频约 ' + (bytes.length / 1024 / 1024).toFixed(1) + 'MB，超过 ' + cfg.maxVideoMB + 'MB 上限'
         })
       }
-    } else if (bytes.length > cfg.maxTotalBytes) {
+    } else if (cfg.maxTotalBytes > 0 && bytes.length > cfg.maxTotalBytes) {
       return res.json({
         code: 400,
         msg: '图片约 ' + (bytes.length / 1024 / 1024).toFixed(1) + 'MB，超过 ' + cfg.maxTotalMB + 'MB 上限'
@@ -1116,6 +1116,9 @@ ensureSchema()
           preq.on('error', () => socket.destroy())
           preq.end()
         })
+  if (status === 413) {
+    return res.status(413).json({ code: 413, msg: '文件太大，超过单次上传上限' })
+  }
       }
       srv.listen(PORT, () => console.log('listening on ' + PORT + ' (api + coop ws /ws)'))
     } catch (e) {
