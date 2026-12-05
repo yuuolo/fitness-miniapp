@@ -388,11 +388,18 @@ Page(Object.assign({}, memberSearch.mixin, {
         payload.openid = this.data.pickedMember._id
       }
       return api.call('postMoment', payload, { silent: true })
-    }).then(() => {
+    }).then(res => {
       wx.hideLoading()
       sfx.playSave()
-      wx.showToast({ title: '已发布' })
-      setTimeout(() => wx.navigateBack(), 600)
+      // 炼体宗：这条动态带来了修为（当天第一次打卡、周天奖励等）就提示一下
+      const gain = Number(res && res.xiuGain) || 0
+      if (gain > 0) {
+        wx.showToast({ title: '打卡成功，修为 +' + gain, icon: 'none', duration: 1600 })
+        setTimeout(() => wx.navigateBack(), 1200)
+      } else {
+        wx.showToast({ title: '已发布' })
+        setTimeout(() => wx.navigateBack(), 600)
+      }
     }).catch(err => {
       wx.hideLoading()
       this.setData({ submitting: false })

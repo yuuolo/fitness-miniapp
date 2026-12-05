@@ -28,6 +28,10 @@
       <button wx:if="{{m.canDelete}}" class="mini-btn gray" bindtap="remove">删除</button>
     </view>
     <view wx:if="{{posterOn}}" class="muted mt-sm">海报带这张动态的内容和专属小程序码，保存到相册后发朋友圈即可。</view>
+    <view wx:if="{{isStaff && xiuOn && m.media && m.media.length}}" class="muted mt-sm">
+      <text>{{m.xiuVoided ? '炼体宗：这条打卡已判为无效，不计修为。' : '炼体宗：不是真实训练的打卡可以判为无效，作者的修为会自动扣回。'}}</text>
+      <text class="link" bindtap="toggleXiuVoid">{{m.xiuVoided ? '撤销' : '判为无效打卡'}}</text>
+    </view>
     <view wx:if="{{isStaff && posterOn}}" class="muted mt-sm" bindtap="uploadPosterQr">
       <text class="link">上传小程序码</text>（个人主体未认证时微信不生成动态码，可在这里传一张后台下载的静态码）
     </view>

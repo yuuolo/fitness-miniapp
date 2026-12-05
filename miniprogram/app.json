@@ -31,7 +31,8 @@
     "pages/game/play/play",
     "pages/game/char/char",
     "pages/game/ach/ach",
-    "pages/game/help/help"
+    "pages/game/help/help",
+    "pages/xiu/xiu"
   ],
   "window": {
     "navigationBarBackgroundColor": "@navBgColor",

@@ -35,6 +35,21 @@
 
 
 
+      <!-- 炼体宗修炼卡：我的境界 / 再练几次突破 / 本周宗门名次（2.0 修仙版） -->
+      <view wx:elif="{{item.type === 'xiu' && features.xiuxian !== false}}" class="xiu-card" bindtap="goXiu">
+        <view class="xiu-por-wrap">
+          <image wx:if="{{xiu.portrait}}" class="xiu-por" src="{{xiu.portrait}}" mode="aspectFit" />
+        </view>
+        <view class="xiu-info">
+          <view class="xiu-k">炼体宗 · 我的境界</view>
+          <view class="xiu-realm">{{xiu ? xiu.fullName : '推算中…'}}</view>
+          <view class="xiu-bar"><view class="xiu-fill" style="width:{{xiu ? xiu.pct : 0}}%"></view></view>
+          <view class="xiu-hint">{{xiu ? xiu.hint : '训练和打卡都会涨修为'}}</view>
+          <view wx:if="{{xiu}}" class="xiu-week">本周修为 +{{xiu.weekGain}}{{xiu.weekRank ? ' · 宗门第 ' + xiu.weekRank + ' 名' : ''}}</view>
+        </view>
+        <view wx:if="{{xiu && xiu.levelUp}}" class="xiu-dot">{{xiu.first ? '入宗' : '突破'}}</view>
+      </view>
+
       <!-- 快捷入口 -->
       <view wx:elif="{{item.type === 'quick'}}" class="quick">
         <!-- 排行榜：六边形能力图 -->

@@ -58,7 +58,9 @@ Page({
     heroPoseKey: '',
     heroPoseName: '',
     heroFigSize: 78,
-    figureState: ''
+    figureState: '',
+    // 2.0 炼体宗修炼卡
+    xiu: null
   },
 
   // 首页挑战模块：待办数字 + 进行中预览
@@ -308,6 +310,7 @@ Page({
 
   // 按布局里实际出现的模块，只拉需要的附加数据
   loadExtras(hasBlock, feat) {
+    if (hasBlock.xiu && feat.xiuxian !== false) this.loadXiu()
     if (hasBlock.rank && feat.rank !== false) this.loadRank()
     else this.setData({ rankTop: [], rankMe: null, rankTotal: 0 })
 
@@ -322,6 +325,29 @@ Page({
     if (hasBlock.quick && feat.moments !== false && !hasBlock.moments) this.loadMoments()
   },
 
+  // 炼体宗修炼卡：境界、再练几次突破、本周名次（lite：不带明细）
+  loadXiu() {
+    return api.call('xiuMe', { lite: true }, { silent: true }).then(r => {
+      const st = r.status || {}
+      const wk = r.week || {}
+      this.setData({
+        xiu: {
+          fullName: st.fullName || '',
+          pct: st.pct || 0,
+          hint: st.hint || '',
+          portrait: st.art && st.art.portrait ? api.base() + st.art.portrait : '',
+          weekGain: wk.gain || 0,
+          weekRank: wk.rank || 0,
+          levelUp: !!r.levelUp,
+          first: !!(r.levelUp && r.levelUp.first)
+        }
+      })
+    }, () => {})
+  },
+
+  goXiu() {
+    wx.navigateTo({ url: '/pages/xiu/xiu' })
+  },
 
   // 快捷入口：拉自己的身体数据，算六边形能力图
   // 综合评分榜里我的名次（给快捷入口显示）
@@ -447,6 +473,7 @@ Page({
   goGame() {
     wx.navigateTo({ url: '/pages/game/game' })
   },
+
 
   goCompetitions() {
     wx.navigateTo({ url: '/pages/competitions/competitions' })

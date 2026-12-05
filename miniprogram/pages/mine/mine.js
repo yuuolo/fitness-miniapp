@@ -6,7 +6,8 @@ Page({
   data: {
     challengeBadge: 0,
     subscribeTickets: 0,
-    loaded: false, initialized: true, me: null, roleName: '', isStaff: false, blockedText: '', features: {}
+    loaded: false, initialized: true, me: null, roleName: '', isStaff: false, blockedText: '', features: {},
+    xiuName: ''
   },
 
   // 自定义 tabBar 的高亮：真机上组件的 pageLifetimes.show 不一定触发，
@@ -24,6 +25,8 @@ Page({
       // 微信提醒总闸关掉（或没有可提醒的业务）时不再请求票数
       if (f.notify === false || (f.rank === false && f.challenge === false)) this.setData({ subscribeTickets: 0 })
       else this.loadSubscribeTickets()
+      if (f.xiuxian === false) this.setData({ xiuName: '' })
+      else this.loadXiu()
     })
     this.syncTabBar()
     this.load()
@@ -100,6 +103,17 @@ Page({
 
   goGame() {
     wx.navigateTo({ url: '/pages/game/game' })
+  },
+
+  // 炼体宗：菜单右侧显示当前境界
+  loadXiu() {
+    api.call('xiuMe', { lite: true }, { silent: true }).then(r => {
+      this.setData({ xiuName: (r && r.status && r.status.fullName) || '' })
+    }, () => {})
+  },
+
+  goXiu() {
+    wx.navigateTo({ url: '/pages/xiu/xiu' })
   },
 
   goStaff() {
