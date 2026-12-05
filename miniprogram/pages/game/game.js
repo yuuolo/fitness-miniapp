@@ -6,7 +6,12 @@
 // 为什么是二维码：本号是个人主体，微信不允许配置业务域名，web-view 永久不可用
 // （官方限制，与配置无关）。长按识别二维码是在微信内打开 H5 的唯一合规路径。
 // 若将来主体变更为企业/个体户，把 CAN_WEBVIEW 改成 true 即可恢复页内直开。
+//
+// 1.8.1：首页新增「进行中的房间」「角色与荣誉」。
+//   房间列表走 coop.observe() —— 只连 WebSocket 收服务端推送的 rooms，不建房、
+//   不入房，因此不占房间席位、不影响人数上限，也不参与战斗中继。
 const api = require('../../utils/api')
+const { createCoop } = require('./engine/coop')
 
 const CAN_WEBVIEW = false
 
@@ -20,7 +25,14 @@ Page({
     tokenLeft: 0,         // 票据剩余秒数
     expired: false,
     err: '',
-    busy: false
+    busy: false,
+    // 1.8.1：进行中的房间
+    rooms: [],            // 服务端 publicRooms()
+    roomMax: 0,           // 0 = 不限人数
+    roomsState: 'loading',// loading | ok | off
+    roomsErr: '',
+    // 1.8.1：角色与荣誉摘要
+    honor: null           // { power, bodyScore, achPoints, achUnlocked, achTotal }
   },
 
   onLoad() {
@@ -34,12 +46,115 @@ Page({
     } else if (this.data.stage === 'intro' && this.data.url) {
       this.tick()
     }
+    // 每次回到首页重连观察者并刷新荣誉摘要（跳去战斗/档案页时 onHide 会断链）
+    this.startObserver()
+    this.loadHonor()
+  },
+
+  onHide() {
+    this.stopObserver()
   },
 
   onUnload() {
     if (this._timer) clearInterval(this._timer)
+    if (this._roomsTimer) clearInterval(this._roomsTimer)
+    this.stopObserver()
   },
 
+  // ---------- 1.8.1：进行中的房间（只读观察者连接） ----------
+  startObserver() {
+    if (this._obs) return
+    this.setData({ roomsState: 'loading', roomsErr: '' })
+    const hooks = {
+      onRooms: (rooms, max) => {
+        const list = (rooms || []).slice()
+          .sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0) || String(a.code).localeCompare(String(b.code)))
+        this.setData({ rooms: list, roomMax: Number(max) || 0, roomsState: 'ok', roomsErr: '' })
+      },
+      onDown: () => {
+        // 观察者断线：不自动制造房间，标记后由「刷新」重连
+        this._obs = null
+        this.setData({ roomsState: 'off', roomsErr: '房间列表连接已断开' })
+      },
+      onErr: msg => {
+        this._obs = null
+        this.setData({ roomsState: 'off', roomsErr: msg || '房间列表暂不可用' })
+      }
+    }
+    try {
+      this._obs = createCoop({
+        request: a => api.call(a.action, a.data || {}, { silent: true }),
+        wsBase: api.base(),
+        getSession: () => null,   // 小程序用 gameTokenMint 签票，不走 H5 session
+        hooks
+      })
+      this._obs.observe().catch(e => {
+        // 连接失败/超时也要把半开的 socket 收掉，避免遗留空连接
+        try { this._obs && this._obs.drop() } catch (_) {}
+        this._obs = null
+        this.setData({ roomsState: 'off', roomsErr: (e && e.message) || '房间列表暂不可用' })
+      })
+    } catch (e) {
+      this._obs = null
+      this.setData({ roomsState: 'off', roomsErr: '房间列表暂不可用' })
+    }
+    // 兜底定时刷新：房间增减服务端已主动广播，这里只防代理丢帧
+    if (this._roomsTimer) clearInterval(this._roomsTimer)
+    this._roomsTimer = setInterval(() => {
+      if (this._obs) { try { this._obs.listRooms() } catch (e) {} }
+    }, 20000)
+    if (this._roomsTimer.unref) this._roomsTimer.unref()
+  },
+
+  stopObserver() {
+    if (this._roomsTimer) { clearInterval(this._roomsTimer); this._roomsTimer = null }
+    if (this._obs) {
+      try { this._obs.drop() } catch (e) {}
+      this._obs = null
+    }
+  },
+
+  refreshRooms() {
+    if (this._obs) {
+      try { this._obs.listRooms(); return } catch (e) {}
+    }
+    this.startObserver()
+  },
+
+  // 首页点「申请加入」：带房号进战斗页，引擎建房后会自动向房主发起一次性许可申请
+  tapJoinRoom(e) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const code = String(ds.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4)
+    if (!code) return
+    this.stopObserver()
+    wx.navigateTo({ url: '/pages/game/play/play?coop=' + code })
+  },
+
+  // ---------- 1.8.1：角色与荣誉摘要 ----------
+  loadHonor() {
+    Promise.all([
+      api.call('wardrobeBoard', {}, { silent: true }).catch(() => null),
+      api.call('achBoard', {}, { silent: true }).catch(() => null)
+    ]).then(([w, a]) => {
+      if (!w && !a) return    // 两个都拿不到就不显示摘要，入口按钮仍然可用
+      const mine = (w && (w.rows || []).find(r => r.mine)) || null
+      const body = a && a.body ? Math.round(Number(a.body.score) || 0) : 0
+      this.setData({
+        honor: {
+          power: mine ? Math.round(Number(mine.score) || 0) : 0,
+          bodyScore: mine ? Math.round(Number(mine.bodyScore) || 0) : body,
+          achPoints: Math.round(Number(a && a.points) || 0),
+          achUnlocked: Number(a && a.unlockedCount) || 0,
+          achTotal: Number(a && a.total) || 0
+        }
+      })
+    }).catch(() => {})
+  },
+
+  tapChar() { wx.navigateTo({ url: '/pages/game/char/char' }) },
+  tapAch() { wx.navigateTo({ url: '/pages/game/ach/ach' }) },
+
+  // ---------- 二维码票据（原有逻辑） ----------
   mint() {
     if (this.data.busy) return
     this.setData({ busy: true, err: '', expired: false })
@@ -75,7 +190,12 @@ Page({
 
   // 原生战斗页（推荐入口）：直接用小程序登录态，不需要票
   goPlay() {
+    this.stopObserver()
     wx.navigateTo({ url: '/pages/game/play/play' })
+  },
+
+  tapHelp() {
+    wx.navigateTo({ url: '/pages/game/help/help' })
   },
 
   toggleQr() {

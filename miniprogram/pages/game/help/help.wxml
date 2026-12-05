@@ -1,0 +1,125 @@
+<!-- 炼体者 · 玩法说明（独立文档页）
+     界面上所有说明性小字统一收进这里，房间 / 结算 / 入口页共用一个帮助入口 -->
+<view class="doc">
+  <scroll-view scroll-y class="doc-scroll" show-scrollbar="{{false}}">
+
+    <view class="cover">
+      <view class="cover-k">LIANTIZHE · GUIDE</view>
+      <view class="cover-t">📖 玩法说明</view>
+      <view class="cover-s">炼体者 · 身体数据驱动的 Roguelike 即时合作闯关</view>
+    </view>
+
+    <!-- 01 -->
+    <view class="ch">
+      <view class="ch-h"><text class="ch-n">01</text><text class="ch-t">关于炼体者</text></view>
+      <view class="p">用你的体测与力量成绩换算战力，一层层往上打的闯关游戏。每 5 层出现首领，清场后进入下一层，地图、障碍与掉落每局重掷。</view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">游戏<text class="hl">只读身体数据，不回写</text>；体测或力量成绩更新后，下一层立刻变强。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">进游戏<text class="hl">自动创建房间并直接开打</text>，不再需要选择单人 / 合作，也没有开局前的等待。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">合作是<text class="hl">即时</text>的：没有暂停按钮，队友的动作与房间进度始终在推进；切到后台时画面会技术性冻结，回来自动续上。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">进度自动云存档：换层、切后台、离开页面时写入，阵亡后本局进度清空；捡到的装备、武器、外观不会丢，会存进永久仓库。数据链路分真实数据 / 模拟数据 / 本地体态三种，房间面板会标明当前来源。</text></view>
+    </view>
+
+    <!-- 02 -->
+    <view class="ch">
+      <view class="ch-h"><text class="ch-n">02</text><text class="ch-t">身体数据怎么折算</text></view>
+      <view class="kv">
+        <view class="kv-r"><text class="kv-k">攻击</text><text class="kv-v">← 相对力量分</text></view>
+        <view class="kv-r"><text class="kv-k">生命</text><text class="kv-v">← BMI 分</text></view>
+        <view class="kv-r"><text class="kv-k">回复 / 亲和</text><text class="kv-v">← 体脂率 + 三大项</text></view>
+        <view class="kv-r"><text class="kv-k">起始层</text><text class="kv-v">← 段位 LV</text></view>
+      </view>
+      <view class="p">综合评分 = 体脂 40 + 相对力量 40 + BMI 20，缺项按比例归一化；相对力量取卧推 / 深蹲 / 硬拉 1RM 合计除以体重，1RM 用 Epley 公式估算。</view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">段位越高，起始层越高；排行榜前列会员会化作「幽灵会员怪」进入关卡，世界强度随之提升。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">每进入新一层会重新拉取一次身体数据；攻击与生命只由身体数据决定，装备词缀叠加在基础属性上。<text class="hl">已取消结晶和用结晶升级永久属性的机制</text>。</text></view>
+    </view>
+
+    <!-- 03 -->
+    <view class="ch">
+      <view class="ch-h"><text class="ch-n">03</text><text class="ch-t blue">合作房间：默认建房与一次性许可</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">一进游戏就<text class="hl">自动建房并开打</text>，房主无需点任何「创建房间 / 开始合作」按钮。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">点 HUD 上的「👥 房间」打开房间面板，可看到<text class="hl">所有正在进行中的房间</text>（房主、在线人数、当前层、是否已开局），点「申请加入」即可。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">不用进游戏也能看：在<text class="hl">炼体者首页</text>「🔍 进行中的房间」直接浏览，点「申请加入」会带着房号进游戏自动发起申请，无需手输房号。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">小程序<text class="hl">首页的「炼体者」预览格子</text>也会直接露头几个进行中的房间，点房间同样带房号进游戏申请加入；这里的列表是只读的，不建房、不占席位。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">加入需要<text class="hl">房主批准一次</text>：房主在房间面板会收到申请单，批准 / 拒绝都只需点一下；批准后申请方自动进房并直接开打。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">授权按会员记住，<text class="hl">同一房间以后断线重连、退出再进都不用再申请</text>；房间解散后重建才需要重新批准。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">房间人数上限由后台设置（0 = 不限），不再写死 6 人；场地按人数缩放，人数越多地图越大。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">断线、切后台或房主离线，<text class="hl">30 分钟内</text>回来即可原位重进并继续战斗，房主身份与层数保留；<text class="hl">切回前台会自动重连</text>，一般不用手动点「回到上次房间」。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">房主掉线约 10 秒后，在线队友可以继续推进下一层，不会整队卡住；房主断线满 <text class="hl">2 分钟</text>才会把房主交给在线队友，原房主之后回来变普通成员，但房间与进度都还在。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">房间面板里可「📤 邀请微信好友」发分享卡片；好友点卡片会自动向房主发起申请，<text class="hl">不用手动输入房号</text>。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">房间连接异常时游戏会转入本地练习并明确提示，可在房间面板点「重新建房」重试；这只是异常兜底，不是单独的开局模式。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t"><text class="hl">画面以房主为准</text>：同一层的怪物种类 / 位置 / 血量、障碍布局、地图尺寸与层数都由房主统一广播，队友看到的是<text class="hl">同一批怪、同一张地图</text>。队友自身位置约 0.1~0.2 秒平滑跟随，因此两侧会有极短延迟，但不再是各打各的。</text></view>
+    </view>
+
+    <!-- 04 -->
+    <view class="ch">
+      <view class="ch-h"><text class="ch-n">04</text><text class="ch-t">操作与手势</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">屏幕任意位置按住拖动 = 移动摇杆（左侧更顺手）。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">支持多点触控：方向手指按着的同时，可以点右下「跳」「主手技能」「副手技能」。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">跳跃和部分技能可带方向：先给方向，再触发。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">HUD 左侧第二个胶囊「👥 房间」打开房间面板，旁边的 🔊 切换静音，‹ 返回；<text class="hl">右上角完全空出给微信胶囊，没有其他按钮</text>。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">角色会随走位<text class="hl">朝上下左右四个方向转身</text>：向上走看到的是背面（后脑勺，没有五官），左右为水平镜像（与正面同款画法），转身瞬间有轻微挤压，不会生硬翻转。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">🎒 打开行李包查看 / 穿戴装备；包内列表可上下滚动。包下方是 📦 仓库（跨局永久保存，60 格）：包满的掉落、换下的旧件、每局结束时包里剩的东西都会自动存进去，可「取出到包」或「丢弃」。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">怪物残血时有几率恐惧逃跑，也会贴身绕游，不会站着不动；狂暴模式下追击更快、几乎不恐惧。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">怪物数量、逐批 / 一次全出、首领体积、伤害基数都由后台配置，下一层生效；逐批登场不会打乱队友间的击杀归属。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">有<text class="hl">背景音乐</text>：普通层是暗黑氛围曲，每 5 层首领登场自动切成<text class="hl">紧张版 BGM</text>，打完首领回到普通曲；🔊 一键静音，切后台暂停、回来自动续上。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">首领登场会在屏幕上部放<text class="hl">大字广播</text>：普通首领金色，榜首镜像 / 榜单幽灵护法等特殊 Boss 用红色警示并标出名字与分数，几秒后自动收起，不挡操作。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">提示条固定在 HUD 下方，<text class="hl">最多 2 条且只显示一行</text>；一连爆出多件装备也不会糊住下半屏，详细属性去 🎒 背包里看。</text></view>
+    </view>
+
+    <!-- 05 -->
+    <view class="ch">
+      <view class="ch-h"><text class="ch-n">05</text><text class="ch-t">装备与背包</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">5 个部位：头 / 身 / 手 / 腰 / 腿，每个部位穿一件。捡到的装备如果部位空着或评分更高，会自动穿上，换下的旧件回包。同一流派（装备名前缀）穿 3 件激活套装加成，5 件翻倍。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">普通怪掉落装备的概率很低；首领必掉武器、幽灵会员必掉装备，作为保底。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">点包内装备穿上，点已穿的槽位收回；「全部存仓库」把包里的东西整包存进仓库，不会删除。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">武器和装备一样<text class="hl">跨局持久化</text>：主手 / 副手武器会写进角色档案，下次进游戏自动穿戴；离线时先存本机。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">可<text class="hl">双持</text>：包内武器点「装主手 / 装副手」分别装备，副手自带一个独立技能与独立冷却；副手词缀按 50% 计入属性，点副手武器条可卸下。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">包内武器同时给出<text class="hl">主手 / 副手两行比较</text>：分别显示装到该手后的评分增减，副手按 50% 折算、空位时提示「装上即得分」，决定装哪只手前就能看清收益。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">换上武器后，<text class="hl">主手技能名 / 图标 / 冷却立即跟着变</text>，<text class="hl">副手也一样</text>：副手技能按钮的图标显示副手自己那把武器的技能，不会串成主手或「剑气斩」；副手空着时按钮显示「＋」空位占位，不会误显示成别的武器。重新开局、「再次进入」或重新建房也会<text class="hl">保留你刚选的武器</text>，不会退回上一把。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">装备名称带流派前缀（健身狂人 / 武术大师等），外观由算法实时渲染并随手臂挥动；<text class="hl">装备只改外观，不改身形</text>。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t"><text class="hl">五官时装</text>：眼睛 / 眉毛 / 鼻子 / 嘴型 / 胡须 / 发型 都能像装备一样从怪物身上捡到（首领必掉一件）。点包内条目「穿上」<text class="hl">立即出现在角色脸上</text>；背包里已穿的外观标签点一下即可卸下。纯外观，不加战力，会随角色档案保存。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">角色评分 = 主手评分 + 副手评分（按 50% 计）+ 部位评分，每把武器自带专属技能；健身包 / 大背包可扩容，集齐 4 个大背包激活隐藏天赋【乾坤袋】。</text></view>
+    </view>
+
+    <!-- 06 -->
+    <view class="ch">
+      <view class="ch-h"><text class="ch-n">06</text><text class="ch-t">成长与荣誉</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">战力成长只来自身体数据、局内训练增益、装备与武器。每 2 层弹出「训练选择」三选一（单人暂停选择，合作局自动挑选），稀有卡带连击、爆裂、横扫、护盾等机制，可叠加升级；<text class="hl">没有结晶银行，也没有用结晶加点的永久天赋树</text>。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t"><text class="hl">炼体者首页「📇 角色与荣誉」</text>会直接显示战力、身体评分、成就进度与成就点摘要，并可一键进入角色档案或成就排行，不必先开一局游戏。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">角色档案：查看装备与战斗数值，与其他会员对比。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">成就 26 项，分里程 / 战斗 / 装备 / 合作 / 身体 / 坚持 / 隐藏 7 类，隐藏成就解锁前打码。</text></view>
+      <view class="li"><text class="li-d">·</text><text class="li-t">6 个榜单：最高层数、总击杀、成就点、屠魔数、合作局数、最高战力。</text></view>
+    </view>
+
+    <!-- 07 -->
+    <view class="ch">
+      <view class="ch-h"><text class="ch-n">07</text><text class="ch-t blue">常见问题</text></view>
+      <view class="q">
+        <view class="q-t">加入别人的房间一直显示「等待房主批准」</view>
+        <view class="q-a">需要房主在「👥 房间」面板里点「批准」；如果房主暂时离线，稍后再试即可。批准过一次后，之后再进同一房间不用再申请。</view>
+      </view>
+      <view class="q">
+        <view class="q-t">和队友看到的怪不一样 / 画面不同步</view>
+        <view class="q-a">已改为房主权威：进层时房主下发这一层的完整怪物与障碍，之后每 0.1 秒同步一次怪物位置与血量，队友端只做平滑跟随，不再各自随机刷怪。刚加入或断线重连时最多 2 秒会自动对齐到房主的当前层；队友本人约有 0.1~0.2 秒的平滑延迟，属正常表现。</view>
+      </view>
+      <view class="q">
+        <view class="q-t">去到下一层提示「数据同步失败」</view>
+        <view class="q-a">重进游戏即可，云端存档不会丢；持续出现请检查网络后重新登录。</view>
+      </view>
+      <view class="q">
+        <view class="q-t">房主离线回来怎么回房间</view>
+        <view class="q-a">房间面板点「回到上次房间」，直接接着原层数开打，不需要重新建房，也不用再走一次许可。</view>
+      </view>
+      <view class="q">
+        <view class="q-t">为什么 H5 版要用二维码</view>
+        <view class="q-a">本小程序为个人主体，微信不开放业务域名，页内网页容器不可用。需长按识别二维码，在微信内置浏览器打开；识别不出时：保存到相册 → 微信「扫一扫」→ 右上角相册 → 选中这张二维码。票据 5 分钟有效、一次性、仅限本人。</view>
+      </view>
+    </view>
+
+    <view class="end">— 完 —</view>
+  </scroll-view>
+
+  <view class="doc-foot">
+    <view class="btn-main" bindtap="back">返回</view>
+  </view>
+</view>

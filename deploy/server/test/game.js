@@ -122,6 +122,12 @@ async function main() {
     '过期', '损坏的会话被拒绝'
   )
 
+  // 原生小程序端引擎用 'native-login' 占位满足内部守卫：不像会话令牌（无签名段）
+  // → 不走会话校验，回落 wx code 老路径（否则每层 refreshData/cloudSave 必失败）
+  assert.strictEqual(await game.openidFor('gameSnapshot', { session: 'native-login' }), null,
+    '占位 session 不走会话校验，回落 wx code')
+  ok('原生端占位 session（native-login）被忽略，回落 wx code 路径')
+
   // ---------- 4. 快照与 since 短路 ----------
   const before = await fingerprint()
   const snap = await game.gameSnapshot({ me, data: { session: ex.session } })
@@ -147,6 +153,40 @@ async function main() {
   assert.strictEqual(changed.changed, true)
   assert.ok(changed.version > snap.version, '新成绩 → 版本戳前进')
   ok('录入新力量成绩后版本戳前进（下一层重算天赋）')
+
+  // ---------- 4.5 游戏设置：装备穿戴上限 + 人物外观精简 ----------
+  assert.strictEqual(changed.gearCap, 5, '缺省 gearCap = 5（5 个部位）')
+  assert.strictEqual(changed.gearVis, 'simple', '缺省 gearVis = simple（只画 6 件大件）')
+  const set5 = await game.gameSettingsSet({ gearCap: 5 })
+  assert.strictEqual(set5.gearCap, 5)
+  const snap5 = await game.gameSnapshot({ me, data: { session: ex.session } })
+  assert.strictEqual(snap5.gearCap, 5, '快照下发后台设置的上限')
+  ok('游戏设置：装备上限后台可调并随快照下发')
+  await expectReject(
+    () => game.gameSettingsSet({ gearCap: 6 }),
+    '1~5', '超范围上限被拒绝'
+  )
+  // 局内（带 since）也要拿到新设置：保存设置必须让版本号变化
+  const cfgBase = await game.gameSnapshot({ me, data: { session: ex.session } })
+  const cfgSame = await game.gameSnapshot({ me, data: { session: ex.session, since: cfgBase.version } })
+  assert.strictEqual(cfgSame.changed, false)
+  await new Promise(r => setTimeout(r, 5))
+  await game.gameSettingsSet({ monCount: 40 })
+  const cfgAfter = await game.gameSnapshot({ me, data: { session: ex.session, since: cfgBase.version } })
+  assert.strictEqual(cfgAfter.changed, true, '保存游戏设置后局内快照 changed:true')
+  assert.strictEqual(cfgAfter.mon.count, 40, '局内快照带上新怪物数量')
+  ok('保存游戏设置后，局内下一层即拿到新设置（不用退出重进）')
+  await game.gameSettingsSet({ monCount: 0 })
+  const setFull = await game.gameSettingsSet({ gearVis: 'full' })
+  assert.strictEqual(setFull.gearVis, 'full')
+  const snapFull = await game.gameSnapshot({ me, data: { session: ex.session } })
+  assert.strictEqual(snapFull.gearVis, 'full', '快照下发外观模式')
+  ok('游戏设置：人物装备外观 精简/完整 可切换')
+  await expectReject(
+    () => game.gameSettingsSet({ gearVis: 'xxx' }),
+    'simple', '非法外观模式被拒绝'
+  )
+  await game.gameSettingsSet({ gearCap: 5, gearVis: 'simple' })   // 还原，避免影响其他测试
 
   // ---------- 5. 存档乐观锁 ----------
   const put1 = await game.gameSavePut({ me, data: { session: ex.session, save: { bestFloor: 7 }, version: 0 } })

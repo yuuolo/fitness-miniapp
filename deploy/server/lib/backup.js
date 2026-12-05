@@ -25,6 +25,9 @@ const TABLES = [
   // 挑战相关：按外键顺序排（challenges 先于 videos/comments，comments 先于 likes）
   'challenges', 'challenge_videos', 'challenge_comments', 'challenge_comment_likes',
   'notify_subscriptions',
+  // 游戏：云存档进度 + 角色档案 + 成就与排行榜（race_results/race_runs 为已下线周赛的历史成绩，一并备份）
+  'game_saves', 'race_results', 'race_runs', 'member_wardrobe',
+  'member_achievements', 'game_stats', 'game_runs',
   'config'
 ]
 

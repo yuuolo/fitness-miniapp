@@ -319,3 +319,91 @@ create table if not exists game_saves (
   version    int not null default 1,
   updated_at bigint not null default 0
 );
+
+-- ---------- 角色档案（装备衣柜）：游戏内穿戴的持久化 + 会员间角色对比 ----------
+create table if not exists member_wardrobe (
+  openid     text primary key,
+  eq         jsonb not null default '[]'::jsonb,   -- 已穿装备（≤12 件，词缀/颜色/评分）
+  weapon     text  not null default '',            -- 主手武器名（展示用，兼容旧客户端）
+  weapons    jsonb not null default '{}'::jsonb,   -- 双持武器档案 {main:{kind,rar,bon}, off:{...}|null}
+  score      int   not null default 0,             -- 战力评分（主手+副手50%+部位）
+  updated_at bigint not null default 0
+);
+
+-- 1.7.0 幂等迁移：老库补列（ensureSchema 每次启动执行，可重复运行）
+alter table member_wardrobe add column if not exists weapons jsonb not null default '{}'::jsonb;
+-- 1.9.7：五官时装（已穿造型 {slot:id}）与仓库（跨局永久保存的未穿物品，≤60 件）
+alter table member_wardrobe add column if not exists look  jsonb not null default '{}'::jsonb;
+alter table member_wardrobe add column if not exists stash jsonb not null default '[]'::jsonb;
+
+-- ---------- 周赛（异步步赛 M-R1）：统一种子竞速成绩 ----------
+-- id = openid:week；每周一 00:00（北京时间）轮换期号，只保留每人当期最佳一条
+create table if not exists race_results (
+  id           text primary key,
+  openid       text not null,
+  week         int  not null,
+  floor        int  not null,                      -- 到达层数
+  kills        int  not null,
+  duration_ms  bigint not null,
+  score        int  not null,                      -- 服务端计算 floor*10000 + kills*50
+  created_at   bigint not null,
+  updated_at   bigint not null
+);
+create unique index if not exists uq_race_member_week on race_results (openid, week);
+create index if not exists idx_race_board on race_results (week, floor desc, kills desc, duration_ms asc);
+
+-- ---------- 周赛 M-R2：一局一票（runId 去重） ----------
+create table if not exists race_runs (
+  run_id       text primary key,
+  openid       text not null,
+  week         int  not null,
+  floor        int  not null,
+  kills        int  not null,
+  duration_ms  bigint not null,
+  created_at   bigint not null
+);
+create index if not exists idx_race_runs_member on race_runs (openid, week);
+
+-- ---------- 炼体者成就与排行榜 ----------
+-- 成就解锁：id = openid:成就 id；progress 为计数型成就的当前值，达标即写 unlocked_at
+create table if not exists member_achievements (
+  id          text primary key,
+  openid      text not null,
+  ach         text not null,
+  progress    int  not null default 0,
+  unlocked_at bigint not null default 0,
+  updated_at  bigint not null default 0
+);
+create index if not exists idx_ach_member on member_achievements (openid);
+create index if not exists idx_ach_unlocked on member_achievements (ach, unlocked_at desc);
+
+-- 跨局累计统计（排行榜数据源）：每次局末上报后累加/取最大
+create table if not exists game_stats (
+  openid       text primary key,
+  best_floor   int    not null default 0,
+  total_kills  int    not null default 0,
+  boss_kills   int    not null default 0,
+  runs         int    not null default 0,
+  coop_runs    int    not null default 0,
+  coop_max     int    not null default 0,
+  max_gear     int    not null default 0,
+  best_power   int    not null default 0,
+  play_days    int    not null default 0,
+  last_day     text   not null default '',   -- 北京时间 YYYY-MM-DD，用于去重计天
+  best_floor_at bigint not null default 0,
+  updated_at   bigint not null default 0
+);
+create index if not exists idx_stats_floor on game_stats (best_floor desc, best_floor_at asc);
+create index if not exists idx_stats_kills on game_stats (total_kills desc);
+
+-- 局记录：runId 主键去重，同一局重复上报只结算一次（防刷）
+create table if not exists game_runs (
+  run_id     text primary key,
+  openid     text not null,
+  floor      int  not null default 0,
+  kills      int  not null default 0,
+  boss       int  not null default 0,
+  coop       int  not null default 0,
+  created_at bigint not null
+);
+create index if not exists idx_game_runs_member on game_runs (openid, created_at desc);

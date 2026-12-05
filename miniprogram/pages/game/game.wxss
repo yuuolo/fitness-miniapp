@@ -14,7 +14,7 @@ page {
 /* ---------- 标题区 ---------- */
 .hero {
   position: relative;
-  padding: 40rpx 0 32rpx;
+  padding: 40rpx 0 48rpx;
 }
 
 .halo {
@@ -27,13 +27,6 @@ page {
   background: radial-gradient(circle, rgba(233, 96, 58, 0.35) 0%, rgba(233, 96, 58, 0) 68%);
 }
 
-.kicker {
-  position: relative;
-  font-size: 22rpx;
-  letter-spacing: 2rpx;
-  color: #b98a6a;
-}
-
 .title {
   position: relative;
   margin-top: 12rpx;
@@ -42,75 +35,6 @@ page {
   letter-spacing: 8rpx;
   color: #f6efe8;
   text-shadow: 0 8rpx 32rpx rgba(233, 96, 58, 0.45);
-}
-
-.sub {
-  position: relative;
-  margin-top: 16rpx;
-  font-size: 26rpx;
-  line-height: 1.6;
-  color: #9c948c;
-}
-
-.pills {
-  display: flex;
-  flex-wrap: wrap;
-  margin: 8rpx 0 32rpx;
-}
-
-.pill {
-  margin: 0 16rpx 16rpx 0;
-  padding: 8rpx 20rpx;
-  border-radius: 999rpx;
-  border: 1rpx solid rgba(233, 96, 58, 0.4);
-  background: rgba(233, 96, 58, 0.12);
-  color: #f0a184;
-  font-size: 22rpx;
-}
-
-/* ---------- 折算说明 ---------- */
-.card {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1rpx solid rgba(255, 255, 255, 0.08);
-  border-radius: 24rpx;
-  padding: 12rpx 28rpx 20rpx;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20rpx 0;
-  border-bottom: 1rpx solid rgba(255, 255, 255, 0.06);
-}
-
-.row:last-of-type {
-  border-bottom: none;
-}
-
-.k {
-  font-size: 28rpx;
-  color: #e8e2db;
-}
-
-.v {
-  font-size: 24rpx;
-  color: #9c948c;
-}
-
-.tip {
-  margin-top: 16rpx;
-  font-size: 22rpx;
-  line-height: 1.6;
-  color: #7d766e;
-}
-
-/* ---------- 原生入口提示 ---------- */
-.native-hint {
-  margin-top: 14rpx;
-  text-align: center;
-  font-size: 20rpx;
-  color: #7d766e;
 }
 
 /* ---------- H5 备用入口（折叠） ---------- */
@@ -129,13 +53,6 @@ page {
   margin-left: 10rpx;
   font-size: 20rpx;
   color: #6b645c;
-}
-
-.qr-why {
-  margin-top: 18rpx;
-  font-size: 21rpx;
-  line-height: 1.6;
-  color: #8a837b;
 }
 
 /* ---------- 二维码入口 ---------- */
@@ -212,12 +129,6 @@ page {
   color: #e9603a;
 }
 
-.qr-tip {
-  margin-top: 24rpx;
-  font-size: 26rpx;
-  color: #f0a184;
-}
-
 .qr-meta {
   margin-top: 8rpx;
   font-size: 22rpx;
@@ -251,30 +162,6 @@ page {
 
 .qr-act:active {
   opacity: 0.7;
-}
-
-/* ---------- 为什么是二维码 ---------- */
-.why {
-  margin-bottom: 28rpx;
-  padding: 24rpx 28rpx;
-  border-radius: 20rpx;
-  border: 1rpx solid rgba(240, 161, 132, 0.22);
-  background: rgba(233, 96, 58, 0.07);
-}
-
-.why-t {
-  display: block;
-  font-size: 24rpx;
-  font-weight: 600;
-  color: #f0a184;
-}
-
-.why-d {
-  display: block;
-  margin-top: 10rpx;
-  font-size: 22rpx;
-  line-height: 1.65;
-  color: #9c948c;
 }
 
 /* ---------- 错误 ---------- */
@@ -312,17 +199,24 @@ page {
   text-decoration: underline;
 }
 
-/* ---------- 主按钮 ---------- */
+/* ---------- 主按钮（view 自绘，避免原生 button 裁字） ---------- */
 .btn-main {
-  margin-top: auto;
-  margin-bottom: 0;
-  height: 96rpx;
-  line-height: 96rpx;
+  height: 100rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin-top: 0;
   border-radius: 999rpx;
-  font-size: 32rpx;
-  font-weight: 600;
+  font-size: 34rpx;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 1.3;
   color: #1a1620;
   background: linear-gradient(135deg, #f18a5f, #e9603a);
+  border: 2rpx solid rgba(255, 214, 190, 0.55);
   box-shadow: 0 12rpx 36rpx rgba(233, 96, 58, 0.35);
 }
 
@@ -332,31 +226,188 @@ page {
   box-shadow: none;
 }
 
-.btn-ghost {
-  margin-top: 32rpx;
+.btn-main:active {
+  opacity: 0.86;
+}
+
+/* 玩法说明入口 */
+.btn-help {
   height: 88rpx;
-  line-height: 88rpx;
-  border-radius: 999rpx;
-  font-size: 28rpx;
-  color: #e8e2db;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1rpx solid rgba(255, 255, 255, 0.14);
-}
-
-.btn-ghost[disabled] {
-  color: #6b645c;
-}
-
-.meta {
   margin-top: 20rpx;
-  text-align: center;
-  font-size: 22rpx;
-  color: #7d766e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 999rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #F3EDE4;
+  background: rgba(255, 255, 255, 0.11);
+  border: 2rpx solid rgba(255, 255, 255, 0.32);
+  white-space: nowrap;
+  line-height: 1.3;
 }
 
-.foot {
-  margin-top: 28rpx;
-  text-align: center;
-  font-size: 20rpx;
-  color: #5b554f;
+.btn-help:active {
+  opacity: 0.86;
 }
+
+/* ---------- 1.8.1 首页：进行中的房间 / 角色与荣誉 ---------- */
+.card {
+  margin-top: 28rpx;
+  padding: 26rpx 26rpx 24rpx;
+  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1rpx solid rgba(255, 255, 255, 0.09);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-t {
+  font-size: 29rpx;
+  font-weight: 700;
+  letter-spacing: 1rpx;
+  color: #f6efe8;
+}
+
+.card-x {
+  flex-shrink: 0;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  color: #ffd9c9;
+  background: rgba(233, 96, 58, 0.16);
+  border: 1rpx solid rgba(233, 96, 58, 0.42);
+}
+
+.card-x:active { opacity: 0.7; }
+
+.card-sub {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: #8f887f;
+}
+
+.room-empty {
+  margin-top: 20rpx;
+  padding: 22rpx 0;
+  text-align: center;
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: #8f887f;
+}
+
+.room-empty.tap { color: #f0a184; }
+
+.room {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 18rpx;
+  padding: 20rpx 18rpx;
+  box-sizing: border-box;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1rpx solid rgba(255, 255, 255, 0.08);
+}
+
+.room-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.room-h {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #f3ede4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-s {
+  font-size: 21rpx;
+  color: #8f887f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-join {
+  flex-shrink: 0;
+  padding: 14rpx 22rpx;
+  border-radius: 999rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #1a1620;
+  background: linear-gradient(135deg, #f18a5f, #e9603a);
+}
+
+.room-join:active { opacity: 0.84; }
+
+.honor-row {
+  display: flex;
+  margin-top: 22rpx;
+  padding: 18rpx 0;
+  border-top: 1rpx solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
+}
+
+.honor-i {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.honor-n {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #ffd0b4;
+  white-space: nowrap;
+}
+
+.honor-l {
+  font-size: 20rpx;
+  color: #8f887f;
+  white-space: nowrap;
+}
+
+.honor-acts {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 22rpx;
+}
+
+/* 首页自绘幽灵按钮（不用原生 button，避免真机长文案裁字） */
+.btn-ghost {
+  flex: 1;
+  min-width: 0;
+  height: 80rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 999rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  color: #f3ede4;
+  background: rgba(255, 255, 255, 0.09);
+  border: 2rpx solid rgba(255, 255, 255, 0.26);
+}
+
+.btn-ghost.half { flex: 1; }
+.btn-ghost:active { opacity: 0.84; }

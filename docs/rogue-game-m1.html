@@ -33,6 +33,13 @@
   #btnSkill .sk-key { font-size:9px; color:var(--ink-dim); }
   #skFill { position:absolute; left:0; bottom:0; width:100%; background:rgba(226,161,60,.25); pointer-events:none; }
   #skCdTxt { position:absolute; inset:0; font-size:20px; font-weight:700; line-height:70px; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.7); pointer-events:none; display:none; }
+  #btnSkill2 { position:fixed; right:180px; bottom:20px; width:72px; height:72px; border-radius:50%; border:2px solid #7AC0E8; background:rgba(14,16,19,.78); color:var(--ink); z-index:5; cursor:pointer; overflow:hidden; font-family:inherit; text-align:center; }
+  body.light #btnSkill2 { background:rgba(255,255,255,.88); }
+  #btnSkill2.ready { box-shadow:0 0 14px rgba(122,192,232,.55); }
+  #sk2Fill { position:absolute; left:0; bottom:0; width:100%; background:rgba(122,192,232,.25); pointer-events:none; }
+  #sk2CdTxt { position:absolute; inset:0; font-size:20px; font-weight:700; line-height:70px; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.7); pointer-events:none; display:none; }
+  .bh { display:inline-block; padding:2px 8px; margin-right:6px; border-radius:10px; font-size:10px; cursor:pointer; border:1px solid rgba(226,161,60,.6); color:#F0C878; }
+  .bh.off { border-color:rgba(122,192,232,.6); color:#9AD0F0; }
   #btnJump { position:fixed; right:100px; bottom:20px; width:60px; height:60px; border-radius:50%; border:2px solid #7FB0D0; background:rgba(14,16,19,.78); color:var(--ink); z-index:5; cursor:pointer; overflow:hidden; font-family:inherit; text-align:center; }
   body.light #btnJump { background:rgba(255,255,255,.88); }
   #btnJump.ready { box-shadow:0 0 12px rgba(127,176,208,.6); }
@@ -52,6 +59,8 @@
   .bagIt .binfo { flex:1; min-width:0; }
   .bagIt .bn { font-size:13px; font-weight:600; }
   .bagIt .bd { font-size:11px; color:var(--ink-dim); margin-top:1px; }
+  /* 1.8.4：武器双比较行（主手 / 副手各一条差值） */
+  .bagIt .cmp { font-size:11px; color:var(--ink-dim); margin-top:2px; }
   .bagIt .bact { font-size:11px; color:var(--brand); flex:none; }
   .bagSec { font-size:12px; font-weight:600; color:var(--ink-dim); margin-top:12px; }
   .bagEmpty { font-size:12px; color:var(--ink-dim); padding:14px 0; text-align:center; }
@@ -73,6 +82,8 @@
     #btnSkill { width:62px; height:62px; right:12px; bottom:14px; }
     #btnSkill .sk-n { padding-top:14px; font-size:11px; }
     #skCdTxt { line-height:60px; font-size:17px; }
+    #btnSkill2 { width:62px; height:62px; right:150px; bottom:14px; }
+    #sk2CdTxt { line-height:60px; font-size:17px; }
     #btnJump { width:52px; height:52px; right:82px; bottom:14px; }
     #btnJump .sk-n { padding-top:12px; font-size:11px; }
     #jpCdTxt { line-height:50px; font-size:14px; }
@@ -90,9 +101,19 @@
 
   /* ---- 提示浮层 ---- */
   #toasts { position:fixed; top:52px; left:50%; transform:translateX(-50%); z-index:6; display:flex; flex-direction:column; gap:6px; align-items:center; pointer-events:none; }
-  .toast { background:rgba(14,16,19,.85); border:1px solid var(--line); color:var(--ink); font-size:12px; padding:6px 14px; border-radius:8px; animation:tin .25s ease-out; max-width:82vw; }
+  .toast { background:rgba(14,16,19,.85); border:1px solid var(--line); color:var(--ink); font-size:12px; padding:6px 14px; border-radius:8px; animation:tin .25s ease-out; max-width:82vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   body.light .toast { background:rgba(255,255,255,.92); }
   @keyframes tin { from { opacity:0; transform:translateY(-8px);} to { opacity:1; transform:none;} }
+
+  /* ---- 1.8.2 首领大字广播（屏幕上部，不遮挡下方操控区） ---- */
+  #banner { position:fixed; top:30%; left:0; right:0; display:none; justify-content:center; pointer-events:none; z-index:7; }
+  #banner.banner-show { display:flex; }
+  #banner .banner-box { max-width:88vw; padding:10px 22px; text-align:center; border-radius:12px; background:rgba(20,10,10,.78); border:2px solid rgba(240,184,64,.55); box-shadow:0 0 24px rgba(240,120,60,.35); animation:bannerIn .36s cubic-bezier(.2,1.4,.4,1) both; }
+  #banner.sp .banner-box { background:rgba(40,8,8,.86); border-color:rgba(240,90,74,.85); box-shadow:0 0 34px rgba(230,60,50,.55); }
+  #banner .banner-t1 { font-size:31px; font-weight:800; letter-spacing:2px; color:#F0C860; text-shadow:0 2px 10px #000, 0 0 16px rgba(240,160,60,.6); white-space:nowrap; }
+  #banner.sp .banner-t1 { color:#FF6E58; text-shadow:0 2px 10px #000,0 0 18px rgba(255,70,50,.75); }
+  #banner .banner-t2 { margin-top:5px; font-size:13px; color:var(--ink); text-shadow:0 1px 5px #000; }
+  @keyframes bannerIn { from { opacity:0; transform:scale(.7);} to { opacity:1; transform:none;} }
 
   /* ---- 全屏覆盖层 ---- */
   .ovl { position:fixed; top:0; right:0; bottom:0; left:0; background:rgba(8,10,13,.82); display:flex; align-items:center; justify-content:center; z-index:10; -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); }
@@ -132,14 +153,15 @@
   <div class="chip">楼层 <b id="hFloor">1</b></div>
   <div id="hpWrap"><div id="hpBar"></div><div id="hpTxt">100/100</div></div>
   <div class="chip">击杀 <b id="hKill">0</b></div>
-  <div class="chip">◆ <b id="hCry">0</b></div>
   <div class="chip" id="chipData" title="数据链路：真实=小程序签票进入；模拟=调试数据；本地体态=未接入">📡 <b id="hData">本地体态</b></div>
   <div class="chip" id="chipWeap">武器 <b id="hWeap">哑铃长剑</b></div>
 </div>
+<div id="btnSkill2"><div id="sk2Fill"></div><div class="sk-n" id="sk2Name">副手</div><div class="sk-key">U / 点按</div><div id="sk2CdTxt">0</div></div>
 <div id="btnSkill"><div id="skFill"></div><div class="sk-n" id="skName">剑气斩</div><div class="sk-key">J / 点按</div><div id="skCdTxt">0</div></div>
 <div id="btnJump"><div id="jpFill"></div><div class="sk-n" id="jpName">跳跃</div><div class="sk-key">K / 点按</div><div id="jpCdTxt">0</div></div>
 <div id="btnBag"><div class="bicon">🎒</div><div><span class="bcnt" id="bagCnt">0</span>/<span id="bagMaxN">8</span></div></div>
 <div id="toasts"></div>
+<div id="banner"><div class="banner-box"><div class="banner-t1" id="bannerT1"></div><div class="banner-t2" id="bannerT2"></div></div></div>
 <button id="btnMute" title="音效开关">🔊</button>
 <div id="dbg" style="position:fixed;bottom:6px;left:8px;font-size:10px;color:#6A93A0;z-index:9;display:none"></div>
 
@@ -156,11 +178,10 @@
     <div class="stat"><span>段位 / 起始层</span><b id="mRank">LV1 · 第 1 层</b></div>
     <div class="stat"><span>云端最佳</span><b id="mBest">—</b></div>
     <div class="stat"><span>世界强度（榜首分）</span><b id="mWorld">×1.00</b></div>
-    <div class="stat"><span>结晶银行（永久）</span><b id="mBank">0</b></div>
     <button class="btn" id="btnStart">进入第 1 层</button>
     <button class="btn ghost" id="btnResume" style="display:none">继续上次进度</button>
     <button class="btn ghost" id="btnHero">切换体态预览（当前：标准 · 男）</button>
-    <div class="hint">手机可玩：横屏/竖屏自适应，左侧屏幕拖动=虚拟摇杆，右下按钮放技能。<br>电脑：WASD 移动 · <b>J</b> 武器技能 · <b>K</b> 跳跃（跳距 ← 身体数据）· <b>B</b> 行李包。<br><b>📡 M2 数据链路</b>：小程序签票 → H5 换 2 小时会话 → 进入每层带版本戳重拉身体数据：力量分→攻击、BMI 分→生命、体脂分→回复，卧推/深蹲/硬拉→三系亲和（武器按技能原型归系，满亲和 +12% 伤害），段位→起始层。综合分变化会在下一层弹出「天赋已更新」。每 5 层首领为<b>排行榜第一名镜像</b>（名牌带实时分数，分数越高血越厚）。离线试玩：URL 加 <b>?mock=1</b>（可配 ?score=82）。<br>掉落的武器/装备<b>先入行李包</b>（初始 8 格），点左下 🎒 开包换装（战斗暂停）：传奇式人形穿装界面，<b>同部位唯一</b>（背包穿上即替换原件，旧件回包）；每件装备/武器折算<b>部位评分</b>（评分总和=战力评分），同部位对比 ↑/↓ 与 ±分差一目了然；武器属性加成随稀有度提升；掉落 <b style="color:#F0B840">健身包 +4</b> 与稀有 <b style="color:#B078F0">大背包 +8</b> 扩容背包（上限 24）。<br>🏆 成就·负重行者：单局集齐 <b style="color:#B078F0">4 个大背包</b> 触发隐藏天赋【乾坤袋】（攻击 +12% · 生命 +12% · 攻速 +10% · 暴击 +3% · 幸运 +10%）。<br>怪物低几率施放 加速/扑跳/突进（黄色感叹号前奏）；首领咏唱魔法（紫魔法阵）：冻结/减速/放毒/蓄暴/新星；人/怪死亡有倒下动作。<br>每 3 层自动获得训练增益；每 5 层首领战（必掉武器）；死亡结算为炼体结晶并同步云端存档。音效：程序化合成，右上 🔇 可静音。</div>
+    <div class="hint">手机可玩：横屏/竖屏自适应，左侧屏幕拖动=虚拟摇杆，右下按钮放技能。<br>电脑：WASD 移动 · <b>J</b> 武器技能 · <b>U</b> 副手技能 · <b>K</b> 跳跃（跳距 ← 身体数据）· <b>B</b> 行李包。<br><b>📡 M2 数据链路</b>：小程序签票 → H5 换 2 小时会话 → 进入每层带版本戳重拉身体数据：力量分→攻击、BMI 分→生命、体脂分→回复，卧推/深蹲/硬拉→三系亲和（武器按技能原型归系，满亲和 +12% 伤害），段位→起始层。综合分变化会在下一层弹出「天赋已更新」。每 5 层首领为<b>排行榜第一名镜像</b>（名牌带实时分数，分数越高血越厚）。离线试玩：URL 加 <b>?mock=1</b>（可配 ?score=82）。<br>掉落的武器/装备<b>先入行李包</b>（初始 8 格），点左下 🎒 开包换装（战斗暂停）：传奇式人形穿装界面，<b>同部位唯一</b>（背包穿上即替换原件，旧件回包）；每件装备/武器折算<b>部位评分</b>（评分总和=战力评分），同部位对比 ↑/↓ 与 ±分差一目了然；武器属性加成随稀有度提升；掉落 <b style="color:#F0B840">健身包 +4</b> 与稀有 <b style="color:#B078F0">大背包 +8</b> 扩容背包（上限 24）。<br>🏆 成就·负重行者：单局集齐 <b style="color:#B078F0">4 个大背包</b> 触发隐藏天赋【乾坤袋】（攻击 +12% · 生命 +12% · 攻速 +10% · 暴击 +3% · 幸运 +10%）。<br>怪物低几率施放 加速/扑跳/突进（黄色感叹号前奏）；首领咏唱魔法（紫魔法阵）：冻结/减速/放毒/蓄暴/新星；人/怪死亡有倒下动作。<br>每 3 层自动获得训练增益；每 5 层首领战（必掉武器）；死亡结算同步云端存档（已取消结晶与永久天赋）。音效：程序化合成，右上 🔇 可静音。</div>
   </div>
 </div>
 
@@ -197,16 +218,12 @@
 <div class="ovl" id="deadOvl" style="display:none">
   <div class="card">
     <h1 style="font-size:20px">力竭倒下</h1>
-    <div class="sub">本局炼体成果已折算为结晶</div>
+    <div class="sub">本局挑战结束 · 战力只来自身体数据、训练与装备</div>
     <div class="stat"><span>到达层数</span><b id="dFloor">1</b></div>
     <div class="stat"><span>击杀</span><b id="dKill">0</b></div>
     <div class="stat"><span>用时</span><b id="dTime">0:00</b></div>
-    <div class="stat"><span>获得结晶</span><b id="dGain">0</b></div>
-    <div class="stat"><span>结晶银行</span><b id="dBank">0</b></div>
     <div class="stat"><span>隐藏天赋</span><b id="dAch">—</b></div>
     <div class="stat"><span>数据链路</span><b id="dData">本地体态</b></div>
-    <div style="margin-top:14px;font-size:13px;font-weight:600">永久天赋树</div>
-    <div id="talList"></div>
     <button class="btn" id="btnRetry">再次进入</button>
   </div>
 </div>
@@ -291,7 +308,7 @@ const AFFIX = [
   ['攻击强化', 'atk%', 0.18, '攻击 +'], ['体魄强化', 'hp%', 0.20, '生命 +'], ['迅捷', 'aspd%', 0.10, '攻速 +'],
   ['轻步', 'spd%', 0.08, '移速 +'], ['神经反射', 'crit', 0.04, '暴击率 +'], ['弱点洞察', 'critd', 0.15, '暴伤 +'],
   ['嗜血', 'leech', 0.02, '击杀回复 +'], ['再生', 'regen', 0.008, '每秒回复 +'], ['硬化皮肤', 'dr', 0.04, '减伤 +'],
-  ['长臂', 'range', 10, '攻击范围 +'], ['幸运', 'luck', 0.10, '掉落率 +'], ['结晶亲和', 'cry', 0.15, '结晶 +']
+  ['长臂', 'range', 10, '攻击范围 +'], ['幸运', 'luck', 0.10, '掉落率 +']
 ]
 const ITEM_NAMES = ['束腰', '护腕', '腰带', '拳套', '护踝', '背心', '绑带', '护齿', '杠铃片', '握把', '头带', '护膝']
 const UPGRADES = [
@@ -301,7 +318,6 @@ const UPGRADES = [
   { n: '爆发节奏', d: '攻击速度 +12%', f: () => { P.atkSpd *= 0.88 } },
   { n: '脚步轻盈', d: '移速 +10%', f: () => { P.spd *= 1.1 } },
   { n: '嗜血本能', d: '击杀回复 2% 最大生命', f: () => { P.leech += 0.02 } },
-  { n: '结晶亲和', d: '结晶获取 +20%', f: () => { P.cryMul += 0.2 } },
   { n: '再生体质', d: '每秒回复 1% 最大生命', f: () => { P.regen += 0.01 } },
   { n: '硬化皮肤', d: '受到伤害 -6%', f: () => { P.dr = Math.min(0.6, P.dr + 0.06) } },
   { n: '臂展强化', d: '攻击范围 +25', f: () => { P.range += 25 } }
@@ -320,6 +336,9 @@ function persist () { try { localStorage.setItem('lianti_save', JSON.stringify(S
 /* ================= 游戏状态 ================= */
 let state = 'start' // start | play | choice | dead
 let floor = 1, kills = 0, runGain = 0, runT0 = 0
+// 1.8.0：后台可调怪物参数（gameSnapshot.mon 下发；缺省走内置公式）
+const MONCFG = { count: 0, mode: 'all', aggro: 'normal', bossScale: 1.5, dmgBase: 1 }
+let M_DORMANT = [], WAVE_CUR = 0   // 逐批登场：mid 生成时一次分配，不影响击杀归属
 let M = [], E = [], FX = [], FL = [], PT = [], portal = null, cleared = false
 let shake = 0
 const HEROES = [
@@ -359,8 +378,9 @@ const P = {
   leech: 0, regen: 0, dr: 0, range: 115, luck: 0, cryMul: 1,
   atkT: 0, hurtT: 0, invT: 0, swingT: 0, eq: [],
   walkT: 0, moveAmp: 0, face: 1, dustT: 0,   // 行走步态：相位 / 步幅 / 朝向 / 扬尘计时
-  weapon: 'dumbbell', skillCd: 0,           // 当前武器（掉落可换）与技能冷却
-  wr: 0, wb: null,                          // 当前武器稀有度 / 属性加成（稀有度越高加成越多）
+  weapon: 'dumbbell', skillCd: 0,           // 主手武器（掉落可换）与其技能冷却
+  wr: 0, wb: null,                          // 主手稀有度 / 属性加成（稀有度越高加成越多）
+  off: null, skillCd2: 0, atkHand: 'main',  // 副手武器 / 副手技能冷却 / 最近挥击的手
   bag: [],                                  // 行李包（上限 8：武器 + 装备，开包换装）
   // 成就【负重行者】：单局集齐 4 个大背包 → 隐藏天赋【乾坤袋】（achHp 为天赋生命倍率）
   bigCnt: 0, ach: false, achHp: 1,
@@ -383,6 +403,54 @@ function wbon (kind, rar) {   // 生成武器加成值（floor 越深基础越�
   const v = pct ? +(a[2] * scale).toFixed(3) : Math.round(a[2] * scale)
   return { k, v, txt: a[3] + (pct ? Math.round(v * 100) + '%' : v) }
 }
+/* ================= 双持武器（1.7.0）：H5 与小程序同规则 ================= */
+const OFF_SCALE = 0.5
+function mainW () { return { kind: P.weapon, rar: P.wr || 0, bon: P.wb } }
+function offW () { return P.off || null }
+function wpInfo (w) { return w && WEAPONS[w.kind] ? WEAPONS[w.kind] : null }
+function weaponScoreAll () {
+  return weaponScoreOf(P.wb, P.wr) + (P.off ? Math.round(weaponScoreOf(P.off.bon, P.off.rar) * OFF_SCALE) : 0)
+}
+function normWeapon (w) {
+  if (!w || !WEAPONS[w.kind]) return null
+  const rar = Math.max(0, Math.min(3, Math.floor(Number(w.rar) || 0)))
+  const b = w.bon && typeof w.bon === 'object' ? w.bon : null
+  const bon = b ? {
+    k: String(b.k || WBON[w.kind] || 'atk%').slice(0, 16),
+    v: Math.max(-9999, Math.min(9999, Number(b.v) || 0)),
+    txt: String(b.txt || '').slice(0, 40)
+  } : wbon(w.kind, rar)
+  return { kind: w.kind, rar, bon }
+}
+// H5 没有角色档案链路：武器 + 装备写 localStorage，离线也跨局保留
+const WKEY = 'lianti_h5_wardrobe_v1'
+function localWardrobeGet () { try { return JSON.parse(localStorage.getItem(WKEY) || 'null') } catch (e) { return null } }
+function localWardrobeSet (v) { try { localStorage.setItem(WKEY, JSON.stringify(v)) } catch (e) {} }
+function wardrobeSnapshot () {
+  return {
+    eq: P.eq.slice(0, 12).map(it => ({ name: it.name, c: it.c, k: it.k, v: it.v, txt: it.txt })),
+    weapons: { main: mainW(), off: offW() }
+  }
+}
+function applyWardrobe () {
+  const w = localWardrobeGet()
+  if (!w) return
+  const eqs = Array.isArray(w.eq) ? w.eq : []
+  if (eqs.length) {
+    const best = {}
+    for (const it of eqs) {
+      if (!it || !it.k) continue
+      const cur = best[it.k]
+      if (!cur || itemScore(it) > itemScore(cur)) best[it.k] = it
+    }
+    P.eq = Object.keys(best).map(k => Object.assign({}, best[k]))
+  }
+  const ws = w.weapons || {}
+  const m = normWeapon(ws.main)
+  if (m) { P.weapon = m.kind; P.wr = m.rar; P.wb = m.bon }
+  P.off = normWeapon(ws.off)
+  P.skillCd = 0; P.skillCd2 = 0
+}
 let CORPSES = []                             // 怪物尸体（倒下动作：旋转+下沉+淡出）
 // 跳跃距离 ← 身体数据：肌肉越足跳得越远，体脂越重跳得越近（将来接真实体测：muscle_rate/fat_rate 归一化即可）
 function effBody () { return Object.assign({ fat: 0.4, muscle: 0.55, sex: 'm' }, HEROES[heroIdx].o, DT.view || {}, BODY) }
@@ -403,12 +471,17 @@ const RANGED = {
   shaker: { spd: 380, len: 14, c: ['#E8BE60', '#F8E0A0'] }    // 杖：蛋白液弹
 }
 // 真实数据链路的天赋乘区（DT 在下方调试参数区初始化；离线时全为中性值 1）
-function baseAtk () { return (20 + SAVE.tal.atk * 2) * DT.atkMul }
-function baseMaxHp () { return (140 + SAVE.tal.hp * 10) * DT.hpMul }
+// 1.8.0：取消「结晶升级永久属性」，攻击/生命只由真实身体数据决定
+function baseAtk () { return 20 * DT.atkMul }
+function baseMaxHp () { return 140 * DT.hpMul }
 function pMaxHp () { const s = stat('hp%'); return baseMaxHp() * P.achHp * s.mult + s.flat }
-function stat (k) { // 词缀累计（含当前武器加成）
+function stat (k) { // 词缀累计（主手全量 + 副手 50% + 已穿装备）
   let flat = 0, mult = 1
   if (P.wb && P.wb.k === k) { if (k.endsWith('%')) mult += P.wb.v; else flat += P.wb.v }
+  if (P.off && P.off.bon && P.off.bon.k === k) {
+    const v = P.off.bon.v * OFF_SCALE
+    if (k.endsWith('%')) mult += v; else flat += v
+  }
   for (const it of P.eq) if (it.k === k) { if (k.endsWith('%')) mult += it.v; else flat += it.v }
   return { flat, mult }
 }
@@ -432,18 +505,25 @@ function pCry () { return P.cryMul + stat('cry').flat }
 /* ================= HUD / 提示 ================= */
 const $ = id => document.getElementById(id)
 function hud () {
-  $('hFloor').textContent = floor; $('hKill').textContent = kills; $('hCry').textContent = Math.floor(runGain)
+  $('hFloor').textContent = floor; $('hKill').textContent = kills
   $('hpBar').style.width = Math.max(0, P.hp / pMaxHp() * 100) + '%'
   $('hpTxt').textContent = Math.ceil(Math.max(0, P.hp)) + '/' + Math.round(pMaxHp())
   // 武器与技能按钮
-  const wp = WEAPONS[P.weapon]
-  $('hWeap').textContent = wp ? wp.n + '（' + wp.cat + '）' : '—'
-  if (wp) $('skName').textContent = wp.sk.n
+  const wp = wpInfo(mainW()) || WEAPONS[P.weapon] || null, wp2 = wpInfo(offW())
+  $('hWeap').textContent = (wp ? wp.n : '—') + (wp2 ? ' ／ ' + wp2.n : '')
+  // 1.8.3：无条件写入，绝不残留上一把武器的技能名
+  $('skName').textContent = wp ? wp.sk.n : '技能'
   const max = wp ? wp.sk.cd : 1
   $('skFill').style.height = P.skillCd > 0 ? Math.min(100, P.skillCd / max * 100) + '%' : '0%'
   const cdT = $('skCdTxt')
   if (P.skillCd > 0.05) { cdT.style.display = 'block'; cdT.textContent = Math.ceil(P.skillCd) } else cdT.style.display = 'none'
   $('btnSkill').classList.toggle('ready', P.skillCd <= 0)
+  $('sk2Name').textContent = wp2 ? wp2.sk.n : '副手'
+  const max2 = wp2 ? wp2.sk.cd : 1
+  $('sk2Fill').style.height = P.skillCd2 > 0 ? Math.min(100, P.skillCd2 / max2 * 100) + '%' : '0%'
+  const cd2 = $('sk2CdTxt')
+  if (P.skillCd2 > 0.05) { cd2.style.display = 'block'; cd2.textContent = Math.ceil(P.skillCd2) } else cd2.style.display = 'none'
+  $('btnSkill2').classList.toggle('ready', !!wp2 && P.skillCd2 <= 0)
   // 跳跃按钮（距离随身体数据显示：壮硕跳远/超重跳近）
   $('jpName').textContent = '跳跃 ' + pJumpDist()
   $('jpFill').style.height = P.jumpCd > 0 ? Math.min(100, P.jumpCd / 5 * 100) + '%' : '0%'
@@ -459,9 +539,19 @@ function hud () {
   }
 }
 function toast (html) {
-  const box = $('toasts'); if (box.children.length > 4) box.firstChild.remove()
+  const box = $('toasts'); if (box.children.length > 1) box.firstChild.remove()
   const d = document.createElement('div'); d.className = 'toast'; d.innerHTML = html; box.appendChild(d)
-  setTimeout(() => d.remove(), 2400)
+  setTimeout(() => d.remove(), 1600)
+}
+// 1.8.2 大字广播：首领 / 特殊首领登场时全屏公告（2.4s 自动消失）
+let BANNER_TIMER = null
+function announce (t1, t2, kind) {
+  const box = $('banner'); if (!box) return
+  box.className = 'banner-show' + (kind === 'special' ? ' sp' : '')
+  $('bannerT1').textContent = t1
+  $('bannerT2').textContent = t2
+  if (BANNER_TIMER) clearTimeout(BANNER_TIMER)
+  BANNER_TIMER = setTimeout(() => { box.className = ''; BANNER_TIMER = null }, 2400)
 }
 function floater (x, y, txt, color, size) { FL.push({ x, y, txt, c: color || '#fff', s: size || 14, t: 0 }) }
 
@@ -564,6 +654,15 @@ function applySnapshot (s, announce) {
   if (s.member) { DATA.name = s.member.name || DATA.name; PNAME = DATA.name || PNAME; PSEED = s.member.seed || PSEED; DATA.selfId = s.member.seed || DATA.selfId }
   if (s.score) { DATA.score = s.score.total; DATA.lv = s.score.lv; DATA.title = s.score.title }
   if (s.affinityBonus) DATA.affinityBonus = s.affinityBonus
+  // 1.8.0：后台怪物参数（每层刷新快照时生效）
+  if (s.mon && typeof s.mon === 'object') {
+    const m = s.mon
+    MONCFG.count = Math.max(0, Math.min(80, Math.round(Number(m.count) || 0)))
+    MONCFG.mode = m.mode === 'wave' ? 'wave' : 'all'
+    MONCFG.aggro = m.aggro === 'frenzy' ? 'frenzy' : 'normal'
+    MONCFG.bossScale = Math.max(1, Math.min(4, Number(m.bossScale) || 1.5))
+    MONCFG.dmgBase = Math.max(0.2, Math.min(5, Number(m.dmgBase) || 1))
+  }
   if (s.boss) DATA.boss = s.boss
   // G9：幽灵会员怪用榜单 top3（剔除自己）；世界 Boss 缩放 = 榜首分（榜单越卷，首领越厚）
   if (Array.isArray(s.leaders)) {
@@ -663,6 +762,7 @@ async function refreshData () {
 //   withRun=true ：局内进度（层数/装备/背包），每次换层自动写，用于「继续上次」
 //   withRun=false：死亡结算，只留银行/天赋/最佳层数
 function cloudSave (withRun) {
+  localWardrobeSet(wardrobeSnapshot())      // 武器 + 装备先落本机（离线也保留）
   if (DATA.mode !== 'real' || !DATA.session) return
   const prevBest = (DATA.save && DATA.save.data && DATA.save.data.bestFloor) || 0
   const payload = {
@@ -674,6 +774,7 @@ function cloudSave (withRun) {
     payload.run = {
       floor, kills, gain: Math.floor(runGain),
       weapon: P.weapon, wr: P.wr || 0,
+      weapons: { main: mainW(), off: offW() },   // 双持武器原样存档（含加成）
       bagMax: BAG_MAX, bigCnt: P.bigCnt || 0, ach: !!P.ach,
       hpFrac: Math.max(0.15, Math.min(1, P.hp / pMaxHp())),
       // 只存渲染必需字段，控制体积（服务端上限 32KB）
@@ -760,6 +861,56 @@ const SFX = {
   freeze () { tone(1900, 2600, 0.20, 'sine', 0.07); hiss(0.22, 0.08, 3800, 3.0) } // 冰冻碎裂
 }
 
+/* ================= 1.8.2 BGM：WebAudio 程序化双轨（field / boss） ================= */
+// 与小程序预生成 WAV 对应：普通层暗黑氛围，boss 层紧张 ostinato。零音频素材、零部署依赖。
+const BGM = { track: '', timer: null, step: 0, wanted: false }
+function bgmStop () {
+  BGM.wanted = false
+  if (BGM.timer) { clearInterval(BGM.timer); BGM.timer = null }
+}
+function bgmPlay (track, restart) {
+  const tr = track === 'boss' ? 'boss' : 'field'
+  if (BGM.wanted && BGM.track === tr && !restart) return   // 同轨换层不打断
+  BGM.wanted = true; BGM.track = tr; BGM.step = 0
+  if (BGM.timer) clearInterval(BGM.timer)
+  const boss = tr === 'boss'
+  const period = boss ? 125 : 250
+  const FIELD_CH = [[110,130.81,164.81],[87.31,130.81,174.61],[98,130.81,196],[98,123.47,146.83]]
+  const FIELD_MEL = [220,261.63,329.63,261.63,174.61,220,261.63,220,196,246.94,293.66,246.94,196,246.94,293.66,246.94]
+  const BOSS_OST = [110,116.54,110,103.83,110,116.54,130.81,123.47]
+  const tick = () => {
+    if (MUTED) return
+    const a = audio(); if (!a || a.state === 'suspended') return
+    const s = BGM.step++, t0 = a.currentTime
+    const beep = (f0, f1, dur, type, vol, delay) => {
+      const dl = delay || 0
+      const o = a.createOscillator(), g = a.createGain()
+      o.type = type || 'sine'
+      o.frequency.setValueAtTime(f0, t0 + dl)
+      if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t0 + dl + dur)
+      g.gain.setValueAtTime(0.0001, t0 + dl)
+      g.gain.exponentialRampToValueAtTime(vol, t0 + dl + 0.012)
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dl + dur)
+      o.connect(g).connect(a.destination)
+      o.start(t0 + dl); o.stop(t0 + dl + dur + 0.02)
+    }
+    if (!boss) {
+      const ci = Math.floor((s / 8) % 4)
+      if (s % 8 === 0) for (const f of FIELD_CH[ci]) beep(f, f, 2.0, 'sine', 0.020)
+      const mi = s % FIELD_MEL.length
+      beep(FIELD_MEL[mi], FIELD_MEL[mi], 0.22, 'triangle', 0.026)
+      if (s % 4 === 0) beep(55, 40, 0.30, 'sine', 0.045)
+    } else {
+      beep(BOSS_OST[s % BOSS_OST.length], BOSS_OST[s % BOSS_OST.length], 0.11, 'sawtooth', 0.030)
+      if (s % 4 === 0) { beep(90, 35, 0.20, 'sine', 0.075); hiss(0.10, 0.045, 220, 0.8) }
+      if (s % 16 === 0) { beep(55, 55, 0.5, 'sine', 0.05); beep(58.27, 58.27, 0.5, 'sine', 0.03) }
+      if (s % 8 === 6) beep(740, 820, 0.22, 'square', 0.018)
+    }
+  }
+  tick()
+  BGM.timer = setInterval(tick, period)
+}
+
 let joy = null // {ox,oy,dx,dy}
 cv.addEventListener('pointerdown', e => { joy = { ox: e.clientX, oy: e.clientY, dx: 0, dy: 0 } })
 cv.addEventListener('pointermove', e => { if (joy) { joy.dx = e.clientX - joy.ox; joy.dy = e.clientY - joy.oy } })
@@ -815,8 +966,8 @@ function pickFamily () {
 function spawnMonster (famIdx, x, y, opts) {
   const f = FAM[famIdx]; const o = opts || {}
   const scale = Math.pow(1.115, floor - 1), ascale = Math.pow(1.085, floor - 1)
-  const hp = f[2] * scale * (o.hpMul || 1), atk = f[3] * ascale * (o.atkMul || 1)
-  M.push({
+  const hp = f[2] * scale * (o.hpMul || 1), atk = f[3] * ascale * (o.atkMul || 1) * MONCFG.dmgBase
+  const mon = {
     fam: famIdx, x, y, r: f[5] * (o.size || 1),
     hp, maxHp: hp, atk, spd: f[4] * (o.spdMul || 1),
     sp: f[7], boss: !!o.boss, mini: !!o.mini, gen: o.gen || 0,
@@ -826,7 +977,14 @@ function spawnMonster (famIdx, x, y, opts) {
     skillT: 6 + rnd() * 8, cast: null, haste: 0,
     jt: 0, jx0: 0, jy0: 0, jx1: 0, jy1: 0, dashT: 0, dvx: 0, dvy: 0,
     castT: o.boss ? 5 + rnd() * 3 : 0
-  })
+  }
+  // 1.8.0：狂暴（追击更快、出手更频、几乎不恐惧）
+  if (MONCFG.aggro === 'frenzy') {
+    mon.spd *= 1.3; mon.atkT = rnd() * 0.25; mon.skillT = 3 + rnd() * 4; mon.fearCd = 9999
+  }
+  if (o.wave != null) mon.wave = o.wave
+  if (o.dormant) M_DORMANT.push(mon)
+  else M.push(mon)
 }
 function edgePos () {
   const m = 80, side = Math.floor(rnd() * 4)
@@ -857,33 +1015,44 @@ function spawnGhost (leader, x, y) {
   m.blinkT = 3 + rnd() * 2
 }
 function spawnWave () {
+  M_DORMANT = []; WAVE_CUR = 0
   cleared = false; portal = null
   const isBoss = floor % 5 === 0
   const ghosts = DATA.leaders || []
+  bgmPlay(isBoss ? 'boss' : 'field')   // 1.8.2：按层切 BGM
   if (isBoss) {
     const fi = Math.floor(rnd() * FAM.length)
     const p = edgePos()
     // 镜像 Boss（← leaderboard 实时第一名）：综合分越高血量越厚（+0~60%），名字实时带分数
     const bm = DATA.boss
     const hpBoost = (bm ? 1 + Math.min(0.6, Math.max(0, (bm.score - 60) / 250)) : 1) * DATA.worldK
-    spawnMonster(fi, p.x, p.y, { boss: true, size: 1.5, hpMul: 3.5 * hpBoost, atkMul: 1.35 * DATA.worldK })
+    spawnMonster(fi, p.x, p.y, { boss: true, size: MONCFG.bossScale, hpMul: 3.5 * hpBoost, atkMul: 1.35 * DATA.worldK })
     if (bm) {
       const mb = M[M.length - 1]
       mb.mname = bm.name + ' 的镜像'; mb.mseed = bm.openid || bm.name; mb.mscore = bm.score
     }
-    for (let i = 0; i < 3; i++) { const q = edgePos(); spawnMonster(Math.floor(rnd() * FAM.length), q.x, q.y, { hpMul: 0.6, size: 0.85 }) }
+    for (let i = 0; i < 6; i++) { const q = edgePos(); spawnMonster(Math.floor(rnd() * FAM.length), q.x, q.y, { hpMul: 0.6, size: 0.85 }) }
     // 世界 Boss 战：榜单 2、3 名化为「幽灵护法」随首领登场
     ghosts.slice(0, 2).forEach(g => { const q = edgePos(); spawnGhost(g, q.x, q.y) })
-    toast('⚠ 首领出现：<b>' + FAM[fi][0] + ' · 首领</b>' + (bm ? ' · 镜像 <b>' + bm.name + '</b> ' + bm.score + ' 分（血量 ×' + hpBoost.toFixed(2) + '）' : '') +
-      (ghosts.length ? ' · 世界强度 ×' + DATA.worldK.toFixed(2) : ''))
+    // 1.8.2 大字广播：特殊 Boss（榜首镜像 / 幽灵护法）红色警示，普通首领金色
+    if (bm) announce('⚠ 世界首领降临', '榜首「' + bm.name + '」的镜像 · ' + bm.score + ' 分 · 血量 ×' + hpBoost.toFixed(2), 'special')
+    else if (ghosts.length) announce('⚠ 幽灵护法现身', '榜单高手 ×' + Math.min(2, ghosts.length) + ' 随首领登场', 'special')
+    else announce('⚔ 首领来袭', FAM[fi][0] + ' · 首领 · 第 ' + floor + ' 层', 'boss')
+    toast('⚔ 首领出现 · 第 ' + floor + ' 层')
   } else {
-    const n = Math.min(3 + Math.floor(floor * 0.8), 9)
-    for (let i = 0; i < n; i++) { const p = edgePos(); spawnMonster(FAM.indexOf(pickFamily()), p.x, p.y, { hpMul: i < 2 && floor > 2 ? 1.3 : 1 }) }
+    // 1.8.0：数量由后台设定（0 = 内置公式）；逐批时一次生成、mid 一次分配
+    const n = MONCFG.count > 0 ? Math.min(MONCFG.count, 28) : Math.min(5 + Math.floor(floor * 1.3), 22)
+    const batchSize = MONCFG.mode === 'wave' ? Math.max(3, Math.ceil(n / 3)) : 0
+    for (let i = 0; i < n; i++) {
+      const p = edgePos()
+      const wave = batchSize ? Math.floor(i / batchSize) : 0
+      spawnMonster(FAM.indexOf(pickFamily()), p.x, p.y, { hpMul: i < 2 && floor > 2 ? 1.3 : 1, wave, dormant: wave > 0 })
+    }
     // 幽灵会员：每层 35% 概率来一位榜单对手（第 2 层起，给新手留缓冲）
     if (floor >= 2 && ghosts.length && (Q.get('ghost') || rnd() < 0.35)) {
       const g = ghosts[Math.floor(rnd() * ghosts.length)]
       const q = edgePos(); spawnGhost(g, q.x, q.y)
-      toast('👻 幽灵会员来袭：<b style="color:#B078F0">' + g.name + '</b> ' + g.score + ' 分（击破额外结晶）')
+      toast('👻 幽灵会员 · ' + g.name + ' ' + g.score + ' 分')
     }
   }
 }
@@ -911,41 +1080,61 @@ function hurtMonster (m, dmg, crit, src) {
   if (m.sp.rage && !m.enraged && m.hp < m.maxHp * 0.3) { m.enraged = true; m.atk *= 1.5; m.spd *= 1.3; floater(m.x, m.y - m.r - 14, '狂暴!', '#E05A4E', 15) }
   if (m.hp <= 0) killMonster(m)
 }
+// 1.8.0：当前批清空后下一批登场
+function advanceWave () {
+  if (MONCFG.mode !== 'wave' || !M_DORMANT.length || M.length) return
+  const next = M_DORMANT[0].wave
+  let moved = 0
+  for (let i = M_DORMANT.length - 1; i >= 0; i--) {
+    const m = M_DORMANT[i]
+    if (m.wave !== next) continue
+    M.push(m); M_DORMANT.splice(i, 1); moved++
+    FX.push({ kind: 'ring', x: m.x, y: m.y, t: 0, life: 0.5, S: m.r * 2.4, c: '#E06050' })
+  }
+  if (moved) { WAVE_CUR = next; toast('⚔ 第 ' + (next + 1) + ' 波 · ' + moved + ' 只怪物登场') }
+}
 function killMonster (m) {
-  const i = M.indexOf(m); if (i < 0) return; M.splice(i, 1)
+  const i = M.indexOf(m)
+  if (i >= 0) M.splice(i, 1)
+  else {
+    const j = M_DORMANT.indexOf(m)
+    if (j < 0) return
+    M_DORMANT.splice(j, 1)
+  }
+  advanceWave()
   // 倒下动作：尸体入列（旋转倾倒 0.45s + 下沉淡出 0.9s），非交互实体
   CORPSES.push({ fam: m.fam, x: m.x, y: m.y, r: m.r, t: 0, boss: m.boss, ghost: !!m.ghost, gfat: m.gfat, gmus: m.gmus, gsex: m.gsex, dir: m.x >= P.x ? 1 : -1 })
   if (CORPSES.length > 14) CORPSES.shift()
   kills++
-  const g = Math.max(1, Math.round(1 * pCry())); runGain += g
   for (let k = 0; k < 7; k++) PT.push({ x: m.x, y: m.y, vx: (rnd() - 0.5) * 160, vy: (rnd() - 0.5) * 160, t: 0, life: 0.4 + rnd() * 0.3, r: 2 + rnd() * 2, c: '#C9A06A' })
   if (pLeech() > 0) P.hp = Math.min(pMaxHp(), P.hp + pMaxHp() * pLeech())
-  if (m.boss) { runGain += 5 * pCry(); P.hp = Math.min(pMaxHp(), P.hp + pMaxHp() * 0.4); toast('◆ 首领击破！+' + Math.round(5 * pCry()) + ' 结晶 · 回复 40% 生命') }
-  // 幽灵会员：额外结晶 + 必掉一件装备（打榜单对手有额外回报）
+  if (m.boss) { P.hp = Math.min(pMaxHp(), P.hp + pMaxHp() * 0.4); toast('⚔ 首领击破 · 回血 40%') }
+  // 幽灵会员：必掉一件装备（打榜单对手有额外回报）
   if (m.ghost) {
-    const bonus = Math.round(3 * pCry())
-    runGain += bonus
     dropEquip(m.x, m.y)
-    toast('👻 击破幽灵会员 <b style="color:#B078F0">' + (m.mname || '').replace(' · 幽灵', '') + '</b> · +' + bonus + ' 结晶 · 装备掉落')
+    toast('👻 击破 ' + (m.mname || '幽灵会员').replace(' · 幽灵', '') + ' · 必掉装备')
     FX.push({ kind: 'ring', x: m.x, y: m.y, t: 0, life: 0.6, S: m.r * 3, c: '#B078F0' })
   }
   // 家族特性
   if (m.sp.split && m.gen === 0) {
-    for (let k = 0; k < m.sp.split; k++) spawnMonster(m.fam, m.x + (rnd() - 0.5) * 40, m.y + (rnd() - 0.5) * 40, { mini: true, gen: 1, hpMul: 0.3, size: 0.6, atkMul: 0.7 })
+    for (let k = 0; k < m.sp.split && M.length < 28; k++) spawnMonster(m.fam, m.x + (rnd() - 0.5) * 40, m.y + (rnd() - 0.5) * 40, { mini: true, gen: 1, hpMul: 0.3, size: 0.6, atkMul: 0.7 })
   }
   if (m.sp.explode) {
     if (dist(m, P) < 130) hurtPlayer(m.atk * m.sp.explode, '自爆')
     FX.push({ kind: 'ring', x: m.x, y: m.y, t: 0, life: 0.5, S: 70 })
     SFX.boom()
   }
-  if (m.sp.swarm && M.length < 18 && rnd() < 0.3) spawnMonster(m.fam, m.x + (rnd() - 0.5) * 30, m.y + (rnd() - 0.5) * 30, { mini: true, gen: 1, hpMul: 0.4, size: 0.6 })
-  // 掉落
-  if (!m.mini && rnd() < 0.10 + pLuck()) dropEquip(m.x, m.y)
-  // 武器掉落：小怪 7% 概率，首领必掉（掉不同武器 → 拾取切换并获得专属技能）
-  if (m.boss || (!m.mini && rnd() < 0.07 + pLuck() * 0.3)) dropWeapon(m.x, m.y)
-  // 健身包（背包扩容道具）稀有度两档：健身包 +4（小怪 2.5%+幸运 / 首领 40%）、大背包 +8（小怪 0.8%+幸运 / 首领 15%）
-  if (m.boss ? rnd() < 0.4 : (!m.mini && rnd() < 0.025 + pLuck() * 0.4)) DR.push({ bagexp: true, big: false, x: m.x + (rnd() - 0.5) * 30, y: m.y + (rnd() - 0.5) * 30, t: 0 })
-  else if (m.boss ? rnd() < 0.15 : (!m.mini && rnd() < 0.008 + pLuck() * 0.15)) DR.push({ bagexp: true, big: true, x: m.x + (rnd() - 0.5) * 30, y: m.y + (rnd() - 0.5) * 30, t: 0 })
+  if (m.sp.swarm && M.length < 28 && rnd() < 0.3) spawnMonster(m.fam, m.x + (rnd() - 0.5) * 30, m.y + (rnd() - 0.5) * 30, { mini: true, gen: 1, hpMul: 0.4, size: 0.6 })
+  // 掉落：怪多了但装备要稀缺（首领必掉武器 / 幽灵必掉装备作保底）
+  const equipChance = Math.min(0.06, 0.02 + pLuck() * 0.12)
+  const weaponChance = Math.min(0.04, 0.015 + pLuck() * 0.08)
+  if (!m.mini && rnd() < equipChance) dropEquip(m.x, m.y)
+  if (m.boss || (!m.mini && rnd() < weaponChance)) dropWeapon(m.x, m.y)
+  // 健身包（背包扩容道具）：同步收紧并给幸运设硬顶
+  const bagChance = Math.min(0.04, 0.012 + pLuck() * 0.12)
+  const bigBagChance = Math.min(0.015, 0.004 + pLuck() * 0.06)
+  if (m.boss ? rnd() < 0.25 : (!m.mini && rnd() < bagChance)) DR.push({ bagexp: true, big: false, x: m.x + (rnd() - 0.5) * 30, y: m.y + (rnd() - 0.5) * 30, t: 0 })
+  else if (m.boss ? rnd() < 0.08 : (!m.mini && rnd() < bigBagChance)) DR.push({ bagexp: true, big: true, x: m.x + (rnd() - 0.5) * 30, y: m.y + (rnd() - 0.5) * 30, t: 0 })
 }
 // 拾取健身包：行李包扩容（健身包 +4 / 大背包 +8，上限 24）；大背包计入成就【负重行者】（4 个触发隐藏天赋）
 function pickBagExp (d) {
@@ -960,7 +1149,7 @@ function pickBagExp (d) {
     prog = ' · 成就进度 <b style="color:#B078F0">' + Math.min(4, P.bigCnt) + '/4</b>'
     if (!P.ach && P.bigCnt >= 4) unlockAch()
   }
-  toast('🎒 拾取 <b style="color:' + (d.big ? '#B078F0' : '#F0B840') + '">' + (d.big ? '大背包' : '健身包') + '</b> · 行李包扩容 ' + old + ' → <b>' + BAG_MAX + '</b> 格' + (BAG_MAX >= 24 ? '（已达上限）' : '') + prog)
+  toast('🎒 ' + (d.big ? '大背包' : '健身包') + ' · 行李包 ' + old + ' → ' + BAG_MAX + prog)
   FL.push({ x: P.x, y: P.y - 66, txt: '▲ 行李包扩容 +' + (BAG_MAX - old), c: d.big ? '#B078F0' : '#F0B840', s: 13, t: 0 })
 }
 // 成就【负重行者】：单局集齐 4 个大背包 → 隐藏天赋【乾坤袋】（负重训练反馈：全属性小幅提升 + 生命全满）
@@ -973,7 +1162,7 @@ function unlockAch (silent) {
   FX.push({ kind: 'ring', x: P.x, y: P.y, t: 0, life: 0.8, S: 120, c: '#F0B840' })
   FX.push({ kind: 'ring', x: P.x, y: P.y, t: 0.1, life: 0.7, S: 90, c: '#B078F0' })
   shake = Math.min(10, shake + 4)
-  toast('🏆 成就达成 <b style="color:#F0B840">负重行者</b>！隐藏天赋【乾坤袋】激活：攻击 +12% · 生命 +12% · 攻速 +10% · 暴击 +3% · 幸运 +10%（生命全满）')
+  toast('🏆 成就「负重行者」· 隐藏天赋【乾坤袋】激活')
   FL.push({ x: P.x, y: P.y - 84, txt: '🏆 隐藏天赋【乾坤袋】激活!', c: '#F0B840', s: 16, t: 0 })
   paceLog('ACH', 'bigbags=4')
 }
@@ -1023,47 +1212,53 @@ function dropEquip (x, y) {
   // 入行李包（背包满则分解）；点左下 🎒 开包穿戴
   if (P.bag.length < BAG_MAX) {
     P.bag.push({ type: 'gear', item }); SFX.pickup()
-    // 装备对比浮字：与已穿同词缀最强值对比（↑更优 / ↓更弱 / 无同词缀已穿），带部位评分差
+    // 1.8.2：对比浮字只留评分与箭头，长属性串移到背包里看
     const cur = bestEquipped(item.k)
-    if (!cur) FL.push({ x: P.x, y: P.y - 76, txt: item.txt + ' 评分' + itemScore(item) + ' · 暂无同词缀已穿', c: '#B8C0CC', s: 11, t: 0 })
-    else {
-      const up = item.v > cur.v
-      const ds = itemScore(item) - itemScore(cur)
-      FL.push({ x: P.x, y: P.y - 76, txt: item.txt + ' 评分' + itemScore(item) + (up ? ' ↑' : ' ↓') + (ds > 0 ? '+' : '') + ds + '（已穿 ' + itemScore(cur) + '）', c: up ? '#58C878' : '#E07070', s: 11, t: 0 })
-    }
-    toast('拾取装备 <b style="color:' + item.c + '">' + item.name + '</b>（' + item.txt + '）· 入包')
+    const sc = itemScore(item)
+    if (!cur) FL.push({ x: P.x, y: P.y - 76, txt: '评分 ' + sc, c: '#B8C0CC', s: 11, t: 0 })
+    else FL.push({ x: P.x, y: P.y - 76, txt: '评分 ' + sc + (item.v > cur.v ? ' ↑' : ' ↓'), c: item.v > cur.v ? '#58C878' : '#E07070', s: 11, t: 0 })
+    toast('🎁 <b style="color:' + item.c + '">' + item.name + '</b>')
   }
-  else { const g = 2 + ri; runGain += g; toast('🎒 行李包已满，分解 <span style="color:' + item.c + '">' + item.name + '</span> → ◆' + g) }
+  else { toast('🎒 包满 · 已分解') }
   P.hp = Math.min(pMaxHp(), P.hp)
 }
 
 /* ================= 流程 ================= */
 // resume：云端存档里的 run 对象（G10 局内进度恢复）——层数、装备、背包、成就进度都接着上次
 function startRun (resume) {
+  if (STOP) { STOP = false; last = performance.now(); requestAnimationFrame(frame) }
   const R = resume && resume.floor ? resume : null
   // 起始层：?floor= 调试 > 局内恢复 > 段位起始层
   floor = Q.get('floor') ? +Q.get('floor') : (R ? R.floor : Math.max(1, DT.startFloor || 1))
-  kills = R ? (R.kills || 0) : 0; runGain = R ? (R.gain || 0) : 0; runT0 = performance.now()
+  kills = R ? (R.kills || 0) : 0; runGain = 0; runT0 = performance.now()
   P.eq = R && Array.isArray(R.eq) ? R.eq.slice(0, 12) : []
   BAG_MAX = R ? Math.max(8, Math.min(24, R.bagMax || 8)) : 8   // 行李包容量每局重置（恢复局沿用存档值）
   P.weapon = HEROES[heroIdx].w; P.skillCd = 0; P.wr = 0; P.wb = wbon(P.weapon, 0); P.bag = []
+  P.off = null; P.skillCd2 = 0; P.atkHand = 'main'
+  if (!R) applyWardrobe()            // 非恢复局：自动穿上本机档案（装备 + 主/副手武器）
   P.bigCnt = 0; P.ach = false; P.achHp = 1   // 成就【负重行者】按局重置（恢复局下面按存档补回）
   if (R) {
-    if (WEAPONS[R.weapon]) P.weapon = R.weapon
-    P.wr = R.wr || 0; P.wb = wbon(P.weapon, P.wr)
+    const rw = R.weapons || {}
+    const src = rw.main || (WEAPONS[R.weapon] ? { kind: R.weapon, rar: R.wr || 0, bon: null } : null)
+    const m = normWeapon(src)
+    if (m) { P.weapon = m.kind; P.wr = m.rar; P.wb = m.bon }
+    else { P.wr = R.wr || 0; P.wb = wbon(P.weapon, P.wr) }
+    P.off = normWeapon(rw.off)
+    P.skillCd = 0; P.skillCd2 = 0
     P.bag = Array.isArray(R.bag) ? R.bag.slice(0, 24) : []
     P.bigCnt = R.bigCnt || 0
   }
   DR = []; PB = []; HITSTOP = 0; AL.length = 0; spawnAllies()
   P.x = W / 2; P.y = H / 2
-  P.atkMul = 1; P.atkSpd = 1; P.crit = 0.10 + SAVE.tal.crit * 0.01
+  P.atkMul = 1; P.atkSpd = 1; P.crit = 0.10
   P.leech = 0; P.regen = 0; P.dr = 0; P.range = 115; P.luck = 0; P.cryMul = 1
   P.air = 0; P.jumpCd = 0; P.frz = 0; P.slowT = 0; P.poisT = 0; P.dieT = 0
   // 成就状态要在基础属性重置之后补回（unlockAch 是乘算，早调用会被覆盖）
   if (R && R.ach) unlockAch(true)
   P.hp = pMaxHp() * (R && R.hpFrac ? Math.max(0.15, Math.min(1, R.hpFrac)) : 1)
-  M = []; E = []; FX = []; FL = []; PT = []; CORPSES = []
+  M = []; M_DORMANT = []; E = []; FX = []; FL = []; PT = []; CORPSES = []
   if (R) renderBag()
+  bgmPlay(floor % 5 === 0 ? 'boss' : 'field', true)   // 1.8.2：开局首播当前层 BGM
   spawnWave()
   state = 'play'
   $('startOvl').style.display = 'none'; $('deadOvl').style.display = 'none'
@@ -1074,7 +1269,7 @@ function nextFloor () {
   floor++
   refreshData()                       // 装载点：重新拉身体数据（单层内不跳变）
   P.hp = Math.min(pMaxHp(), P.hp + pMaxHp() * 0.30)
-  M = []; E = []; DR = []; CORPSES = []   // 换层：清掉落与尸体
+  M = []; M_DORMANT = []; E = []; DR = []; CORPSES = []   // 换层：清掉落与尸体
   P.air = 0; P.frz = 0; P.slowT = 0; P.poisT = 0
   let gain = ''
   if (floor % 3 === 1 && floor > 1) gain = autoUpgrade()
@@ -1101,8 +1296,9 @@ function die () {
   state = 'dying'                       // 先播倒下动作（0.9s），再弹结算
   P.dieT = 0.9
   paceLog('DEATH', 'gain=' + Math.floor(runGain))
-  SAVE.bank += Math.floor(runGain); if (!BOT) persist()
-  cloudSave(false)                      // 死亡结算：写银行/天赋/最佳层，局内进度作废
+  if (!BOT) persist()
+  cloudSave(false)                      // 1.8.0：死亡结算只写最佳层，局内进度作废
+  bgmStop()                              // 1.8.2：阵亡停 BGM，重开时再起
   SFX.boom()
 }
 function finishDeath () {               // 倒下动作结束 → 结算面板
@@ -1110,50 +1306,35 @@ function finishDeath () {               // 倒下动作结束 → 结算面板
   $('dFloor').textContent = floor; $('dKill').textContent = kills
   const s = Math.floor((performance.now() - runT0) / 1000)
   $('dTime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
-  $('dGain').textContent = '◆ ' + Math.floor(runGain); $('dBank').textContent = '◆ ' + SAVE.bank
   $('dAch').textContent = P.ach ? '乾坤袋（负重行者 ✓）' : '未达成（大背包 ' + Math.min(4, P.bigCnt) + '/4）'
   $('dData').textContent = DATA.mode === 'real' ? ('真实 · ' + DATA.name + ' ' + DATA.score + ' 分')
     : DATA.mode === 'mock' ? '模拟数据' : '本地体态'
   renderTalent()
   $('deadOvl').style.display = 'flex'
 }
-function talCost (t) { return Math.round(t.base * Math.pow(1.6, SAVE.tal[t.k])) }
-function renderTalent () {
-  const box = $('talList'); box.innerHTML = ''
-  TALENTS.forEach(t => {
-    const d = document.createElement('div'); d.className = 'tal'
-    const cost = talCost(t)
-    d.innerHTML = '<div class="info"><div class="tn">' + t.n + '</div><div class="td">' + t.d + '</div></div>' +
-      '<div class="lv">Lv ' + SAVE.tal[t.k] + '</div>' +
-      '<button ' + (SAVE.bank < cost ? 'disabled' : '') + '>◆' + cost + '</button>'
-    d.querySelector('button').onclick = () => { if (SAVE.bank >= cost) { SAVE.bank -= cost; SAVE.tal[t.k]++; persist(); renderTalent(); $('dBank').textContent = '◆ ' + SAVE.bank } }
-    box.appendChild(d)
-  })
-}
+// 1.8.0：结晶与永久天赋机制取消，天赋树不再渲染
+function renderTalent () {}
 
 /* ================= 武器系统（掉宝 / 背包 / 技能 / 队友占位） ================= */
 let BAG_MAX = 8   // 行李包容量：武器 + 装备混装（健身包扩容道具 +4，上限 20）
 function dropWeapon (x, y, force) {
-  const pool = Object.keys(WEAPONS).filter(k => k !== P.weapon)
+  const pool = Object.keys(WEAPONS).filter(k => k !== P.weapon && !(P.off && P.off.kind === k))
   const kind = force || pool[Math.floor(rnd() * pool.length)]
   const r = rnd(); const rar = r < 0.55 ? 0 : r < 0.82 ? 1 : r < 0.95 ? 2 : 3
   DR.push({ x, y, kind, rar, t: 0, bon: wbon(kind, rar) })   // 稀有度决定属性加成强弱
 }
 function pickWeapon (d) {   // 拾取 → 行李包（游戏中开包换装）
-  if (P.bag.length >= BAG_MAX) { toast('🎒 行李包已满（' + P.bag.length + '/' + BAG_MAX + '）· 开包换装后再拾取'); return }
+  if (P.bag.length >= BAG_MAX) { toast('🎒 包满 · 先开包'); return }
   DR.splice(DR.indexOf(d), 1)
   SFX.pickup()
   P.bag.push({ type: 'weapon', kind: d.kind, rar: d.rar, bon: d.bon })
   const wp = WEAPONS[d.kind]
-  // 武器对比浮字：与当前手持武器加成对比（同词缀比数值，异词缀并列展示），带武器评分
+  // 1.8.2：浮字只留评分与优劣箭头，详情去背包看
   const dsc = weaponScoreOf(d.bon, d.rar)
-  if (P.wb && P.wb.k === d.bon.k) {
-    const up = d.bon.v > P.wb.v
-    FL.push({ x: P.x, y: P.y - 76, txt: wp.n + ' 评分' + dsc + ' ' + d.bon.txt + (up ? ' ↑ 优于手持' : ' ↓ 弱于手持') + ' ' + fmtV(P.wb.k, P.wb.v), c: up ? '#58C878' : '#E07070', s: 11, t: 0 })
-  } else {
-    FL.push({ x: P.x, y: P.y - 76, txt: wp.n + ' 评分' + dsc + ' ' + d.bon.txt + '（手持 ' + WEAPONS[P.weapon].n + ' ' + (P.wb ? P.wb.txt : '—') + '）', c: '#B8C0CC', s: 11, t: 0 })
-  }
-  toast('拾取 <b style="color:' + RAR[d.rar][1] + '">' + RAR[d.rar][0] + ' · ' + wp.n + '</b>（' + d.bon.txt + '）· 左下 🎒 开包换装')
+  const same = !!(P.wb && P.wb.k === d.bon.k)
+  const up = same && d.bon.v > P.wb.v
+  FL.push({ x: P.x, y: P.y - 76, txt: '评分 ' + dsc + (same ? (up ? ' ↑' : ' ↓') : ''), c: same ? (up ? '#58C878' : '#E07070') : '#B8C0CC', s: 11, t: 0 })
+  toast('⚔ <b style="color:' + RAR[d.rar][1] + '">' + RAR[d.rar][0] + ' · ' + wp.n + '</b>')
   FX.push({ kind: 'ring', x: d.x, y: d.y, t: 0, life: 0.5, S: 60, c: RAR[d.rar][1] })
 }
 // 行李包 UI（打开时暂停战斗）：点按背包武器/装备即穿上，换下的回包
@@ -1173,14 +1354,30 @@ function thumb (kind, rar) {  // 武器缩略图（与游戏同源 weapon() 绘�
   weapon(x, 44, 12, 46, 0.5, kind, 0, {})
   return c
 }
-function equipWeaponFromBag (bi) {
+function equipWeaponFromBag (bi, hand) {
   const it = P.bag[bi]
-  const old = { type: 'weapon', kind: P.weapon, rar: P.wr, bon: P.wb }
-  P.weapon = it.kind; P.wr = it.rar; P.wb = it.bon; P.skillCd = 0
-  P.bag[bi] = old
+  if (!it || it.type !== 'weapon' || !WEAPONS[it.kind]) return
+  const toOff = hand === 'off'
+  const cur = toOff ? offW() : mainW()
+  const old = cur ? { type: 'weapon', kind: cur.kind, rar: cur.rar, bon: cur.bon } : null
+  if (toOff) { P.off = { kind: it.kind, rar: it.rar, bon: it.bon }; P.skillCd2 = 0 }
+  else { P.weapon = it.kind; P.wr = it.rar; P.wb = it.bon; P.skillCd = 0 }
+  if (cur) P.bag[bi] = old
+  else P.bag.splice(bi, 1)
   SFX.pickup()
-  toast('换装 <b style="color:' + RAR[it.rar][1] + '">' + RAR[it.rar][0] + ' · ' + WEAPONS[it.kind].n + '</b>（' + it.bon.txt + '）· 技能【' + WEAPONS[it.kind].sk.n + '】J 键施放')
+  toast('⚔ <b style="color:' + RAR[it.rar][1] + '">' + RAR[it.rar][0] + ' · ' + WEAPONS[it.kind].n + '</b> → ' + (toOff ? '副手' : '主手'))
   renderBag()
+  hud()   // 1.8.3：立即刷新技能名，不等下一帧
+}
+function unequipOff () {
+  if (!P.off) return
+  if (P.bag.length >= BAG_MAX) { toast('🎒 背包已满 · 先清出空位再卸下副手'); return }
+  P.bag.push({ type: 'weapon', kind: P.off.kind, rar: P.off.rar, bon: P.off.bon })
+  P.off = null; P.skillCd2 = 0
+  SFX.click()
+  toast('已卸下副手武器，放回背包')
+  renderBag()
+  hud()
 }
 function equipGearFromBag (bi) {
   const entry = P.bag[bi], item = entry.item
@@ -1190,17 +1387,16 @@ function equipGearFromBag (bi) {
     P.bag.splice(bi, 1)
     P.eq.splice(P.eq.indexOf(cur), 1); P.eq.push(item)
     if (P.bag.length < BAG_MAX) P.bag.push({ type: 'gear', item: cur })
-    else { runGain += 2; toast('旧装备无处可放，分解 → ◆2') }
+    else { toast('旧装备无处可放，已分解') }
     SFX.pickup()
     const up = item.v > cur.v
-    toast((up ? '替换强化 <b style="color:' + item.c + '">' + item.name + '</b>（' + item.txt + ' · 评分 ' + itemScore(cur) + ' → <b>' + itemScore(item) + '</b>）'
-      : '<b style="color:#E07070">弱于原件</b>，已换上 <b style="color:' + item.c + '">' + item.name + '</b>（' + item.txt + ' < ' + fmtV(cur.k, cur.v) + ' · 评分 ' + itemScore(cur) + ' → ' + itemScore(item) + '）'))
+    toast((up ? '↑ 替换 ' : '↓ 换上 ') + '<b style="color:' + item.c + '">' + item.name + '</b> · 评分 ' + itemScore(cur) + ' → ' + itemScore(item))
     P.hp = Math.min(pMaxHp(), P.hp)
     renderBag()
   } else if (P.eq.length < 6) {
     P.bag.splice(bi, 1); P.eq.push(item)
     SFX.pickup()
-    toast('穿上 <b style="color:' + item.c + '">' + item.name + '</b>（' + item.txt + ' · 评分 ' + itemScore(item) + '）')
+    toast('🛡 <b style="color:' + item.c + '">' + item.name + '</b> · 评分 ' + itemScore(item))
     P.hp = Math.min(pMaxHp(), P.hp)
     renderBag()
   } else toast('装备栏已满（6 件）· 收回一件空位后再穿')
@@ -1252,10 +1448,22 @@ function renderDoll () {   // 传奇式：中央人形 + 部位装备槽（点�
   wchip.innerHTML = '<span class="lb">持</span><span class="v">' + WEAPONS[P.weapon].n + ' ' + (P.wb ? P.wb.txt : '') + ' <b>' + wsc + '</b></span>'
   wchip.title = RAR[P.wr || 0][0] + ' · ' + WEAPONS[P.weapon].n + '（' + WEAPONS[P.weapon].cat + ' · 武器评分 ' + wsc + '）\n技能【' + WEAPONS[P.weapon].sk.n + '】' + WEAPONS[P.weapon].sk.d
   wrap.appendChild(wchip)
+  // 副手武器槽（双持）：点按卸下
+  const ochip = document.createElement('div')
+  ochip.className = 'dslot' + (P.off ? ' filled' : '')
+  ochip.style.left = '50%'; ochip.style.top = '88%'
+  if (P.off) {
+    const ow = WEAPONS[P.off.kind]
+    ochip.style.borderColor = RAR[P.off.rar || 0][1]; ochip.style.color = RAR[P.off.rar || 0][1]
+    ochip.innerHTML = '<span class="lb">副</span><span class="v">' + ow.n + ' <b>' + Math.round(weaponScoreOf(P.off.bon, P.off.rar) * OFF_SCALE) + '</b></span>'
+    ochip.title = '副手 · ' + ow.n + ' · 技能【' + ow.sk.n + '】\n点按卸下放回背包'
+    ochip.onclick = unequipOff
+  } else ochip.innerHTML = '<span class="lb">副</span><span class="v">空</span>'
+  wrap.appendChild(ochip)
 }
 // 背包面板顶部两行：总战力评分（武器 + 部位合计）与成就【负重行者】进度
 function updateBagMeta () {
-  const wsc = weaponScoreOf(P.wb, P.wr)
+  const wsc = weaponScoreAll()
   const eqSum = P.eq.reduce((a, it) => a + itemScore(it), 0)
   $('eqScore').innerHTML = '⚔ 战力评分 <b style="color:var(--brand)">' + (wsc + eqSum) + '</b>（武器 ' + wsc + ' + 部位 ' + eqSum + '）'
   const el = $('achLine')
@@ -1271,7 +1479,7 @@ function drawDoll () {     // 人形画布（与游戏同源 hero() 绘制，含
   const x = cv.getContext('2d')
   x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cv.width, cv.height)
   x.fillStyle = 'rgba(255,255,255,0.04)'; x.beginPath(); x.ellipse(105, 268, 62, 10, 0, 0, 7); x.fill()
-  const o = Object.assign({}, HEROES[heroIdx].o, BODY, { weapon: P.weapon, weaponLen: 0.55 })
+  const o = Object.assign({}, HEROES[heroIdx].o, BODY, { weapon: P.weapon, weaponLen: 0.55, offWeapon: P.off ? P.off.kind : '' })
   hero(x, 105, 160, 180, performance.now() / 1000, o)
 }
 function dollLoop () {     // 背包打开期间让立绘保持呼吸动画
@@ -1280,6 +1488,7 @@ function dollLoop () {     // 背包打开期间让立绘保持呼吸动画
   dollRAF = requestAnimationFrame(dollLoop)
 }
 function renderBag () {
+  localWardrobeSet(wardrobeSnapshot())     // 换装后即时落本机档案
   $('bagCnt2').textContent = P.bag.length + '/' + BAG_MAX
   updateBagMeta()
   renderDoll(); drawDoll()
@@ -1294,11 +1503,19 @@ function renderBag () {
       const wsc = weaponScoreOf(entry.bon, entry.rar)
       const cw = weaponScoreOf(P.wb, P.wr)
       const ds = wsc - cw
-      const cmp = ' · 手持评分 ' + cw + ' → <b style="color:' + (ds > 0 ? '#58C878' : ds < 0 ? '#E07070' : '#B8C0CC') + '">' + (ds > 0 ? '+' : '') + ds + '</b>'
+      // 1.8.4：副手也要比较信息 —— 副手按 OFF_SCALE 折算，规则与小程序一致
+      const offCur = offW()
+      const ocw = offCur ? Math.round(weaponScoreOf(offCur.bon, offCur.rar) * OFF_SCALE) : 0
+      const ods = Math.round(wsc * OFF_SCALE) - ocw
+      const cmpCol = d => d > 0 ? '#58C878' : d < 0 ? '#E07070' : '#B8C0CC'
+      const cmpSgn = d => (d > 0 ? '+' : '') + d
+      const cmp = '<div class="cmp">主手 ' + cw + ' → <b style="color:' + cmpCol(ds) + '">' + cmpSgn(ds) + '</b>' +
+        '　·　副手 ' + (offCur ? ocw : '空') + ' → <b style="color:' + cmpCol(ods) + '">' + cmpSgn(ods) + '</b></div>'
       row.innerHTML = '<div class="binfo"><div class="bn" style="color:' + RAR[entry.rar][1] + '">' + RAR[entry.rar][0] + ' · ' + wp.n + '（' + wp.cat + '）　<span style="font-size:10px">评分 <b>' + wsc + '</b></span></div>' +
-        '<div class="bd">加成 ' + entry.bon.txt + ' · 技能【' + wp.sk.n + '】' + cmp + '</div></div><div class="bact">点按穿上</div>'
+        '<div class="bd">加成 ' + entry.bon.txt + ' · 技能【' + wp.sk.n + '】</div>' + cmp + '</div><div class="bact"><span class="bh" data-h="main">装主手</span><span class="bh off" data-h="off">装副手</span></div>'
       row.insertBefore(thumb(entry.kind, entry.rar), row.firstChild)
       row.onclick = () => equipWeaponFromBag(bi)
+      row.querySelectorAll('.bh').forEach(b => { b.onclick = e => { e.stopPropagation(); equipWeaponFromBag(bi, b.dataset.h) } })
     } else {
       const it = entry.item
       row.style.borderColor = it.c
@@ -1351,15 +1568,23 @@ function botJumpDir () {
   return botDir()
 }
 // 技能施放（手动）：8 种原型映射 18 件武器；伤害 = pAtk × mul，可暴击
-function castSkill () {
-  if (state !== 'play' || P.skillCd > 0) return
-  const wp = WEAPONS[P.weapon]; if (!wp) return
-  P.skillCd = wp.sk.cd
-  const mul = wp.sk.mul
-  const hitOne = m => hurtMonster(m, pAtk() * mul * (wp.sk.type === 'arc' && P.weapon === 'mace' ? 1.2 : 1), rnd() < pCrit(), P)
+// 技能施放：主手 J / 副手 U、I，各自独立冷却；副手伤害 ×0.9
+function castSkill () { castSkillWith('main') }
+function castSkill2 () { castSkillWith('off') }
+function castSkillWith (hand) {
+  if (state !== 'play') return
+  const isOff = hand === 'off'
+  const w = isOff ? offW() : mainW()
+  const wp = wpInfo(w)
+  const cdKey = isOff ? 'skillCd2' : 'skillCd'
+  if (!wp || P[cdKey] > 0) return
+  P[cdKey] = wp.sk.cd
+  const mul = wp.sk.mul * (isOff ? 0.9 : 1)
+  const hitOne = m => hurtMonster(m, pAtk() * mul * (wp.sk.type === 'arc' && w.kind === 'mace' ? 1.2 : 1), rnd() < pCrit(), P)
   const aoe = (cx, cy, rad) => { for (const m of M.slice()) if (dist(m, { x: cx, y: cy }) < rad + m.r) hitOne(m) }
   const dir = P.face
   const S = wp.sk.type
+  P.atkHand = isOff ? 'off' : 'main'
   SFX.cast()
   if (S === 'arc') {              // 扇形横斩：前方 130° 半径 165
     for (const m of M.slice()) {
@@ -1406,7 +1631,7 @@ function castSkill () {
       hitOne(tgt)
       FX.push({ kind: 'beam', x: P.x, y: P.y - 22, x2: tgt.x, y2: tgt.y - 20, t: 0, life: 0.22, c: '#C8C0A8' })
       FX.push({ kind: 'hit', x: tgt.x, y: tgt.y - tgt.r * 0.3, t: 0, life: 0.5, S: 44 })
-    } else { P.skillCd = 0.4 }    // 空放返还大部分冷却
+    } else { P[cdKey] = 0.4 }    // 空放返还大部分冷却
   } else if (S === 'bolt') {      // 三束连击：三方向短走廊
     for (const a of [-0.38, 0, 0.38]) {
       const dx = Math.cos(a) * dir, dy = Math.sin(a), x2 = P.x + dx * 250, y2 = P.y - 24 + dy * 110
@@ -1537,9 +1762,11 @@ function update (dt) {
       }
     }
   }
-  // 武器技能（J 键 / 按钮，冷却内无效）与跳跃（K / Shift / 按钮）
+  // 双武器技能（主手 J / 副手 U、I 或按钮，各自独立冷却）与跳跃
   P.skillCd = Math.max(0, P.skillCd - dt)
+  P.skillCd2 = Math.max(0, P.skillCd2 - dt)
   if (keys['j'] || keys['e'] || keys[' ']) castSkill()
+  if (keys['u'] || keys['i']) castSkill2()
   if (keys['k'] || keys['shift']) castJump()
   if (BOT) { // bot：≥3 只怪逼近时自动跳跃脱困
     let near = 0
@@ -1712,13 +1939,12 @@ function update (dt) {
   for (let i = PT.length - 1; i >= 0; i--) { const p = PT[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.t > p.life) PT.splice(i, 1) }
   shake = Math.max(0, shake - dt * 22)
   // 过关判定
-  if (!cleared && M.length === 0) {
+  if (!cleared && M.length === 0 && M_DORMANT.length === 0) {
     cleared = true
-    runGain += floor
-    toast('第 ' + floor + ' 层肃清 ◆+' + floor + ' · 传送门已开启')
+    toast('第 ' + floor + ' 层肃清 · 传送门已开启')
     portal = { x: W / 2 + (rnd() - 0.5) * (W - 200), y: H / 2 + (rnd() - 0.5) * (H - 220) }
   }
-  if (portal && dist(P, portal) < 34) { paceLog('clear', 'gain=' + Math.floor(runGain)); portal = null; nextFloor() }
+  if (portal && dist(P, portal) < 34) { paceLog('clear', 'floor=' + floor); portal = null; nextFloor() }
   if (BOT && FLOORS && floor > FLOORS) { paceLog('GOAL-REACHED'); state = 'dead' }
 }
 
@@ -1885,7 +2111,8 @@ function render () {
   const ho = Object.assign({}, HEROES[heroIdx].o, BODY)
   ho.step = P.walkT; ho.moveAmp = P.moveAmp; ho.face = P.face
   if (P.weapon) { ho.weapon = P.weapon; ho.weaponLen = 0.55 }
-  if (P.swingT > 0) ho.atk = 1 - P.swingT / 0.30
+  if (P.off) { ho.offWeapon = P.off.kind; ho.offWeaponLen = 0.46 }
+  if (P.swingT > 0) { ho.atk = 1 - P.swingT / 0.30; ho.armSide = P.atkHand === 'off' ? -1 : 1 }
   hero(ctx, P.x, P.y, 78, t, ho)
   ctx.restore()
   ctx.globalAlpha = 1
@@ -1896,7 +2123,7 @@ function render () {
   // 队友（多人在线占位）：同款渲染 + 会员名牌
   for (const a of AL) {
     shadow(ctx, a.x, a.y + 40, 28, 0.22)
-    const ao = Object.assign({ step: a.walkT, moveAmp: a.moveAmp, face: a.face, weapon: a.w, weaponLen: 0.55 }, a.o)
+    const ao = Object.assign({ step: a.walkT, moveAmp: a.moveAmp, face: a.face, weapon: a.w, weaponLen: 0.55, offWeapon: a.w2 || '' }, a.o)
     if (a.swingT > 0) ao.atk = 1 - a.swingT / 0.30
     hero(ctx, a.x, a.y, 74, t, ao)
     nameTag(ctx, a.x, a.y - 62, 8.5, a.name, { seed: a.seed, tag: '队友', tagColor: '#7FC8F0' })
@@ -2040,15 +2267,16 @@ $('btnRetry').onclick = startRun
 $('btnResume').onclick = () => { const r = runOfSave(); if (r) startRun(r) }
 $('btnSkill').onclick = castSkill
 $('btnSkill').addEventListener('pointerdown', e => { e.preventDefault(); castSkill() })
+$('btnSkill2').onclick = castSkill2
+$('btnSkill2').addEventListener('pointerdown', e => { e.preventDefault(); castSkill2() })
 $('btnJump').onclick = castJump
 $('btnJump').addEventListener('pointerdown', e => { e.preventDefault(); castJump() })
 $('btnBag').onclick = () => { state === 'bag' ? closeBag() : openBag() }
 $('btnBagClose').onclick = closeBag
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'b') { state === 'bag' ? closeBag() : openBag() } })
-$('btnMute').onclick = () => { MUTED = !MUTED; $('btnMute').textContent = MUTED ? '🔇' : '🔊'; if (!MUTED) audio() }
+$('btnMute').onclick = () => { MUTED = !MUTED; $('btnMute').textContent = MUTED ? '🔇' : '🔊'; if (MUTED) bgmStop(); else { audio(); if (BGM.wanted || BGM.track) bgmPlay(BGM.track, true) } }
 if (MUTED) $('btnMute').textContent = '🔇'
 $('btnHero').onclick = () => { heroIdx = (heroIdx + 1) % HEROES.length; $('btnHero').textContent = '切换体态预览（当前：' + HEROES[heroIdx].tag + '）' }
-$('mBank').textContent = '◆ ' + SAVE.bank
 
 /* ================= M2 数据链路启动 ================= */
 // mock 分支同步套用（供 ?mock=1&bot=1&sim=N 仿真），真实分支异步换会话后刷新开始页
@@ -2077,9 +2305,11 @@ function autoStartDebug () {   // ?autostart=1：跳过开始页直接开局（�
   if (Q.get('hp')) { SAVE.tal.hp = +Q.get('hp') }
   P.hp = pMaxHp(); P.x = W / 2; P.y = H / 2
   P.weapon = HEROES[heroIdx].w; P.skillCd = 0; P.wr = 0; P.wb = wbon(P.weapon, 0)
+  P.off = null; P.skillCd2 = 0; P.atkHand = 'main'
   DR = []; PB = []; HITSTOP = 0; AL.length = 0; spawnAllies()
   spawnWave(); state = 'play'; $('startOvl').style.display = 'none'
   if (Q.get('drop')) Q.get('drop').split(',').forEach((k, i) => { if (WEAPONS[k]) P.bag.push({ type: 'weapon', kind: k, rar: Math.min(3, i % 4), bon: wbon(k, Math.min(3, i % 4)) }) })
+  if (Q.get('off') && WEAPONS[Q.get('off')]) { const ok = Q.get('off'); P.off = { kind: ok, rar: 1, bon: wbon(ok, 1) } }
   if (Q.get('gear')) Q.get('gear').split(',').forEach(gi => {   // ?gear=atk%,hp%,crit... 调试：直接穿装备（人形界面截图用）
     const a = AFFIX.find(x => x[1] === gi); if (!a) return
     const pct = a[1].endsWith('%') || ['crit', 'leech', 'regen', 'dr', 'cry', 'luck'].includes(a[1])

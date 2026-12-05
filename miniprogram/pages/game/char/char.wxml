@@ -1,0 +1,53 @@
+<view class="page">
+  <!-- 我的角色 -->
+  <view class="card">
+    <view class="card-title">我的角色</view>
+    <block wx:if="{{me}}">
+      <view class="head">
+        <canvas type="2d" id="charDoll" class="doll" disable-scroll="{{true}}"></canvas>
+        <view class="side">
+          <view class="name">{{me.name}}</view>
+          <view class="score">⚔ {{me.score}}</view>
+          <view class="dim">战力评分（武器 + 装备部位）</view>
+          <view class="bodyline">身体评分 {{me.bodyScore}}</view>
+          <view class="weapon" wx:if="{{me.weapon}}">🗡 {{me.weapons && me.weapons.main && me.weapons.main.n ? me.weapons.main.n : me.weapon}}</view>
+          <view class="weapon off" wx:if="{{me.weapons && me.weapons.off}}">🗡 副 · {{me.weapons.off.n || me.weapons.off.kind}}</view>
+        </view>
+      </view>
+      <view class="parts">
+        <view class="p"><text class="pk">体脂评分</text><text class="pv">{{me.parts.fat}}</text></view>
+        <view class="p"><text class="pk">力量评分</text><text class="pv">{{me.parts.strength}}</text></view>
+        <view class="p"><text class="pk">BMI 评分</text><text class="pv">{{me.parts.bmi}}</text></view>
+      </view>
+      <view class="sec">已保存装备 · 游戏内自动穿戴</view>
+      <view class="eqs" wx:if="{{me.eq.length}}">
+        <view class="eq" wx:for="{{me.eq}}" wx:key="k" style="border-color:{{item.c}}">
+          <text class="eqn" style="color:{{item.c}}">{{item.name}}</text>
+          <text class="eqt">{{item.txt}}</text>
+          <text class="eqsc">{{item.score}}</text>
+        </view>
+      </view>
+      <view class="empty" wx:else>档案里还没有装备 · 进游戏穿一件就会保存到这里</view>
+    </block>
+    <block wx:elif="{{loaded}}">
+      <view class="empty big">还没有角色档案 · 进入游戏穿戴装备后自动建档</view>
+    </block>
+    <view class="empty big" wx:if="{{err}}">{{err}}</view>
+  </view>
+
+  <!-- 会员对比 -->
+  <view class="card">
+    <view class="card-title">会员角色对比 <text class="dim">按战力评分排序</text></view>
+    <view class="row" wx:for="{{others}}" wx:key="rank">
+      <text class="rk">{{item.rank}}</text>
+      <view class="ri">
+        <view class="rn">{{item.name}}<text class="rsc">⚔ {{item.score}}</text></view>
+        <view class="rd">身体 {{item.bodyScore}} · 体脂 {{item.parts.fat}} / 力量 {{item.parts.strength}} / BMI {{item.parts.bmi}}<text wx:if="{{item.weapon}}" class="rw"> · 🗡 {{item.weapon}}</text><text wx:if="{{item.weapons && item.weapons.off}}" class="rw"> · 副 {{item.weapons.off.n || item.weapons.off.kind}}</text></view>
+        <view class="re" wx:if="{{item.eq.length}}">
+          <text class="rg" wx:for="{{item.eq}}" wx:for-item="g" wx:key="k" style="color:{{g.c}}">{{g.name}} {{g.score}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="empty" wx:if="{{loaded && !others.length}}">还没有其他会员建立角色档案</view>
+  </view>
+</view>

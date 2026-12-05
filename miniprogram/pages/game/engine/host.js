@@ -83,6 +83,7 @@ function createHost(opts) {
     dpr: Math.min(2, o.dpr || 2),
     width: o.width || 375,
     height: o.height || 667,
+    wsBase: o.wsBase || '',        // 合作 WebSocket 基址（play.js 传 api.base()）
     setData: o.setData || function () {},
     onExit: o.onExit || function () {},
     _started: false,
@@ -135,14 +136,17 @@ function createHost(opts) {
       if (c && typeof c.requestAnimationFrame === 'function') {
         let done = false
         let watch = null
-        const finish = t => {
+        const finish = () => {
           if (done) return
           done = true
           if (watch) clearTimeout(watch)
-          fn(typeof t === 'number' && t > 0 ? t : Date.now())
+          // 统一用 Date.now() 计时：rAF 回调的时间戳在不同运行环境单位不一致
+          // （有的是相对页面启动的 ms，有的是 epoch ms），混用会让 dt 变成 ±10^9 级，
+          // 物理彻底失控（冷却暴涨/顿帧卡死）。rAF 只负责对齐合成器节拍，时刻一律 Date.now()。
+          fn(Date.now())
         }
-        try { c.requestAnimationFrame(t => finish(t)) } catch (e) { /* 看门狗兜底 */ }
-        watch = setTimeout(() => finish(Date.now()), 300)
+        try { c.requestAnimationFrame(() => finish()) } catch (e) { /* 看门狗兜底 */ }
+        watch = setTimeout(() => finish(), 300)
         return
       }
       return setTimeout(() => fn(Date.now()), 16)
@@ -160,6 +164,90 @@ function createHost(opts) {
       return null
     },
 
+    // ---- 音频：预生成 WAV + wx.createInnerAudioContext 池 ----
+    // 小程序运行时没有 WebAudio，引擎的程序化合成无法直译；
+    // 改为播放 miniprogram/audio/ 下的预合成音效（scripts/gen-game-audio.js 生成）。
+    // 每个音效复用一个 InnerAudioContext（重播 = stop→seek(0)→play）。
+    _sfxPool: null,
+    _bgm: null,
+    _bgmTrack: '',        // 1.8.2：当前 BGM 轨道 'field' | 'boss'
+    _bgmWanted: false,    // 1.8.2：游戏希望 BGM 在播（切后台 / 静音时不覆盖）
+    _muted: false,
+
+    sfx(name) {
+      if (this._muted) return
+      if (typeof wx === 'undefined' || !wx.createInnerAudioContext) return
+      try {
+        if (!this._sfxPool) this._sfxPool = {}
+        let a = this._sfxPool[name]
+        if (!a) {
+          a = wx.createInnerAudioContext()
+          a.src = '/audio/' + name + '.wav'
+          a.obeyMuteSwitch = false
+          a.volume = 0.8
+          a.onError(() => { /* 音频失败静默（不打断游戏） */ })
+          this._sfxPool[name] = a
+        }
+        a.stop()
+        a.seek(0)
+        a.play()
+      } catch (e) { /* 音频异常不影响游戏 */ }
+    },
+
+    // 1.8.2 双轨 BGM：field（普通层，暗黑氛围）/ boss（每 5 层与特殊首领，紧张）
+    // act: 'start'（首次/重开，从头播）| 'play'（确保该轨在播，同轨不打断）| 'pause' | 'resume' | 'stop'
+    bgm(act, track) {
+      if (typeof wx === 'undefined' || !wx.createInnerAudioContext) return
+      try {
+        if (act === 'pause') { this._bgmWanted = false; if (this._bgm) this._bgm.pause(); return }
+        if (act === 'stop') { this._bgmWanted = false; if (this._bgm) this._bgm.stop(); return }
+        this._bgmWanted = true
+        // 未显式传 track 的旧调用（pause/resume）保持当前轨，避免把 boss 曲切回 field
+        const tr = (track === 'boss' || track === 'field') ? track : (this._bgmTrack || 'field')
+        // 切轨：销毁旧 context 再按新 src 重建（InnerAudioContext 换 src 在部分基础库会串音）
+        if (this._bgm && this._bgmTrack !== tr) {
+          try { this._bgm.stop(); this._bgm.destroy() } catch (e) {}
+          this._bgm = null
+        }
+        let fresh = false
+        if (!this._bgm) {
+          const b = wx.createInnerAudioContext()
+          b.src = tr === 'boss' ? '/audio/bgm_boss.wav' : '/audio/bgm.wav'
+          b.loop = true
+          b.volume = tr === 'boss' ? 0.42 : 0.32
+          b.obeyMuteSwitch = false
+          b.onError(() => { /* 静默 */ })
+          this._bgm = b; this._bgmTrack = tr; fresh = true
+        }
+        if (this._muted) return                 // 静音时不播；解除静音由 setMuted 收尾
+        const b = this._bgm
+        if (act === 'start' || fresh) { b.seek(0); b.play() }
+        else if (act === 'resume') { b.play() }
+        else { try { if (b.paused) b.play() } catch (e) {} }   // 'play'：同轨换层不打断
+      } catch (e) { /* 静默 */ }
+    },
+
+    setMuted(m) {
+      this._muted = !!m
+      if (this._bgm) {
+        try {
+          if (m) this._bgm.pause()
+          else if (this._bgmWanted) this._bgm.play()
+        } catch (e) { /* 静默 */ }
+      }
+    },
+
+    destroyAudio() {
+      try {
+        if (this._bgm) { this._bgm.stop(); this._bgm.destroy(); this._bgm = null }
+        this._bgmTrack = ''; this._bgmWanted = false
+        if (this._sfxPool) {
+          for (const k in this._sfxPool) { this._sfxPool[k].destroy() }
+          this._sfxPool = null
+        }
+      } catch (e) { /* 静默 */ }
+    },
+
     // ---- UI 推送 ----
     // patch：直接合并到页面 data（低频，弹窗/列表用）
     ui(patch) {
@@ -168,13 +256,14 @@ function createHost(opts) {
     },
 
     // HUD 每帧都会改虚拟元素，这里做合并 + 节流
-    flush(extra) {
+    flush(extra, force) {
       pending = HUD_SNAPSHOT(els, extra || null)
       const now = Date.now()
-      if (now - lastFlush >= FLUSH_GAP) {
+      if (force || now - lastFlush >= FLUSH_GAP) {
         lastFlush = now
         const data = pending
         pending = null
+        if (flushTimer) { clearTimeout(flushTimer); flushTimer = null }
         host.setData(data)
       } else if (!flushTimer) {
         flushTimer = setTimeout(() => {
@@ -227,10 +316,17 @@ function HUD_SNAPSHOT(els, extra) {
     hpW: s('hpBar', 'width') || '0%',
     hpTxt: t('hpTxt'),
     skName: t('skName'),
+    skType: t('skType'),
     skFill: s('skFill', 'height') || '0%',
     skCd: t('skCdTxt'),
     skCdShow: show('skCdTxt'),
     skReady: has('btnSkill', 'ready'),
+    sk2Name: t('sk2Name'),
+    sk2Type: t('sk2Type'),
+    sk2Fill: s('sk2Fill', 'height') || '0%',
+    sk2Cd: t('sk2CdTxt'),
+    sk2CdShow: show('sk2CdTxt'),
+    sk2Ready: has('btnSkill2', 'ready'),
     jpName: t('jpName'),
     jpFill: s('jpFill', 'height') || '0%',
     jpCd: t('jpCdTxt'),
@@ -238,6 +334,7 @@ function HUD_SNAPSHOT(els, extra) {
     jpReady: has('btnJump', 'ready'),
     bagCnt: t('bagCnt'),
     bagMax: t('bagMaxN'),
+    dbg: t('dbg'),          // bot 调试行（?bot=1 时有值：状态/怪数/帧数/节奏）
     mute: t('btnMute') || '🔊'
   }
   if (extra) Object.assign(hud, extra)

@@ -251,6 +251,9 @@ function hero(ctx, cx, cy, H, t, o) {
     swinging = true
   }
   const sAtk = o.armSide || 1
+  const mainKind = o.weapon || ''
+  const offKind = o.offWeapon || ''                 // 1.7.0 双持：副手画在左手
+  const lenOf = s => s === 1 ? (o.weaponLen || 0.55) : (o.offWeaponLen || 0.46)
   for (const s of [-1, 1]) {
     const ax = cx + s * (shW + armW * 0.6)
     const sy = shY + H * 0.02
@@ -274,27 +277,34 @@ function hero(ctx, cx, cy, H, t, o) {
         ctx.arc(ax, sy, L * 1.05, Math.PI / 2 - 2.9, Math.PI / 2 - swA, false)
         ctx.stroke()
       }
-      if (o.weapon) weapon(ctx, hx2, hy2, H * (o.weaponLen || 0.55), swA, o.weapon, t, o)
-    } else if (o.weapon && !swinging && s === 1) {
-      // 待机持械：武器随呼吸轻晃
+      const sk = s === -1 ? (offKind || mainKind) : mainKind
+      if (sk) weapon(ctx, hx2, hy2, H * lenOf(s), swA, sk, t, o)
+    } else if (!swinging && ((s === 1 && mainKind) || (s === -1 && offKind))) {
+      // 待机持械：主手在右、副手在左，两把武器都随呼吸轻晃
+      const kind = s === 1 ? mainKind : offKind
+      const hx = ax + s * (H * 0.045 + armW * 0.6), hy = armEndY
+      const wAng = (s === 1 ? 0.25 : -0.25) + Math.sin(t * 1.6 + (s === 1 ? 0 : 1)) * 0.05
       ell(ctx, ax, sy, armW * (1 + mus * 0.5), armW * (1 + mus * 0.5), skin)
       poly(ctx, [
         [ax - armW, sy + H * 0.01], [ax + armW, sy + H * 0.01],
-        [ax + H * 0.045 + armW * 0.6, armEndY], [ax + H * 0.045 - armW * 0.6, armEndY]
+        [hx, armEndY], [ax + s * (H * 0.045 - armW * 0.6), armEndY]
       ], skin)
-      ell(ctx, ax + H * 0.045 + armW * 0.6, armEndY, armW, armW, '#D8A878')
-      weapon(ctx, ax + H * 0.045 + armW * 0.6, armEndY, H * (o.weaponLen || 0.55),
-             0.25 + Math.sin(t * 1.6) * 0.05, o.weapon, t, o)
+      ell(ctx, hx, hy, armW, armW, '#D8A878')
+      weapon(ctx, hx, hy, H * lenOf(s), wAng, kind, t, o)
     } else {
       ell(ctx, ax, sy, armW * (1 + mus * 0.5), armW * (1 + mus * 0.5), skin)
       // 行走摆臂：与同侧腿相位相反（自然交叉步态）
       const wph2 = ph + (s > 0 ? Math.PI : 0)
       const asx = walkOn ? Math.sin(wph2) * H * 0.055 * amp : 0
+      const hx = ax + s * H * 0.045 + armW * 0.6 + asx
+      const hy = armEndY - Math.abs(asx) * 0.5
       poly(ctx, [
         [ax - armW, shY + H * 0.03], [ax + armW, shY + H * 0.03],
-        [ax + s * H * 0.045 + armW * 0.6 + asx, armEndY - Math.abs(asx) * 0.5],
-        [ax + s * H * 0.045 - armW * 0.6 + asx, armEndY - Math.abs(asx) * 0.5]
+        [hx, hy], [ax + s * H * 0.045 - armW * 0.6 + asx, hy]
       ], skin)
+      // 挥击中的另一只手：双持时仍握着另一把武器
+      const otherKind = swinging ? (s === 1 ? mainKind : offKind) : ''
+      if (otherKind) weapon(ctx, hx, hy, H * lenOf(s), Math.atan2(hx - ax, Math.max(1, hy - sy)), otherKind, t, o)
     }
   }
 

@@ -1,0 +1,74 @@
+<view class="page">
+  <!-- 总览 -->
+  <view class="card hero">
+    <view class="hero-l">
+      <view class="hero-pt">{{points}}<text class="hero-unit">/{{totalPoints}}</text></view>
+      <view class="dim">成就点</view>
+      <view class="hero-bar"><view class="hero-bar-in" style="width:{{totalPoints ? points * 100 / totalPoints : 0}}%"></view></view>
+    </view>
+    <view class="hero-r">
+      <view class="hero-row"><text class="hv">{{unlockedCount}}/{{total}}</text><text class="hk">已解锁</text></view>
+      <view class="hero-row"><text class="hv">{{stats.best_floor || 0}}</text><text class="hk">最高层</text></view>
+      <view class="hero-row"><text class="hv">{{stats.total_kills || 0}}</text><text class="hk">总击杀</text></view>
+      <view class="hero-row"><text class="hv">{{body.score || 0}}</text><text class="hk">身体评分</text></view>
+    </view>
+  </view>
+
+  <!-- 页签 -->
+  <view class="tabs">
+    <view class="tab {{tab === 'ach' ? 'on' : ''}}" data-tab="ach" bindtap="tapTab">🏆 成就墙</view>
+    <view class="tab {{tab === 'board' ? 'on' : ''}}" data-tab="board" bindtap="tapTab">📊 排行榜</view>
+  </view>
+
+  <!-- ===== 成就墙 ===== -->
+  <block wx:if="{{tab === 'ach'}}">
+    <view class="card" wx:for="{{groups}}" wx:key="key" wx:for-item="g">
+      <view class="card-title">
+        {{g.name}}
+        <text class="dim">{{g.done}}/{{g.total}}</text>
+      </view>
+      <view class="ach {{it.done ? 'done' : ''}}" wx:for="{{g.items}}" wx:key="id" wx:for-item="it">
+        <view class="ach-icon">{{it.icon}}</view>
+        <view class="ach-main">
+          <view class="ach-head">
+            <text class="ach-name">{{it.name}}</text>
+            <text class="ach-pt">+{{it.points}}</text>
+          </view>
+          <view class="ach-desc">{{it.desc}}</view>
+          <view class="ach-prog" wx:if="{{!it.done}}">
+            <view class="bar"><view class="bar-in" style="width:{{it.pct}}%"></view></view>
+            <text class="ach-num">{{it.progress}}/{{it.goal}}</text>
+          </view>
+          <view class="ach-ok" wx:else>✓ 已达成<text wx:if="{{it.dateText}}" class="ach-date"> · {{it.dateText}}</text></view>
+        </view>
+      </view>
+    </view>
+    <view class="empty" wx:if="{{loaded && !groups.length}}">还没有成就数据 · 进游戏闯一局就会开始统计</view>
+  </block>
+
+  <!-- ===== 排行榜 ===== -->
+  <block wx:if="{{tab === 'board'}}">
+    <scroll-view class="chips" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+      <view class="chip {{boardKey === b.key ? 'on' : ''}}" wx:for="{{boards}}" wx:key="key" wx:for-item="b" data-key="{{b.key}}" bindtap="tapBoard">
+        {{b.icon}} {{b.name}}
+      </view>
+    </scroll-view>
+
+    <view class="card" wx:if="{{curBoard}}">
+      <view class="card-title">
+        {{curBoard.icon}} {{curBoard.name}}
+        <text class="dim" wx:if="{{curBoard.myRank}}">我的排名 No.{{curBoard.myRank}} · {{curBoard.myValue}}{{curBoard.unit}}</text>
+        <text class="dim" wx:else>还没有成绩</text>
+      </view>
+      <view class="brow {{item.mine ? 'me' : ''}}" wx:for="{{curBoard.rows}}" wx:key="rank">
+        <text class="brk {{item.rank <= 3 ? 'top' : ''}}">{{item.rank}}</text>
+        <text class="bname">{{item.name}}<text class="bme" wx:if="{{item.mine}}">（我）</text></text>
+        <text class="bval">{{item.value}}<text class="bunit">{{curBoard.unit}}</text></text>
+      </view>
+      <view class="empty" wx:if="{{!curBoard.rows.length}}">这个榜单还没有人上榜 · 去闯一局</view>
+    </view>
+  </block>
+
+  <view class="empty big" wx:if="{{err}}">{{err}}</view>
+  <view class="foot">成就判定全部在服务端完成 · 一局只结算一次 · 身体类成就读体测与力量三曲线，游戏不回写</view>
+</view>

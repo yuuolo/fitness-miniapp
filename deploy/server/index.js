@@ -16,6 +16,7 @@ const video = require('./lib/video')
 const { receiveToFile } = require('./lib/receive')
 const manage = require('./lib/manage')
 const features = require('./lib/features')
+let COOP_WS = null   // coop-ws 模块引用（attach 后可用：管理接口读房间/解散房间）
 const backup = require('./lib/backup')
 const liftItems = require('./lib/lift-items')
 const layout = require('./lib/layout')
@@ -112,11 +113,18 @@ const INTERNAL_EXPORTS = new Set([
   'profileMissing', 'profileReady', 'profileMissingText',
   // 游戏模块内部工具：会话/token 解析、天赋折算、排行榜镜像，不能当公开 action 调用
   'GAME_SESSION_ACTIONS', 'openidFor', 'talentOf', 'topScorers', 'versionOf', 'gameUrl',
+  // 游戏设置读写只走管理接口（/api/admin/game-settings），不作为公开 action
+  'gameSettings', 'gameSettingsSet',
   'ATK_PER_STR', 'HP_PER_BMI', 'REGEN_PER_FAT', 'AFFINITY_BONUS',
   // 竞赛模块的游戏赛登记：由 gameSavePut 内部调用，不能当公开 action
-  'recordGameProgress'
+  'recordGameProgress',
+  // 周赛（race.js）内部工具：期号/种子/计分，不注册成 action
+  'weekOf', 'seedOfWeek', 'scoreOf'
 ])
-const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'game']
+// race（本周步赛）已下线：门店没有实际运营，前端入口与成绩上交全部移除，
+// 这里不再注册 raceInfo / raceSubmit；lib/race.js 与历史成绩表保留，随时可恢复。
+// 游戏内排行改由 achievement 模块提供（成就 + 多维排行榜）。
+const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'game', 'achievement']
 const handlers = {}
 for (const name of MODULES) {
   const file = path.join(__dirname, 'lib', name + '.js')
@@ -619,6 +627,51 @@ app.put('/api/admin/rank-steps', requireAdmin, async (req, res) => {
     res.json({ code: 400, msg: e.message })
   }
 })
+// ---------- 练体者小游戏管理：合作房间列表 / 解散 ----------
+app.get('/api/admin/game-rooms', requireAdmin, (req, res) => {
+  try {
+    if (!COOP_WS) return res.json({ code: 503, msg: '合作服务未启动' })
+    res.json({ code: 0, data: { stats: COOP_WS.stats(), rooms: COOP_WS.roomsInfo() } })
+  } catch (e) {
+    console.error('admin game-rooms read failed', e)
+    res.json({ code: 500, msg: '读取房间列表失败' })
+  }
+})
+
+app.post('/api/admin/game-rooms/dissolve', requireAdmin, (req, res) => {
+  try {
+    if (!COOP_WS) return res.json({ code: 503, msg: '合作服务未启动' })
+    const code = String((req.body || {}).code || '').toUpperCase().trim()
+    if (!code) return res.json({ code: 400, msg: '缺少房间码' })
+    const ok = COOP_WS.dissolveRoom(code)
+    res.json({ code: ok ? 0 : 404, msg: ok ? '房间 ' + code + ' 已解散，成员已收到通知' : '房间不存在或已结束' })
+  } catch (e) {
+    console.error('admin game-rooms dissolve failed', e)
+    res.json({ code: 500, msg: '解散房间失败' })
+  }
+})
+
+// ---------- 练体者小游戏设置：装备穿戴上限等 ----------
+app.get('/api/admin/game-settings', requireAdmin, async (req, res) => {
+  try {
+    res.json({ code: 0, data: await game.gameSettings() })
+  } catch (e) {
+    console.error('admin game-settings read failed', e)
+    res.json({ code: 500, msg: '读取游戏设置失败' })
+  }
+})
+
+app.post('/api/admin/game-settings', requireAdmin, async (req, res) => {
+  try {
+    const data = await game.gameSettingsSet(req.body || {})
+    try { COOP_WS && COOP_WS.refreshRoomMax && COOP_WS.refreshRoomMax() } catch (e) {}
+    res.json({ code: 0, data, msg: '已保存，游戏内下一层生效' })
+  } catch (e) {
+    console.error('admin game-settings save failed', e)
+    res.json({ code: e.code || 400, msg: e.message || '保存游戏设置失败' })
+  }
+})
+
 
 app.post('/api/admin/rank-steps/reset', requireAdmin, async (req, res) => {
   try {
@@ -933,8 +986,10 @@ const PROFILE_FREE_ACTIONS = new Set([
   'home', 'updateProfile', 'bindPhone', 'featureFlags', 'uploadLimits',
   // 段位切点只是一张常量表，不含会员数据；进页面先拉它，免得资料没填完时拿不到、段位画错
   'rankSteps',
-  // 游戏链路：H5 内无法补资料，且只读身体数据 + 写自己的游戏存档，不因资料不全中断
-  'gameTokenMint', 'gameSessionExchange', 'gameSnapshot', 'gameSaveGet', 'gameSavePut'
+  // 游戏链路：H5 内无法补资料，且只读身体数据 + 写自己的游戏存档/档案，不因资料不全中断
+  'gameTokenMint', 'gameSessionExchange', 'gameSnapshot', 'gameSaveGet', 'gameSavePut',
+  // 角色档案与成就：练体者内的页面（H5 / 小程序共用），同属游戏链路
+  'wardrobeGet', 'wardrobeSave', 'wardrobeBoard', 'achReport', 'achBoard'
 ])
 
 app.post('/api', async (req, res) => {
@@ -1017,7 +1072,56 @@ ensureSchema()
     } catch (e) {
       console.error('lift items seed failed', e)
     }
-    app.listen(PORT, () => console.log('listening on ' + PORT))
+    // 双人合作 WebSocket（M-C1）：与 /api 共用同一 HTTP server，路径 /ws
+    try {
+      const srv = http.createServer(app)
+      COOP_WS = require('./lib/coop-ws')
+      COOP_WS.attach(srv)
+      // 体验版 WS：/test-api/ws 升级请求转发给 staging 容器（HTTP 代理不管 upgrade，这里手动接管）
+      if (process.env.STAGING_PROXY_URL) {
+        const stagingUrl = new URL(process.env.STAGING_PROXY_URL)
+        srv.on('upgrade', (req, socket, head) => {
+          if (!String(req.url || '').startsWith('/test-api/ws')) return   // 其余路径归 coop-ws
+          const preq = http.request({
+            hostname: stagingUrl.hostname,
+            port: stagingUrl.port || 80,
+            path: String(req.url).replace(/^\/test-api/, ''),
+            method: req.method,
+            headers: Object.assign({}, req.headers, { host: stagingUrl.host })
+          })
+          preq.on('upgrade', (pres, psocket, phead) => {
+            const lines = ['HTTP/1.1 101 Switching Protocols']
+            for (const [k, v] of Object.entries(pres.headers)) lines.push(k + ': ' + v)
+            socket.write(lines.join('\r\n') + '\r\n\r\n')
+            // 关键：Node 的 http.request 把「101 响应之后紧跟的字节」当作 phead 交回来，
+            // 它已经从 socket 里被读走，不在 psocket 的缓冲里，必须显式写回客户端。
+            // staging 在 connection 回调里立刻发的 hi 帧，高并发时常与 101 落在同一个 TCP 包里 →
+            // 旧实现忽略 phead，导致部分客户端握手成功却永远收不到 hi（表现：只有房主能进，
+            // 其他人一直「连接超时」）。这里补齐 phead，同时把客户端侧的 head 写给上游。
+            if (phead && phead.length) socket.write(phead)
+            if (head && head.length) psocket.write(head)
+            psocket.pipe(socket); socket.pipe(psocket)
+            psocket.on('error', () => socket.destroy())
+            socket.on('error', () => psocket.destroy())
+          })
+          // 上游没给 101（404/502/鉴权失败）：把响应原样回给客户端并关链，
+          // 否则 socket 一直挂住，客户端只能等到 8s 超时。
+          preq.on('response', pres => {
+            const lines = ['HTTP/1.1 ' + pres.statusCode + ' ' + (pres.statusMessage || '')]
+            for (const [k, v] of Object.entries(pres.headers)) lines.push(k + ': ' + v)
+            socket.write(lines.join('\r\n') + '\r\n\r\n')
+            pres.pipe(socket)
+            pres.on('end', () => { try { socket.end() } catch (e) {} })
+          })
+          preq.on('error', () => socket.destroy())
+          preq.end()
+        })
+      }
+      srv.listen(PORT, () => console.log('listening on ' + PORT + ' (api + coop ws /ws)'))
+    } catch (e) {
+      console.warn('coop ws 不可用，仅 API：' + e.message)
+      app.listen(PORT, () => console.log('listening on ' + PORT))
+    }
     startCron()
   })
   .catch(err => {
