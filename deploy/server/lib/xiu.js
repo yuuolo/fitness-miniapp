@@ -354,11 +354,54 @@ async function rulesSet(input) {
   return normalizeRules(next)
 }
 
+// 管理页按玩法模块分组展示规则；没列进任何组的字段落到「其他」，新增字段不会被漏掉
+const RULE_GROUPS = [
+  { name: '修为 · 友圈打卡', hint: '带照片或视频的打卡，每天只算一次；周天按自然周统计',
+    keys: ['checkinImage', 'checkinVideo', 'videoMinSec', 'coachBonus', 'week3', 'week5', 'newbie'] },
+  { name: '修为 · 训练与赛事', hint: '力量 / 运动记录每天算一次，体测按间隔天数算',
+    keys: ['strength', 'body', 'bodyGapDays', 'activity', 'challenge', 'competition'] },
+  { name: '修为 · 同门互动', hint: '点赞双方都有修为，各有每日上限',
+    keys: ['likeGive', 'likeGiveCap', 'likeGet', 'likeGetCap'] },
+  { name: '洞府闭关', hint: '离线挂机产出修为、灵石、灵草；不打卡也有，但有封顶小时数',
+    keys: ['idleXpPerHour', 'idleRealmBonus', 'idleCapHours', 'idleStonesPerHour', 'idleHerbHours'] },
+  { name: '渡劫', hint: '筑基、金丹两重天劫是战斗关；元婴起仍自动突破',
+    keys: ['tribRetryCheckin'] },
+  { name: '秘境', hint: '每天的挑战次数；首通与星级奖励在章节配置里',
+    keys: ['mijingFree', 'mijingPerCheckin'] },
+  { name: '斗法台', hint: '异步挑战同门分身；胜利与守擂都给灵石',
+    keys: ['duelFree', 'duelPerCheckin', 'duelWin', 'duelDefend'] }
+]
+
 function rulesDescribe() {
+  const fields = RULE_FIELDS.map(([key, name, min, max]) => ({ key, name, min, max, def: DEFAULT_RULES[key] }))
+  const grouped = new Set(RULE_GROUPS.flatMap(g => g.keys))
+  const groups = RULE_GROUPS.map(g => Object.assign({}, g))
+  const rest = fields.filter(f => !grouped.has(f.key)).map(f => f.key)
+  if (rest.length) groups.push({ name: '其他', hint: '', keys: rest })
   return {
-    fields: RULE_FIELDS.map(([key, name, min, max]) => ({ key, name, min, max, def: DEFAULT_RULES[key] })),
+    fields,
+    groups,
     realms: REALMS,
-    defaults: DEFAULT_RULES
+    defaults: DEFAULT_RULES,
+    // 写在代码里、随版本发布的内容（改要发版），管理页只读展示，方便核对现在线上有什么
+    catalog: {
+      tribs: Object.keys(TRIBS).map(r => {
+        const t = TRIBS[r]
+        return { realm: REALMS[Number(r)], name: t.name, boss: t.bossName, elem: t.bossElem, strikes: t.strikes }
+      }),
+      spells: SPELLS.map(x => ({ name: x.name, elem: x.elem, realm: REALMS[x.realm], cd: x.cd, desc: x.desc })),
+      spellRule: '法术槽：淬体 1、练气 2、筑基 3、金丹起 4；升级花费 30×当前等级 灵石，最高 ' + SPELL_MAX_LV + ' 级',
+      mijing: Object.keys(MIJING).map(n => {
+        const m = MIJING[n]
+        return { chapter: Number(n), name: m.name, elem: m.elem, realm: REALMS[m.realm], boss: m.bossName, terrain: m.terrain === 'ice' ? '冰面' : '' }
+      }),
+      items: {
+        slots: ITEM_SLOTS.map(x => ({ name: x.name, stat: STAT_NAME[x.stat], vals: x.vals })),
+        quality: QUALITY,
+        salvage: SALVAGE,
+        bagCap: BAG_CAP
+      }
+    }
   }
 }
 

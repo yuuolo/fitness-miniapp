@@ -14,7 +14,7 @@ let cache = { at: 0, value: null }
 const BLOCK_TYPES = [
   { type: 'hero', name: '欢迎', desc: '顶部问候语', scope: 'all' },
   { type: 'xiu', name: '炼体宗修炼卡', desc: '我的境界、再练几次突破、本周宗门名次', scope: 'all', feature: 'xiuxian' },
-  { type: 'quick', name: '快捷入口', desc: '约团课、娱乐预约等宫格', scope: 'all' },
+  { type: 'quick', name: '快捷入口', desc: '综合评分榜（六边形）、健身友圈、秘境三个宫格', scope: 'all' },
   { type: 'rank', name: '排行榜预览', desc: '排行榜前 5 名 + 我的名次', scope: 'all', feature: 'rank' },
   { type: 'competitions', name: '竞赛预览', desc: '进行中的竞赛', scope: 'all', feature: 'rank' },
   { type: 'challenge', name: '挑战预览', desc: '待你应战 / 待你判决 / 进行中', scope: 'all', feature: 'challenge' },
@@ -25,6 +25,10 @@ const BLOCK_TYPES = [
 // 可以做成快捷入口的页面（必须真实存在于 miniprogram/app.json）
 const PAGE_CATALOG = [
   { path: '/pages/xiu/xiu', name: '炼体宗修炼', tab: false },
+  { path: '/pages/mijing/mijing', name: '秘境', tab: false },
+  { path: '/pages/duel/duel', name: '斗法台', tab: false },
+  { path: '/pages/spells/spells', name: '法术', tab: false },
+  { path: '/pages/bag/bag', name: '储物袋（法宝）', tab: false },
   { path: '/pages/moments/moments', name: '健身友圈', tab: true },
   { path: '/pages/rank/rank', name: '力量排行榜', tab: false },
   { path: '/pages/competitions/competitions', name: '竞赛', tab: false },
