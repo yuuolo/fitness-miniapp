@@ -1,0 +1,158 @@
+<!-- 炼体宗 · 战斗页（渡劫 / 秘境）：全屏 canvas 战斗 + WXML 叠层（条件 / HUD / 摇杆 / 法术键 / 三选一 / 剧情 / 结算） -->
+<view class="wrap">
+  <canvas type="2d" id="arena" class="stage"
+    bindtouchstart="onTouchStart" bindtouchmove="onTouchMove" bindtouchend="onTouchEnd" bindtouchcancel="onTouchEnd"></canvas>
+
+  <!-- 顶栏：返回 + HUD -->
+  <view class="topbar" style="padding-top:{{safeTop}}px">
+    <view class="back" catchtap="back">‹</view>
+    <view wx:if="{{stage === 'fight' && hud}}" class="hud-top">
+      <view class="hp-row">
+        <text class="hp-k">气血</text>
+        <view class="hp-bar"><view class="hp-fill {{hud.hpPct < 30 ? 'low' : ''}}" style="width:{{hud.hpPct}}%"></view></view>
+        <text class="hp-n">{{hud.hp}}</text>
+      </view>
+      <view class="wave">{{hud.waveText}}<text wx:if="{{mode === 'mijing'}}" class="buff loot">灵石 {{hud.loot}}</text><text wx:if="{{hud.doubled}}" class="buff">奖励×2</text><text wx:if="{{hud.guard}}" class="buff">金刚</text><text wx:if="{{hud.heal}}" class="buff green">回春</text></view>
+      <view wx:if="{{hud.boss}}" class="boss-row">
+        <text class="boss-k">{{hud.boss.name}}</text>
+        <view class="boss-bar"><view class="boss-fill {{hud.shielded ? 'shield' : ''}}" style="width:{{hud.boss.pct}}%"></view></view>
+        <text wx:if="{{hud.boss.stacks}}" class="stack">懒惰 ×{{hud.boss.stacks}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 大字广播 -->
+  <view wx:if="{{stage === 'fight' && hud && hud.banner && !choice}}" class="banner">
+    <view class="bn-t1">{{hud.banner.t1}}</view>
+    <view wx:if="{{hud.banner.t2}}" class="bn-t2">{{hud.banner.t2}}</view>
+  </view>
+
+  <!-- 摇杆 -->
+  <view wx:if="{{joy}}" class="joy" style="left:{{joy.x - 50}}px;top:{{joy.y - 50}}px"></view>
+  <view wx:if="{{joy}}" class="joy-k" style="left:{{joy.kx - 20}}px;top:{{joy.ky - 20}}px"></view>
+
+  <!-- 法术键（第一个是身法，大一号） -->
+  <view wx:if="{{stage === 'fight' && !choice}}" class="spells">
+    <view wx:for="{{spellBtns}}" wx:key="k" class="sp sp-{{item.i}} {{item.cd > 0 ? 'cd' : ''}}" style="border-color:{{item.color}}" data-k="{{item.k}}" catchtap="tapSpell" catchtouchstart="noop">
+      <text class="sp-l">{{item.label}}</text>
+      <text wx:if="{{item.cd > 0}}" class="sp-cd">{{item.cd}}</text>
+      <text class="sp-n">{{item.name}}</text>
+    </view>
+  </view>
+  <view wx:if="{{stage === 'fight' && !choice}}" class="hint-move">左半屏按住拖动移动 · 靠近敌人自动出手</view>
+
+  <!-- 秘境：顿悟 / 奇遇 三选一 -->
+  <view wx:if="{{choice}}" class="panel" catchtouchmove="noop">
+    <view class="choice">
+      <view class="ch-t">{{choice.title}}</view>
+      <view wx:for="{{choice.options}}" wx:key="k" class="opt" data-i="{{index}}" catchtap="tapChoice">
+        <view class="opt-n">{{item.n}}</view>
+        <view class="opt-d">{{item.d}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 秘境首通剧情 -->
+  <view wx:if="{{stage === 'story' && story}}" class="panel story-panel" catchtap="tapStory" catchtouchmove="noop">
+    <view class="dialog">
+      <view class="dl-text">{{story.lines[story.i]}}</view>
+      <view class="dl-next">{{story.i + 1 < story.lines.length ? '点击继续 ›' : '进入秘境 ›'}}</view>
+    </view>
+  </view>
+
+  <!-- 开始前：渡劫条件 / 秘境章节 -->
+  <view wx:if="{{stage === 'intro' || stage === 'loading'}}" class="panel" catchtouchmove="noop">
+    <view wx:if="{{info && info.duel}}" class="card">
+      <view class="c-k">斗法台 · 挑战{{info.oppRank ? '第 ' + info.oppRank + ' 名' : '同门'}}</view>
+      <view class="c-t">{{info.oppName}}</view>
+      <view class="c-sub">{{info.realmName}} · 本命五行「{{info.elem || '无'}}」。对面是 TA 的分身，由 AI 用 TA 携带的法术来打。限时 90 秒，到时比剩余生命。</view>
+      <view wx:if="{{info.edge}}" class="elem">你的本命五行「{{info.myElem || '无'}}」：{{info.edge}}<text class="link" catchtap="goSpells">调整法术 ›</text></view>
+      <view class="tips">
+        <view>· 赢了得灵石 {{info.win}}{{info.crossTier ? '，越阶挑战 ×2' : ''}}{{info.canSwap ? '，并和 TA 互换名次' : ''}}</view>
+        <view>· 输了不掉任何东西，TA 的分身守住会得一点灵石</view>
+        <view>· 今日次数：{{info.left}} / {{info.attempts.total}}</view>
+      </view>
+      <view class="go {{info.ready ? '' : 'off'}}" catchtap="tapStart">{{stage === 'loading' ? '登台中…' : (info.ready ? '开始斗法' : '今日次数已用完')}}</view>
+    </view>
+    <view wx:elif="{{info && info.mj}}" class="card">
+      <view class="c-k">秘境 · 第 {{info.n}} 章 · {{info.elem}}</view>
+      <view class="c-t">{{info.name}}</view>
+      <view class="c-sub">五层：两层普通战 → 奇遇 → 精英 → 首领「{{info.bossName}}」。层与层之间可以「顿悟」选一项强化。</view>
+      <view class="stars-row">
+        <text class="star {{info.stars >= 1 ? 'on' : ''}}">★</text><text class="star {{info.stars >= 2 ? 'on' : ''}}">★</text><text class="star {{info.stars >= 3 ? 'on' : ''}}">★</text>
+        <text class="star-t">通关 · 剩血过半 · 3 分钟内</text>
+      </view>
+      <view wx:if="{{info.terrain === 'ice'}}" class="cond"><text class="dot">!</text>冰面会打滑；寒气池里站太久会被冻住</view>
+      <view wx:if="{{info.elemHint}}" class="elem">{{info.elemHint}}<text class="link" catchtap="goSpells">调整携带的法术 ›</text></view>
+      <view class="tips">
+        <view>· 今日次数：{{info.left}} / {{info.attempts.total}}（每天免费 1 次，当天打过卡再送 1 次）</view>
+        <view>· 通关得灵石、灵草；首次通关、首次三星各送一卷法术残卷</view>
+        <view>· 心魔掉的灵石记得去捡，馋鬼会抢</view>
+      </view>
+      <view class="go {{info.ready ? '' : 'off'}}" catchtap="tapStart">{{stage === 'loading' ? '秘境开启中…' : (info.ready ? '进入秘境' : (info.unlocked ? '今日次数已用完' : info.unlockName + '解锁'))}}</view>
+    </view>
+    <view wx:elif="{{info}}" class="card">
+      <view class="c-k">渡劫 · 突破{{info.targetName}}</view>
+      <view class="c-t">{{info.name}}</view>
+      <view class="c-sub">三波天雷之后，与心魔「{{info.bossName}}」一战。失败不掉修为。</view>
+      <view class="cond {{info.xpReady ? 'ok' : ''}}"><text class="dot">{{info.xpReady ? '✓' : ''}}</text>修为{{info.xpReady ? '已满' : '还没满：' + (status ? status.hint : '')}}</view>
+      <view class="cond {{info.hasChance ? 'ok' : ''}}"><text class="dot">{{info.hasChance ? '✓' : ''}}</text>{{info.hasChance ? '已有破境机缘' : '还缺一份破境机缘（体测进步 / 力量破纪录 / 连续 4 周每周练 2 天）'}}</view>
+      <view wx:if="{{info.needRetryCheckin}}" class="cond"><text class="dot"></text>上次渡劫失败了：去友圈打卡练一次，就能再渡</view>
+      <view wx:if="{{info.elemHint}}" class="elem">{{info.elemHint}}<text class="link" catchtap="goSpells">调整携带的法术 ›</text></view>
+      <view class="tips">
+        <view>· 地上出现蓝色预警圈 1 秒后落雷，走开或用「遁」闪开</view>
+        <view>· 靠近敌人会自动出手；右下角是你携带的法术，第一个「遁」是闪避</view>
+        <view>· {{info.reductionNote}}<text wx:if="{{info.reduction}}">（合计天雷 -{{info.reduction}}%）</text></view>
+        <view wx:if="{{info.fails}}">· 已失败 {{info.fails}} 次<text wx:if="{{info.talisman}}">，获赠护体雷符一道</text></view>
+      </view>
+      <view class="go {{info.ready ? '' : 'off'}}" catchtap="tapStart">{{stage === 'loading' ? '天劫将至…' : (info.ready ? '开始渡劫' : '条件未满')}}</view>
+    </view>
+    <view wx:else class="card"><view class="c-sub">{{err || '读取中…'}}</view><view class="go" catchtap="goHome">返回洞府</view></view>
+  </view>
+
+  <!-- 结算 -->
+  <view wx:if="{{stage === 'result' && result}}" class="panel" catchtouchmove="noop">
+    <view wx:if="{{result.duel}}" class="card {{result.win ? 'win' : ''}}">
+      <view class="c-k">斗法 · {{result.oppName}}</view>
+      <view class="c-t">{{result.win ? '胜' : '负'}}</view>
+      <view class="c-sub" wx:if="{{result.win}}">{{result.swapped ? '名次互换，你现在是第 ' + result.myRank + ' 名！' : '你本来就在 TA 前面，名次不变。'}}灵石 +{{result.rewards.stones}}{{result.crossTier ? '（越阶 ×2）' : ''}}</view>
+      <view class="c-sub" wx:else>输了不掉任何东西。看看五行克制，换一套法术再来。</view>
+      <view class="tips"><view>· 剩余生命：你 {{result.hpPct}}% · 对方 {{result.oppHpPct}}%</view><view wx:if="{{result.note}}">· {{result.note}}</view></view>
+      <view class="go" catchtap="goHome">回斗法台</view>
+    </view>
+    <view wx:elif="{{result.mj}}" class="card {{result.win ? 'win' : ''}}">
+      <view class="c-k">秘境 · {{result.name}}</view>
+      <view class="c-t">{{result.win ? '通关' : '止步第 ' + result.floor + ' 层'}}</view>
+      <view wx:if="{{result.win}}" class="stars-row big">
+        <text class="star {{result.stars >= 1 ? 'on' : ''}}">★</text><text class="star {{result.stars >= 2 ? 'on' : ''}}">★</text><text class="star {{result.stars >= 3 ? 'on' : ''}}">★</text>
+      </view>
+      <view wx:for="{{result.story}}" wx:key="index" class="story-line">{{item}}</view>
+      <view wx:if="{{result.drops && result.drops.length}}" class="drops">
+        <view wx:for="{{result.drops}}" wx:key="index" class="drop" style="border-color:{{item.color}}">
+          <image class="drop-ic" src="{{item.iconUrl}}" mode="aspectFit" />
+          <view class="drop-m">
+            <view class="drop-n"><text style="color:{{item.color}}">{{item.qualityName}}</text> {{item.name}}</view>
+            <view class="drop-t">{{item.salvaged ? '储物袋满，自动分解：灵石 +' + item.stones : item.text}}</view>
+          </view>
+        </view>
+        <view class="link-row" catchtap="goBag">去储物袋穿上 ›</view>
+      </view>
+      <view class="tips">
+        <view>· 灵石 +{{result.rewards.stones}}<text wx:if="{{result.doubled}}">（心魔考验通过，翻倍）</text>　灵草 +{{result.rewards.herbs}}</view>
+        <view wx:if="{{result.rewards.scrolls}}">· 法术残卷 +{{result.rewards.scrolls}}（{{result.firstClear ? '首次通关' : ''}}{{result.firstClear && result.firstThree ? '、' : ''}}{{result.firstThree ? '首次三星' : ''}}），可在法术页代替灵石升一级</view>
+        <view wx:if="{{result.note}}">· {{result.note}}</view>
+      </view>
+      <view class="go" catchtap="goHome">返回</view>
+      <view class="go ghost" catchtap="goAgain">再来一次</view>
+    </view>
+    <view wx:else class="card {{result.win ? 'win' : ''}}">
+      <view class="c-k">{{result.name}}</view>
+      <view class="c-t">{{result.win ? '渡劫成功' : '渡劫失败'}}</view>
+      <view wx:if="{{result.win}}" class="c-sub">突破{{result.targetName}}！灵石 +{{result.reward}}，宗门周榜会出现你的喜报。</view>
+      <view wx:else class="c-sub">{{result.note || '失败不掉修为。回去练一次（友圈打卡），再来渡劫。'}}</view>
+      <view wx:if="{{result.strikes !== undefined}}" class="tips"><view>· 本次被天雷劈中 {{result.strikes}} 次</view></view>
+      <view class="go" catchtap="goHome">{{result.win ? '回洞府看看新境界' : '返回洞府'}}</view>
+      <view wx:if="{{!result.win}}" class="go ghost" catchtap="goPost">去打卡</view>
+    </view>
+  </view>
+</view>
