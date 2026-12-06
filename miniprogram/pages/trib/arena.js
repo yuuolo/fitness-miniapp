@@ -338,6 +338,26 @@ function createArena (opt) {
   let flash = 0
   let shake = 0
   let roarFlash = 0   // 猪王护体声浪：屏幕四周泛红
+  // 镜头冲击：zoom 往里推一下再弹回；kx / ky 顺着打击方向顶一下
+  const camKick = { zoom: 0, kx: 0, ky: 0 }
+  function punchCam (zoom, ux, uy, d) {
+    camKick.zoom = Math.max(camKick.zoom, zoom)
+    if (ux || uy) { camKick.kx += ux * d * S; camKick.ky += uy * d * S }
+  }
+  // 击杀慢动作：slowMo 秒（真实时间）里游戏按 slowK 倍速走
+  let slowMo = 0
+  let slowK = 1
+  function slowDown (sec, k) {
+    if (slowMo <= 0 || k < slowK) slowK = k
+    slowMo = Math.max(slowMo, sec)
+  }
+  // 手机震动（node 模拟里没有 wx）；同一时间只震一下
+  let buzzT = 0
+  function buzz (type) {
+    if (buzzT > 0) return
+    buzzT = 0.12
+    try { if (typeof wx !== 'undefined' && wx.vibrateShort) wx.vibrateShort({ type: type || 'medium' }) } catch (er) {}
+  }
   let boss = null
   let ended = false
   let running = false
@@ -426,6 +446,10 @@ function createArena (opt) {
     stats2.by[why] = (stats2.by[why] || 0) + d
     P.hp -= d
     P.hurtFlash = 0.25
+    // 挨打：手机震动（重的震得更重）+ 镜头一推
+    const heavy = d >= P.maxHp * 0.08
+    if (why === 'roar') buzz('light')
+    else if (why !== 'fire') { buzz(heavy || crit ? 'heavy' : 'medium'); punchCam(heavy ? 0.05 : 0.025, 0, 0, 0) }
     // 受击后短暂无敌：避免一圈弹幕同时命中瞬间暴毙（火圈持续伤害不给无敌）
     // 分身的普攻连击（basic）和你打它一样，不触发也不受这个无敌限制
     if (why !== 'fire' && why !== 'basic' && why !== 'roar') P.invul = Math.max(P.invul, 0.4)
@@ -452,6 +476,18 @@ function createArena (opt) {
     text(e.x, e.y - (e.size || 30 * S) - 6 * S, '冻住！', '#bfe8ff', 14)
   }
   // crit：必定暴击（火弹术）
+  // 受击变形：先被打扁（变宽变矮），再弹成瘦高，来回两下停住。amp 越大越夸张，首领减半
+  const SQ_DUR = 0.32
+  function squish (e, amp) {
+    const a = amp * (e.boss ? 0.5 : 1)
+    if (!(e.sqT > 0) || a >= (e.sqA || 0) * (e.sqT / SQ_DUR)) { e.sqT = SQ_DUR; e.sqA = a }
+  }
+  function sqScale (e) {
+    if (!(e.sqT > 0)) return null
+    const k = 1 - e.sqT / SQ_DUR
+    const v = e.sqA * Math.cos(k * Math.PI * 2.6) * Math.pow(1 - k, 1.6)
+    return [1 + v, 1 - v * 1.15]
+  }
   function hurtEnemy (e, dmg, color, elem, basic, crit) {
     if (e.hp <= 0) return
     // 斗法：分身和你一样，挨一下法术有 0.4 秒无敌（公平）；普攻连击不受这个限制，也不触发它
@@ -478,11 +514,15 @@ function createArena (opt) {
     stats2.dealt[basic ? 'basic' : 'other'] = (stats2.dealt[basic ? 'basic' : 'other'] || 0) + d
     e.hp -= d
     e.flash = 0.12
+    squish(e, isCrit ? 0.26 : 0.16)
+    if (isCrit) punchCam(0.035, 0, 0, 0)
     monAct(e, 'hurt')
     text(e.x, e.y - e.size * 0.6, (isCrit ? '暴 ' : '') + d, color || '#ffe08a', (e.boss ? 15 : 12) + (isCrit ? 3 : 0))
     if (e.hp <= 0) {
       e.hp = 0
       e.dead = true
+      // 击杀慢动作：首领最长、精英 / 斗法分身其次、小怪一闪
+      if (e.boss || e.kind === 'clone') { slowDown(1.3, 0.22); punchCam(0.1, 0, 0, 0); buzz('heavy') } else if (e.elite) { slowDown(0.4, 0.3); punchCam(0.05, 0, 0, 0); buzz('medium') } else slowDown(0.09, 0.4)
       sfx('poof')
       if (!playFx('poof', e.x, e.y - e.size * 0.35, { scale: Math.max(0.8, e.size / (40 * S)) })) FX.push({ k: 'ring', x: e.x, y: e.y, r: e.size * 0.6, c: 'rgba(180,160,255,', t: 0, life: 0.5 })
       if (MJ) mjOnKill(e)
@@ -646,6 +686,7 @@ function createArena (opt) {
       const e = nearestEnemy(420 * S)
       const a = aimAt(e)
       const ice = k === 'ice'
+      recoil(a.x, a.y, ice ? 7 : 10)
       B.push({
         x: P.x, y: P.y - 22 * S, vx: a.x * (ice ? 260 : 210) * S, vy: a.y * (ice ? 260 : 210) * S,
         r: (ice ? 6 : 8) * S, dmg: P.atk * (ice ? 2.2 : 3.2) * pw(k), mine: true,
@@ -662,6 +703,7 @@ function createArena (opt) {
       // 戊土锥：朝最近的敌人方向扇形突刺，击退
       const a = aimAt(nearestEnemy(260 * S))
       const ang = Math.atan2(a.y, a.x)
+      recoil(a.x, a.y, 8)
       // 沿出手方向冒三簇石锥
       if (hasFx('spike')) for (let i = 1; i <= 3; i++) playFx('spike', P.x + Math.cos(ang) * 30 * i * S, P.y + Math.sin(ang) * 30 * i * S * 0.85 + 4 * S, { scale: 0.45 + 0.1 * i })
       else FX.push({ k: 'spike', x: P.x, y: P.y, ang, t: 0, life: 0.45 })
@@ -674,6 +716,7 @@ function createArena (opt) {
         if (da > Math.PI) da = Math.PI * 2 - da
         if (d < 100 * S + e.r && da < 0.75) {
           hurtEnemy(e, P.atk * 2.6 * pw(k), ELEM_COLOR.土, '土')
+          spray(e.x, e.y - e.size * 0.35, dx / (d || 1), dy / (d || 1), 10, true, '土', e.y + 2 * S)
           const kb = (e.boss ? 14 : 34) * S
           e.x += dx / (d || 1) * kb
           e.y += dy / (d || 1) * kb * 0.85
@@ -695,6 +738,7 @@ function createArena (opt) {
       for (const e of E) {
         if (e.dead || Math.hypot(e.x - P.x, (e.y - P.y) / 0.85) > 62 * S + e.r) continue
         hurtEnemy(e, P.atk * 3.0 * pw(k), ELEM_COLOR.木, '木')
+        { const l = Math.hypot(e.x - P.x, e.y - P.y) || 1; spray(e.x, e.y - e.size * 0.35, (e.x - P.x) / l, (e.y - P.y) / l, 8, false, '金', e.y + 2 * S) }
         e.stunT = Math.max(e.stunT || 0, e.boss ? 0.5 : 1)
       }
     } else if (k === 'shield') {
@@ -774,7 +818,11 @@ function createArena (opt) {
   // 御剑够得着的距离（背景美术像素）：按剑的品阶 0~4
   const SW_RANGE = [95, 115, 135, 155, 180][Math.max(0, Math.min(4, (stats.weapon && stats.weapon.q) || 0))]
   const FLY_K = DUEL ? 1 : 0.72   // 斗法里对面也远近都能打，站远不占便宜，不打折
-  const SW = { mode: 'hover', x: 0, y: 0, ang: -Math.PI / 2, tgt: null, queue: null, cut: null, idle: 0, trail: [], init: false }
+  // 剑弧颜色按剑的品阶（和装备品质色一致）：铁白 / 青 / 蓝 / 紫 / 金
+  const SW_RGB = ['225,235,245', '140,235,170', '120,195,255', '205,150,255', '255,212,110'][Math.max(0, Math.min(4, (stats.weapon && stats.weapon.q) || 0))]
+  const SW_ARC_LIFE = 0.16
+  function swLen () { const FW = RIGS.player && RIGS.player.weapon; return FW ? FW.w * rigK(RIGS.player) * (FW.scale || 1) * 1.15 : 30 * S }
+  const SW = { arc: [], mode: 'hover', x: 0, y: 0, ang: -Math.PI / 2, tgt: null, queue: null, cut: null, idle: 0, trail: [], init: false }
   function flyOn () { return WTYPE === 'sword' && !!(RIGS.player && RIGS.player.weapon && RIGS.player.weapon.img) }
   function swHome () { return { x: P.x - (P.face || 1) * 14 * S, y: P.y - 50 * S + Math.sin(total * 2.4) * 2.5 * S } }
   function swCenter (e) { return { x: e.x, y: e.y - (e.size || 30 * S) * 0.42 } }
@@ -854,10 +902,7 @@ function createArena (opt) {
       n++
     }
     if (cut.k) comboBurst(cut.n, e.x, e.y, cut.e)
-    // 剑光：砍在怪身上
-    if (!playFx('slash', T.x, T.y, { flip: cut.u.x < 0, scale: big ? 1.35 : 1, ang: cut.i === 1 ? Math.atan2(cut.u.y, cut.u.x) : undefined })) {
-      FX.push({ k: 'slash', x: T.x, y: T.y, t: 0, life: 0.25 })
-    }
+    // 剑光：不再贴白色剑锋图，剑走过的路径本身留一道剑弧（swTick 记、drawSword 画）
     if (n) {
       hitStop = Math.max(hitStop, H.stop)
       if (big) shake = Math.max(shake, 0.14)
@@ -904,6 +949,11 @@ function createArena (opt) {
       const p = Math.min(1, c.t / c.dur)
       const ps = swPose(c, p)
       SW.x = ps.x; SW.y = ps.y; SW.ang = ps.ang
+      // 剑弧：记下这一刻剑尖和剑身中段的位置
+      const L = swLen()
+      const cx = Math.cos(SW.ang)
+      const cy = Math.sin(SW.ang)
+      SW.arc.push({ tx: SW.x + cx * L * 0.55, ty: SW.y + cy * L * 0.55, bx: SW.x - cx * L * 0.1, by: SW.y - cy * L * 0.1, t: total, big: c.i === 2 || !!c.k })
       if (!c.hit && p >= (c.k === 'plunge' ? 0.8 : 0.5)) { c.hit = true; if (!c.e.dead) swLand(c) }
       if (p >= 1) {
         if (SW.queue && !SW.queue.e.dead && SW.queue.e === c.e) { const q = SW.queue; SW.queue = null; swCut(q.i, q.e, q.u, q.n) } else if (c.e.dead || c.e.hp <= 0) { SW.mode = 'back'; SW.tgt = null } else SW.mode = 'perch'
@@ -923,7 +973,7 @@ function createArena (opt) {
     const moving = Math.hypot(SW.x - x0, SW.y - y0) > 60 * S * dt
     if (moving) SW.trail.unshift({ x: SW.x, y: SW.y, ang: SW.ang })
     else if (SW.trail.length) SW.trail.pop()
-    if (SW.trail.length > 5) SW.trail.length = 5
+    if (SW.trail.length > (SW.mode === 'strike' ? 7 : 5)) SW.trail.length = SW.mode === 'strike' ? 7 : 5
   }
   // 连击数：人物头顶右边，2 连起显示，第 3 / 6 下放大变色
   function drawCombo () {
@@ -955,7 +1005,27 @@ function createArena (opt) {
       try { ctx.drawImage(FW.img, -FW.w * wk / 2, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
       ctx.restore()
     }
-    for (let i = SW.trail.length - 1; i >= 1; i--) paint(SW.trail[i].x, SW.trail[i].y, SW.trail[i].ang, 0.3 - i * 0.05, true)
+    // 剑弧：剑尖走过的路径连成一条渐隐的光带（外层品阶色、里层白芯），越早越淡越细
+    while (SW.arc.length && total - SW.arc[0].t > SW_ARC_LIFE) SW.arc.shift()
+    const A = SW.arc
+    if (A.length >= 2) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'
+      for (let i = 1; i < A.length; i++) {
+        const q0 = A[i - 1]
+        const q1 = A[i]
+        const k = 1 - (total - q1.t) / SW_ARC_LIFE
+        if (k <= 0) continue
+        ctx.globalAlpha = 0.55 * k * (q1.big ? 1.2 : 1)
+        ctx.fillStyle = 'rgb(' + SW_RGB + ')'
+        ctx.beginPath(); ctx.moveTo(q0.tx, q0.ty); ctx.lineTo(q1.tx, q1.ty); ctx.lineTo(q1.bx, q1.by); ctx.lineTo(q0.bx, q0.by); ctx.closePath(); ctx.fill()
+        ctx.globalAlpha = 0.9 * k
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = (q1.big ? 2.4 : 1.6) * S * k
+        ctx.beginPath(); ctx.moveTo(q0.tx, q0.ty); ctx.lineTo(q1.tx, q1.ty); ctx.stroke()
+      }
+      ctx.restore()
+    }
+    // 挥剑残影：砍的时候多留几把，带品阶色
+    for (let i = SW.trail.length - 1; i >= 1; i--) paint(SW.trail[i].x, SW.trail[i].y, SW.trail[i].ang, (SW.mode === 'strike' ? 0.42 : 0.3) - i * (SW.mode === 'strike' ? 0.06 : 0.05), true)
     // 剑身一圈淡淡的灵光
     glow(SW.x, SW.y, 20 * S, '190,230,255', SW.mode === 'hover' ? 0.12 : 0.22)
     paint(SW.x, SW.y, SW.ang, 1, false)
@@ -1052,8 +1122,24 @@ function createArena (opt) {
     }
   }
   // 打中的反馈：闪白、火花、击退（首领只退一点，阵眼不动），敌人短暂僵直
+  // 飞溅：顺着打击方向喷出一把像素碎屑（亮的火星 + 本属性颜色的碎块），有重力，落地淡出
+  const SPRAY_C = { 木: '120,220,110', 火: '255,130,70', 土: '210,170,100', 金: '255,225,140', 水: '120,190,255' }
+  function spray (x, y, ux, uy, n, big, elem, groundY) {
+    const ps = []
+    const base = Math.atan2(uy, ux)
+    const c2 = SPRAY_C[elem] || '200,170,255'
+    for (let i = 0; i < n; i++) {
+      const a = base + (rnd() - 0.5) * (big ? 1.1 : 0.8)
+      const v = (90 + rnd() * 150) * (big ? 1.3 : 1) * S
+      ps.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8 - (30 + rnd() * 50) * S, s: (1.4 + rnd() * (big ? 2.2 : 1.6)) * S, c: rnd() < 0.45 ? '255,240,200' : c2 })
+    }
+    FX.push({ k: 'spray', ps, gy: groundY, t: 0, life: big ? 0.55 : 0.42 })
+  }
   function impact (o, ux, uy, kb, big) {
     o.white = big ? 0.16 : 0.1
+    squish(o, big ? 0.3 : 0.2)
+    spray(o.x - ux * o.r * 0.3, o.y - (o.size || 30 * S) * 0.42, ux, uy, big ? 14 : 8, big, o.elem, o.y + 2 * S)
+    if (big) punchCam(0.03, ux, uy, 5)
     const n = big ? 12 : 7
     const ps = []
     for (let i = 0; i < n; i++) ps.push({ a: Math.atan2(uy, ux) + (rnd() - 0.5) * 2.2, v: (0.6 + rnd() * 0.8) * (big ? 1.4 : 1) })
@@ -1378,6 +1464,7 @@ function createArena (opt) {
       if (e.stunT > 0) e.stunT -= dt
       if (e.frozenT > 0) e.frozenT -= dt
       if (e.white > 0) e.white -= dt
+      if (e.sqT > 0) e.sqT -= dt
       // 怪物动作：蓄力 / 扑咬开始时出招
       if (e.ma) e.ma.t += dt
       if ((e.charge && !e.wasCharge) || (e.lunge && !e.wasLunge)) monAct(e, 'attack')
@@ -1483,6 +1570,7 @@ function createArena (opt) {
             if (b.wave) { const l = Math.hypot(b.vx, b.vy) || 1; impact(e, b.vx / l, b.vy / l, b.kb || 0, b.big); sfx(b.qi ? 'slice' : 'punch') }
             else if (b.fire) sfx('boom')
             else if (b.ice) sfx('shatter')
+            if (!b.wave) { const l = Math.hypot(b.vx, b.vy) || 1; spray(b.x, b.y, b.vx / l, b.vy / l, b.fire ? 12 : 8, !!b.fire, b.fire ? '火' : (b.ice ? '水' : e.elem), e.y + 2 * S) }
             if (b.pierce) { b.hit.push(e); continue }
             if (b.ice) { e.slowT = Math.max(e.slowT || 0, 2.5); playFx('ice_hit', b.x, b.y, { scale: 0.8 }); if (rnd() < ICE_FREEZE) freezeEnemy(e) }
             if (b.fire && !playFx('fire_hit', b.x, b.y, { scale: 0.7 })) FX.push({ k: 'ring', x: b.x, y: b.y, r: 26 * S, c: 'rgba(255,150,70,', t: 0, life: 0.4 })
@@ -1988,6 +2076,13 @@ function createArena (opt) {
     return b * (1 + 0.1 * (e.stacks || 0))
   }
   // 把你弹开：dist 背景像素，stun 僵直秒数（大招会把你掀飞得更远）
+  // 后坐：出法术时人往反方向退一小步（不硬直）
+  function recoil (ax, ay, d) {
+    if (P.dash) return
+    const l = Math.hypot(ax, ay) || 1
+    const t = 0.12
+    P.kb = { vx: -ax / l * d * S / t, vy: -ay / l * d * S * 0.85 / t, t }
+  }
   function knockPlayer (fx, fy, d, stun) {
     if (P.dash) return
     const l = Math.hypot(P.x - fx, P.y - fy) || 1
@@ -2539,10 +2634,13 @@ function createArena (opt) {
     if (e.eshield > 0 && !drawFx('shield', e.x, e.y + 2 * S, total, { alpha: 0.85 })) ellipse(e.x, e.y - h * 0.45, w * 0.95, h * 0.7, 'rgba(126,200,255,0.14)', 'rgba(126,200,255,0.8)', 1.5)
     if (e.guardT > 0 && !drawFx('guard', e.x, e.y + 2 * S, total, { scale: 0.85 })) ellipse(e.x, e.y - h * 0.45, w * 0.85, h * 0.62, 'rgba(255,214,107,0.16)', 'rgba(255,214,107,0.85)', 2)
     if (e.healT > 0) healGlow(e.x, e.y, h)
+    const sqc = sqScale(e)
+    if (sqc) { ctx.save(); ctx.translate(e.x, e.y); ctx.scale(sqc[0], sqc[1]); ctx.translate(-e.x, -e.y) }
     if (e.rig) e.rig.draw(ctx, e.x, e.y + 2 * S, rigK(RIGS.opp), { alpha: 0.92, white: e.white > 0 ? 0.6 : (e.flash > 0 ? 0.3 : 0) })
     else if (!drawImg(IMG.opp, e.x - w / 2, e.y - h + bob, w, h, e.face < 0, e.flash > 0 ? 0.55 : 0.95)) {
       ellipse(e.x, e.y - h * 0.5, w * 0.35, h * 0.45, '#b9a6e0', '#2a1c38', 2)
     }
+    if (sqc) ctx.restore()
     if (e.swordsT > 0) {
       for (let i = 0; i < 3; i++) {
         const a = total * 3 + i * Math.PI * 2 / 3
@@ -2605,6 +2703,11 @@ function createArena (opt) {
     ctx.fillRect(0, 0, W, H)
     ctx.save()
     if (shake > 0) ctx.translate((rnd() - 0.5) * 6 * S * shake * 4, (rnd() - 0.5) * 6 * S * shake * 4)
+    // 镜头冲击：以屏幕中间为轴推近一点 + 顺着打击方向顶一下
+    if (camKick.zoom > 0.001 || Math.abs(camKick.kx) + Math.abs(camKick.ky) > 0.3) {
+      const z = 1 + camKick.zoom
+      ctx.translate(W / 2 + camKick.kx, H * 0.55 + camKick.ky); ctx.scale(z, z); ctx.translate(-W / 2, -H * 0.55)
+    }
     // 镜头：以下都在世界坐标里画
     ctx.translate(-Math.round(cam.x), -Math.round(cam.y))
     drawLayers(false)
@@ -2792,6 +2895,22 @@ function createArena (opt) {
         const r0 = (f.big ? 20 : 14) * S * (0.7 + p * 0.6)
         ctx.beginPath(); ctx.arc(-r0 * 0.4, 0, r0, -0.9, 0.9)
         ctx.lineWidth = (f.big ? 5 : 3) * S * (1 - p * 0.6); ctx.strokeStyle = f.big ? 'rgba(255,210,120,0.95)' : 'rgba(255,248,220,0.85)'; ctx.stroke()
+        ctx.restore()
+      } else if (f.k === 'spray') {
+        // 飞溅碎屑：每帧按速度走 + 重力，落到地面线就停住
+        const dtp = f.lt === undefined ? 0 : Math.max(0, f.t - f.lt)
+        f.lt = f.t
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'
+        for (const q of f.ps) {
+          if (!q.land) {
+            q.vy += 520 * S * dtp
+            q.x += q.vx * dtp; q.y += q.vy * dtp
+            if (q.y > f.gy && q.vy > 0) { q.y = f.gy; q.land = true }
+          }
+          ctx.globalAlpha = Math.max(0, 1 - p * p)
+          ctx.fillStyle = 'rgb(' + q.c + ')'
+          ctx.fillRect(Math.round(q.x - q.s / 2), Math.round(q.y - q.s / 2), Math.ceil(q.s), Math.ceil(q.s))
+        }
         ctx.restore()
       } else if (f.k === 'spark') {
         // 火花：从打中的点往外迸
@@ -3274,6 +3393,8 @@ function createArena (opt) {
         if (wt) ctx.rotate(wt)
         if (e.spin) { ctx.translate(0, -sz * 0.5); ctx.rotate(-e.spin); ctx.translate(0, sz * 0.5) }
         if (e.squash) ctx.scale(1 + 0.18 * e.squash, 1 - 0.22 * e.squash)
+        const sq = sqScale(e)
+        if (sq) ctx.scale(sq[0], sq[1])
         try { ctx.drawImage(M.img, f * M.w, A.row * M.h, M.w, M.h, -sz / 2, -sz, sz, sz) } catch (er) {}
         ctx.restore()
       }
@@ -3287,12 +3408,17 @@ function createArena (opt) {
       }
       paint(e.flash > 0 && !(e.white > 0) ? 0.7 : 1)
       if (e.white > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; paint(Math.min(1, e.white * 7)); ctx.restore() }
-    } else if (!drawImg(img, e.x - sz / 2, e.y - sz + bob - (e.hop || 0), sz, sz, flip, e.flash > 0 && !(e.white > 0) ? 0.55 : 1)) {
-      ellipse(e.x, e.y - sz * 0.5, sz * 0.4, sz * 0.45, e.boss ? '#6b5a8a' : '#5a5070', '#1a1424', 2)
-    } else if (e.white > 0) {
-      // 拳头打中：闪白
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'
-      drawImg(img, e.x - sz / 2, e.y - sz + bob, sz, sz, flip, Math.min(1, e.white * 7))
+    } else {
+      const sq = sqScale(e)
+      ctx.save()
+      if (sq) { ctx.translate(e.x, e.y); ctx.scale(sq[0], sq[1]); ctx.translate(-e.x, -e.y) }
+      if (!drawImg(img, e.x - sz / 2, e.y - sz + bob - (e.hop || 0), sz, sz, flip, e.flash > 0 && !(e.white > 0) ? 0.55 : 1)) {
+        ellipse(e.x, e.y - sz * 0.5, sz * 0.4, sz * 0.45, e.boss ? '#6b5a8a' : '#5a5070', '#1a1424', 2)
+      } else if (e.white > 0) {
+        // 拳头打中：闪白
+        ctx.globalCompositeOperation = 'lighter'
+        drawImg(img, e.x - sz / 2, e.y - sz + bob, sz, sz, flip, Math.min(1, e.white * 7))
+      }
       ctx.restore()
     }
     if (e.shielded) drawWardDome(e, sz)
@@ -3361,7 +3487,10 @@ function createArena (opt) {
     if (!running) return
     const dt0 = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016
     lastTs = ts
-    const dt = dt0 * speedMul
+    if (slowMo > 0) { slowMo -= dt0; if (slowMo <= 0) slowK = 1 }
+    if (buzzT > 0) buzzT -= dt0
+    { const k = Math.exp(-dt0 * 14); camKick.zoom *= k; camKick.kx *= k; camKick.ky *= k }
+    const dt = dt0 * speedMul * (slowMo > 0 ? slowK : 1)
     try {
       update(dt)
       render()
