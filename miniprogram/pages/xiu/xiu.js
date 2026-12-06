@@ -9,6 +9,68 @@ const features = require('../../utils/features')
 const PX = 750 / 288
 // 换形象预览小图的缓存版本（public/xiu/char/preview 换图时 +1）
 const PREVIEW_V = 1
+// 动态洞府（tools/scene/dongfu_layers.py 拆的层）和打坐小人（tools/pixellab/build-seat.py）的缓存版本
+const DF_V = 1
+const SEAT_V = 13
+// 打坐小人：放大 2 倍，坐在洞口前的石径上（美术像素坐标；再往下会被底部按钮挡住）
+const SEAT_SCALE = 2
+const SEAT_AT = [144, 402]
+const R = v => Math.round(v * PX * 10) / 10
+
+// 白天 6:00–18:00，其余是夜里（体验版可以 ?night=1 / ?night=0 强制）
+function isNight(force) {
+  if (force === '1' || force === '0') return force === '1'
+  const h = new Date().getHours()
+  return h < 6 || h >= 18
+}
+
+function getJson(url) {
+  return new Promise(resolve => wx.request({ url, success: r => resolve(r.statusCode === 200 ? r.data : null), fail: () => resolve(null) }))
+}
+
+// 洞府各层摆放（都换算成 rpx）
+function dfView(m, night) {
+  const dir = abs('/xiu/bg/dongfu/')
+  const t = night ? 'night' : 'day'
+  const v = '.png?v=' + DF_V
+  return {
+    night,
+    h: R(m.h),
+    far: dir + 'far_' + t + v,
+    cave: dir + 'cave_' + t + v,
+    pine1: dir + 'pine1_' + t + v,
+    pine2: dir + 'pine2_' + t + v,
+    stars1: dir + 'stars1' + v,
+    stars2: dir + 'stars2' + v,
+    flame: dir + 'flame' + v,
+    mistUrl: dir + 'mist' + v,
+    mist: (m.mist || []).map(x => ({ top: R(x.y), h: R(x.h), op: Math.round(x.op * (night ? 0.55 : 1) * 100) / 100, dur: x.dur, rev: !!x.rev })),
+    water: (m.water || []).map((x, i) => ({ key: 'w' + i, url: dir + x.src.replace('.png', v), left: R(x.x), top: R(x.y), w: R(x.w), h: R(x.h), n: x.n, dur: x.h > 80 ? 1.6 : 0.8 })),
+    lights: (m.lights || []).map((x, i) => ({ key: 'l' + i, c: x.c, left: R(x.x - x.r), top: R(x.y - x.r), size: R(x.r * 2), dur: (1.3 + (i * 0.37) % 1.1).toFixed(2), delay: ((i * 0.61) % 1.5).toFixed(2) })),
+    herbs: (m.herbs || []).map((x, i) => ({ key: 'h' + i, left: R(x.x - x.r), top: R(x.y - x.r), size: R(x.r * 2), dur: (3.2 + (i * 0.7) % 2).toFixed(1), delay: (i * 0.9).toFixed(1) }))
+  }
+}
+
+// 打坐小人：和战斗里同一个纸娃娃（体型 / 法袍品质换色 / 发色）
+function seatView(meta, look) {
+  if (!meta || !look) return null
+  const body = look.body === 'f' ? 'f' : 'm'
+  const S = meta[body]
+  if (!S) return null
+  const hair = S.hairs.indexOf(look.hair) >= 0 ? look.hair : 'topknot'
+  const q = Math.max(0, Math.min(4, Number(look.q) || 0))
+  const w = S.cell[0] * SEAT_SCALE
+  const h = S.cell[1] * SEAT_SCALE
+  const x = SEAT_AT[0] - S.base[0] * SEAT_SCALE
+  const y = SEAT_AT[1] - S.base[1] * SEAT_SCALE
+  return {
+    url: abs('/xiu/char/seat/' + body + '_' + q + '_' + hair + '.png?v=' + SEAT_V),
+    n: S.n, w: R(w), h: R(h), left: R(x), top: R(y),
+    // 光效、法相、闭关气泡都围着人物摆
+    hero: { left: R(x), top: R(y), w: R(w), h: R(h) },
+    fx: { left: R(SEAT_AT[0] - 128), top: R(y + h / 2 - 140), size: R(256) }
+  }
+}
 
 function abs(path) {
   if (!path) return ''
@@ -38,12 +100,15 @@ Page({
     fx: { left: Math.round(16 * PX), top: Math.round(216 * PX), size: Math.round(256 * PX) },
     bgUrl: '',
     heroUrl: '',
+    df: null,           // 动态洞府各层（dfView）
+    seat: null,         // 打坐小人（seatView）
     fxUrl: '',
     aura: '',
     // 突破动画
     levelUp: null,
     luShow: false,
     luHero: '',
+    luSeat: null,       // 突破动画里的人物：和洞府里同一个打坐小人（放大），没有时用境界立绘
     canGame: true,
     canPost: true,
     figure: 'm',
@@ -61,9 +126,36 @@ Page({
     duelNews: 0
   },
 
-  onLoad() {
+  onLoad(q) {
+    this.forceNight = q && q.night
     features.ensure().then(f => this.setData({ canPost: f.moments !== false }))
     this.fitScene()
+    this.loadScene()
+  },
+
+  // 洞府分层和打坐小人的摆放数据：拉一次，存在页面上
+  loadScene() {
+    Promise.all([
+      getJson(abs('/xiu/bg/dongfu/dongfu.json?v=' + DF_V)),
+      getJson(abs('/xiu/char/seat/seat.json?v=' + SEAT_V))
+    ]).then(([dm, sm]) => {
+      this.dfMeta = dm && dm.lights ? dm : null
+      this.seatMeta = sm && sm.seat ? sm.seat : null
+      this.applyScene()
+    })
+  },
+  applyScene() {
+    const up = {}
+    if (this.dfMeta) {
+      const night = isNight(this.forceNight)
+      if (!this.data.df || this.data.df.night !== night) up.df = dfView(this.dfMeta, night)
+    }
+    const st = seatView(this.seatMeta, this.seatLook)
+    if (st) {
+      const cur = this.data.seat
+      if (!cur || cur.url !== st.url) Object.assign(up, { seat: st, hero: st.hero, fx: st.fx })
+    }
+    if (Object.keys(up).length) this.setData(up)
   },
 
   // 修仙是底部 tab 页：洞府场景的高度收到「一屏减去底部 tabBar」，场景底部的按钮不被 tabBar 挡住。
@@ -162,6 +254,8 @@ Page({
         canPractice: !!r.canPractice,
         duelNews: r.duelNews || 0
       })
+      this.seatLook = r.seat || null
+      this.applyScene()
       if (r.levelUp) this.showLevelUp(r.levelUp, st)
     }, () => this.setData({ loaded: true }))
   },
@@ -213,6 +307,7 @@ Page({
     this.setData({
       levelUp: lu,
       luHero: abs((st.art || {}).portrait),
+      luSeat: this.data.seat ? { url: this.data.seat.url, n: this.data.seat.n, w: Math.round(this.data.seat.w * 1.5), h: Math.round(this.data.seat.h * 1.5) } : null,
       luShow: false
     })
     setTimeout(() => this.setData({ luShow: true }), 30)

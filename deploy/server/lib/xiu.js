@@ -1788,8 +1788,8 @@ async function xiuMe({ me, data }) {
   const rules = await rulesGet()
   const today = cnDate(now)
   const week = mondayOf(today)
-  const [st, sessionXp, wk, wallet] = await Promise.all([
-    stateOf(me._id), perSession(me._id, today, rules), weekGainAndRank(me._id, week), walletOf(me._id)
+  const [st, sessionXp, wk, wallet, gear] = await Promise.all([
+    stateOf(me._id), perSession(me._id, today, rules), weekGainAndRank(me._id, week), walletOf(me._id), gearTotals(me._id)
   ])
   const figure = figureOf(st, me.gender)
   const status = statusView(st, rules, figure === 'f' ? 'female' : 'male', sessionXp)
@@ -1799,6 +1799,8 @@ async function xiuMe({ me, data }) {
     figure,
     figureChosen: st.figure === 'f' || st.figure === 'm',
     look: lookView(st, me.gender),
+    // 洞府里打坐的小人：和战斗里同一个纸娃娃（体型 / 法袍品质换色 / 发色）
+    seat: lookOf(figure, { outfitQ: Math.max(0, gear.bodyQ) }, st),
     status,
     week: { start: week, gain: wk.gain, rank: wk.rank, players: wk.players },
     wallet,

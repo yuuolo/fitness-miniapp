@@ -19,6 +19,49 @@ page {
 .scene { position: relative; width: 750rpx; overflow: hidden; background: #1b140f; }
 .bg { position: absolute; left: 0; top: 0; width: 750rpx; display: block; }
 .hero { position: absolute; z-index: 3; }
+
+/* 动态洞府：各层都是 288×512 美术像素，铺满宽度 */
+.lay { position: absolute; left: 0; top: 0; width: 750rpx; display: block; }
+/* 雾带：576 美术像素一段 = 1500rpx，两段首尾相接横着飘 */
+.mist {
+  position: absolute; left: 0; width: 3000rpx; background-repeat: repeat-x; background-size: 1500rpx 100%;
+  animation: mist 120s linear infinite;
+}
+.mist.rev { animation-name: mist-rev; }
+@keyframes mist { from { transform: translateX(0); } to { transform: translateX(-1500rpx); } }
+@keyframes mist-rev { from { transform: translateX(-1500rpx); } to { transform: translateX(0); } }
+/* 松针：左右各晃 1 美术像素（跳格，不糊） */
+.sway { animation: sway 5.2s step-end infinite; }
+.sway.s2 { animation-duration: 6.4s; animation-delay: -2s; }
+@keyframes sway {
+  0% { transform: translateX(0); }
+  30% { transform: translateX(2.6rpx); }
+  52% { transform: translateX(0); }
+  78% { transform: translateX(-2.6rpx); }
+  100% { transform: translateX(0); }
+}
+.twinkle { animation: twinkle 3.4s ease-in-out infinite; }
+.twinkle.t2 { animation-delay: -1.7s; }
+@keyframes twinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+/* 帧图：横排 n 帧，整条图往左跳 */
+.spr { position: absolute; overflow: hidden; }
+.spr-img { display: block; animation: frames 1s steps(4) infinite; }
+.seat-img { animation-duration: 4.4s; }
+@keyframes frames { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+/* 烛光：灯火提亮层闪烁 + 每盏灯一团光晕各自跳 */
+.flame { opacity: 0; animation: flicker 1.7s linear infinite; }
+.flame.night { animation-name: flicker-n; }
+@keyframes flicker { 0% { opacity: 0.1; } 18% { opacity: 0.45; } 30% { opacity: 0.2; } 55% { opacity: 0.5; } 70% { opacity: 0.15; } 100% { opacity: 0.1; } }
+@keyframes flicker-n { 0% { opacity: 0.3; } 18% { opacity: 0.75; } 30% { opacity: 0.4; } 55% { opacity: 0.85; } 70% { opacity: 0.35; } 100% { opacity: 0.3; } }
+.glow { position: absolute; border-radius: 50%; animation: glow 1.6s ease-in-out infinite; }
+.glow.warm { background: radial-gradient(circle, rgba(255, 178, 90, 0.42) 0%, rgba(255, 150, 60, 0.12) 45%, rgba(255, 150, 60, 0) 70%); }
+.glow.teal { background: radial-gradient(circle, rgba(140, 240, 220, 0.34) 0%, rgba(90, 210, 200, 0.1) 45%, rgba(90, 210, 200, 0) 70%); }
+@keyframes glow { 0%, 100% { opacity: 0.35; transform: scale(0.94); } 40% { opacity: 0.6; transform: scale(1.03); } 65% { opacity: 0.45; } }
+.glow.night { animation-name: glow-n; }
+@keyframes glow-n { 0%, 100% { opacity: 0.7; transform: scale(0.95); } 40% { opacity: 1; transform: scale(1.05); } 65% { opacity: 0.8; } }
+.herb { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(170, 255, 230, 0.4) 0%, rgba(170, 255, 230, 0) 70%); animation: herb 4s ease-in-out infinite; }
+.herb.night { background: radial-gradient(circle, rgba(170, 255, 230, 0.6) 0%, rgba(170, 255, 230, 0) 70%); }
+@keyframes herb { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.9; } }
 .faxiang {
   position: absolute; z-index: 1; opacity: 0.5;
   animation: breathe 4.2s ease-in-out infinite;
@@ -162,6 +205,10 @@ page {
 }
 .lu.show .lu-box { opacity: 1; transform: none; }
 .lu-k { font-size: 30rpx; letter-spacing: 12rpx; color: var(--gold); }
+.lu-seat {
+  position: relative; margin: 60rpx auto 20rpx;
+  filter: drop-shadow(0 0 24rpx rgba(242, 193, 78, 0.55));
+}
 .lu-hero {
   width: 320rpx; height: 480rpx; margin: 20rpx auto 0; display: block;
   filter: drop-shadow(0 0 24rpx rgba(242, 193, 78, 0.55));
