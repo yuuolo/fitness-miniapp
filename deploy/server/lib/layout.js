@@ -13,8 +13,7 @@ let cache = { at: 0, value: null }
 // 可用的模块类型（前端按 type 渲染固定样式）
 const BLOCK_TYPES = [
   { type: 'hero', name: '欢迎', desc: '顶部问候语', scope: 'all' },
-  { type: 'xiu', name: '炼体宗修炼卡', desc: '我的境界、再练几次突破、本周宗门名次', scope: 'all', feature: 'xiuxian' },
-  { type: 'quick', name: '快捷入口', desc: '综合评分榜（六边形）、健身友圈、秘境三个宫格', scope: 'all' },
+  { type: 'quick', name: '快捷入口', desc: '综合评分榜（六边形）、健身友圈两个宫格', scope: 'all' },
   { type: 'rank', name: '排行榜预览', desc: '排行榜前 5 名 + 我的名次', scope: 'all', feature: 'rank' },
   { type: 'competitions', name: '竞赛预览', desc: '进行中的竞赛', scope: 'all', feature: 'rank' },
   { type: 'challenge', name: '挑战预览', desc: '待你应战 / 待你判决 / 进行中', scope: 'all', feature: 'challenge' },
@@ -24,7 +23,7 @@ const BLOCK_TYPES = [
 
 // 可以做成快捷入口的页面（必须真实存在于 miniprogram/app.json）
 const PAGE_CATALOG = [
-  { path: '/pages/xiu/xiu', name: '炼体宗修炼', tab: false },
+  { path: '/pages/xiu/xiu', name: '炼体宗修炼', tab: true },
   { path: '/pages/mijing/mijing', name: '秘境', tab: false },
   { path: '/pages/duel/duel', name: '斗法台', tab: false },
   { path: '/pages/spells/spells', name: '法术', tab: false },
@@ -51,7 +50,8 @@ const MAX_BLOCKS = 20
 // 布局版本：2 = 有了「炼体宗修炼卡」。版本 1 的老布局读出来时把新模块补到「欢迎」后面（只迁移一次），
 // 管理员保存后就是版本 2，之后删掉 / 隐藏修炼卡都会被尊重，不会再被补回来。
 const LAYOUT_VERSION = 2
-const NEW_BLOCKS = ['xiu']
+// 「炼体宗修炼卡」2026-12 移到底部「修仙」标签页，首页不再有这个模块：老布局里的会在归一化时丢掉（类型不认识）
+const NEW_BLOCKS = []
 const MAX_LINKS_PER_ROLE = 8
 
 let seq = 0
@@ -76,7 +76,6 @@ function defaults() {
   // 会员首页：欢迎 → 快捷入口 → 竞赛预览 → 排行榜预览 → 友圈预览
   const social = [
     block('hero'),
-    block('xiu'),
     block('quick'),
     block('challenge'),
     block('competitions'),
@@ -85,11 +84,11 @@ function defaults() {
   ]
   return {
     member: social,
-    coach: [block('hero'), block('xiu'), block('quick'), block('challenge'), block('competitions'), block('rank'), block('members-link', {
+    coach: [block('hero'), block('quick'), block('challenge'), block('competitions'), block('rank'), block('members-link', {
       type: 'link', title: '会员资料与体测', desc: '查会员、录体测', icon: '📋',
       page: '/pages/staff/members/members', enabled: true
     })],
-    admin: [block('hero'), block('xiu'), block('quick'), block('challenge'), block('competitions'), block('rank'), block('moments')]
+    admin: [block('hero'), block('quick'), block('challenge'), block('competitions'), block('rank'), block('moments')]
   }
 }
 

@@ -35,22 +35,7 @@
 
 
 
-      <!-- 炼体宗修炼卡：我的境界 / 再练几次突破 / 本周宗门名次（2.0 修仙版） -->
-      <view wx:elif="{{item.type === 'xiu' && features.xiuxian !== false}}" class="xiu-card" bindtap="goXiu">
-        <view class="xiu-por-wrap">
-          <image wx:if="{{xiu.portrait}}" class="xiu-por" src="{{xiu.portrait}}" mode="aspectFit" />
-        </view>
-        <view class="xiu-info">
-          <view class="xiu-k">炼体宗 · 我的境界</view>
-          <view class="xiu-realm">{{xiu ? xiu.fullName : '推算中…'}}</view>
-          <view class="xiu-bar"><view class="xiu-fill" style="width:{{xiu ? xiu.pct : 0}}%"></view></view>
-          <view class="xiu-hint">{{xiu ? xiu.hint : '训练和打卡都会涨修为'}}</view>
-          <view wx:if="{{xiu}}" class="xiu-week">本周修为 +{{xiu.weekGain}}{{xiu.weekRank ? ' · 宗门第 ' + xiu.weekRank + ' 名' : ''}}</view>
-        </view>
-        <view wx:if="{{xiu && xiu.levelUp}}" class="xiu-dot">{{xiu.first ? '入宗' : '突破'}}</view>
-      </view>
-
-      <!-- 快捷入口 -->
+      <!-- 快捷入口（炼体宗修炼卡、秘境格子已移到底部「修仙」标签页） -->
       <view wx:elif="{{item.type === 'quick'}}" class="quick">
         <!-- 排行榜：六边形能力图 -->
         <view wx:if="{{features.rank !== false}}" class="q q-rank" bindtap="goRank">
@@ -77,17 +62,6 @@
             <view wx:if="{{!momentThumbs.length}}" class="thumb-wrap thumb-empty">
               <text class="thumb-empty-t">暂无</text>
             </view>
-          </view>
-        </view>
-
-        <!-- 秘境（2.0 取代原「炼体者」肉鸽格子）：章节制，今日次数 / 已开章节 / 星数 -->
-        <view wx:if="{{features.xiuxian !== false}}" class="q q-game" bindtap="goMijingTile">
-          <view class="q-t">秘境</view>
-          <view class="muted">五层闯关，掉法宝</view>
-          <view class="mj-tile">
-            <view class="mj-n">{{mjTile ? mjTile.left : '-'}}<text class="mj-s"> 次</text></view>
-            <view class="mj-k">今日可闯</view>
-            <view class="mj-k">{{mjTile ? '已开 ' + mjTile.open + ' 章 · ★' + mjTile.stars : '练气开放'}}</view>
           </view>
         </view>
       </view>

@@ -25,9 +25,9 @@ async function main() {
   // ---------- 1. 默认值 ----------
   const def = layout.defaults()
   assert.deepStrictEqual(Object.keys(def).sort(), ['admin', 'coach', 'member'])
-  assert.strictEqual(def.member.length, 7)
+  assert.strictEqual(def.member.length, 6)
   assert.strictEqual(def.member[0].type, 'hero')
-  assert.strictEqual(def.member[1].type, 'xiu', '2.0：修炼卡默认紧跟欢迎模块')
+  assert.ok(!def.member.some(b => b.type === 'xiu'), '修炼卡已移到底部「修仙」标签页，首页默认不再有')
   assert.ok(def.member.some(b => b.type === 'hero'))
   assert.ok(def.member.some(b => b.type === 'competitions'), '默认会员布局应包含竞赛预览')
   assert.ok(def.member.some(b => b.type === 'challenge'), '默认会员布局应包含挑战预览')
@@ -43,7 +43,7 @@ async function main() {
   ok('三个角色都有默认布局，且带各自特色的模块')
 
   const meta = layout.describe()
-  assert.strictEqual(meta.blocks.length, 8, '可选模块 8 种（2.0 新增炼体宗修炼卡）')
+  assert.strictEqual(meta.blocks.length, 7, '可选模块 7 种（炼体宗修炼卡已移到「修仙」标签页）')
   assert.ok(meta.pages.length >= 8, '可选页面至少 8 个，实际 ' + meta.pages.length)
   assert.strictEqual(meta.roles.length, 3, '角色只有会员/教练/管理员')
   assert.ok(meta.defaults.member)
@@ -76,30 +76,27 @@ async function main() {
       coach: 'not-an-array'
     }
   })
-  // 没带版本号 = 老布局：非法项丢掉，并把 2.0 的修炼卡补到欢迎后面
-  assert.strictEqual(clean.roles.member.length, 3, '非法模块与非法页面应被丢掉')
-  assert.deepStrictEqual(clean.roles.member.map(b => b.type), ['hero', 'xiu', 'rank'])
-  assert.strictEqual(clean.roles.member[2].enabled, false)
-  assert.strictEqual(clean.roles.member[1].feature, 'xiuxian')
+  // 非法项丢掉；不再往老布局里补修炼卡
+  assert.strictEqual(clean.roles.member.length, 2, '非法模块与非法页面应被丢掉')
+  assert.deepStrictEqual(clean.roles.member.map(b => b.type), ['hero', 'rank'])
+  assert.strictEqual(clean.roles.member[1].enabled, false)
   assert.ok(Array.isArray(clean.roles.coach) && clean.roles.coach.length > 0, '非法角色回退到默认')
   assert.strictEqual(clean.roles.admin.length, layout.defaults().admin.length, '缺失角色用默认补')
   ok('归一化会丢掉非法模块与非法快捷入口，缺失角色用默认补齐')
 
-  // 版本迁移只做一次：版本 2 的布局里管理员删掉了修炼卡，就不再补回；隐藏状态也保留
-  const v2 = layout.normalize({ version: 2, roles: { member: [{ type: 'hero' }, { type: 'rank' }] } })
+  // 已保存的布局里带着修炼卡（2026-12 之前）：读出来时丢掉，首页不再显示
+  const v2 = layout.normalize({ version: 2, roles: { member: [{ type: 'hero' }, { type: 'xiu' }, { type: 'rank' }] } })
   assert.deepStrictEqual(v2.roles.member.map(b => b.type), ['hero', 'rank'])
-  const v1Hidden = layout.normalize({ version: 1, roles: { member: [{ type: 'hero' }, { type: 'xiu', enabled: false }] } })
-  assert.deepStrictEqual(v1Hidden.roles.member.map(b => b.type + ':' + b.enabled), ['hero:true', 'xiu:false'])
-  const v1NoHero = layout.normalize({ roles: { member: [{ type: 'rank' }] } })
-  assert.deepStrictEqual(v1NoHero.roles.member.map(b => b.type), ['xiu', 'rank'], '没有欢迎模块时补到最前')
-  ok('老布局迁移补上修炼卡只做一次：已保存的新布局里删掉 / 隐藏都会被尊重')
+  const v1 = layout.normalize({ roles: { member: [{ type: 'rank' }] } })
+  assert.deepStrictEqual(v1.roles.member.map(b => b.type), ['rank'], '老布局也不再补修炼卡')
+  ok('修炼卡已移到「修仙」标签页：已保存布局里的修炼卡读出来时自动去掉，也不再补回')
 
   // ---------- 3. 读默认 ----------
   const fresh = await layout.get(true)
-  assert.strictEqual(fresh.roles.member.length, 7)
+  assert.strictEqual(fresh.roles.member.length, 6)
   assert.strictEqual(fresh.updatedAt, 0)
   const memberBlocks = await layout.forRole('member')
-  assert.strictEqual(memberBlocks.length, 7)
+  assert.strictEqual(memberBlocks.length, 6)
   ok('没配置过时读出来就是默认布局')
 
   // ---------- 4. 自定义快捷入口 ----------

@@ -109,7 +109,7 @@ Page({
   },
 
   goXiu() {
-    wx.navigateTo({ url: '/pages/xiu/xiu' })
+    wx.switchTab({ url: '/pages/xiu/xiu' })
   },
 
   goStaff() {

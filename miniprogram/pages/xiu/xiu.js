@@ -59,9 +59,30 @@ Page({
 
   onLoad() {
     features.ensure().then(f => this.setData({ canPost: f.moments !== false }))
+    this.fitScene()
+  },
+
+  // 修仙是底部 tab 页：洞府场景的高度收到「一屏减去底部 tabBar」，场景底部的按钮不被 tabBar 挡住。
+  // 背景是按宽度铺的，只裁掉最下面一点地面；最矮不低于 1180rpx（人物脚下还看得见）
+  fitScene() {
+    try {
+      const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
+      const k = 750 / (info.windowWidth || 375)
+      const safeBottom = info.safeArea ? Math.max(0, (info.screenHeight || 0) - info.safeArea.bottom) : 0
+      const avail = Math.round(info.windowHeight * k - 100 - safeBottom * k)
+      const full = Math.round(512 * PX)
+      this.setData({ sceneH: Math.max(1180, Math.min(full, avail)) })
+    } catch (e) {}
+  },
+
+  // 底部「修仙」是 tab 页：每次显示同步一下自定义 tabBar 的高亮
+  syncTabBar() {
+    const bar = typeof this.getTabBar === 'function' ? this.getTabBar() : null
+    if (bar && typeof bar.refresh === 'function') bar.refresh()
   },
 
   onShow() {
+    this.syncTabBar()
     this.load()
     // 闭关所得随时间涨：页面开着时每 2 分钟刷新一次
     if (this._idleTimer) clearInterval(this._idleTimer)
@@ -133,6 +154,7 @@ Page({
         wallet: r.wallet || { stones: 0, herbs: 0 },
         chances: r.chances || null,
         trib: r.trib || null,
+        canPractice: !!r.canPractice,
         duelNews: r.duelNews || 0
       })
       if (r.levelUp) this.showLevelUp(r.levelUp, st)

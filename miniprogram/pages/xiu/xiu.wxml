@@ -55,6 +55,8 @@
     <view class="scene-acts">
       <view wx:if="{{trib && trib.xpReady}}" class="sa sa-trib" bindtap="goTrib">⚡ 渡{{trib.name}}</view>
       <view wx:if="{{canPost}}" class="sa {{trib && trib.xpReady ? '' : 'sa-main'}}" bindtap="goPost">去打卡修炼</view>
+      <!-- 教练 / 管理员：随时进渡劫页试炼（不扣次数、不结算） -->
+      <view wx:if="{{canPractice && !(trib && trib.xpReady)}}" class="sa" bindtap="goTrib">试炼渡劫</view>
       <view class="sa" bindtap="goMijing">秘境</view>
     </view>
   </view>

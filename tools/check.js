@@ -181,7 +181,8 @@ function check(root) {
   const serverActions = () => {
     const actions = new Set()
     // 只统计真正的 action 模块；common/db/cron/notify/templates/lift-items 是内部工具
-    const MODULES = ['system', 'member', 'booking', 'entry', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'game', 'achievement']
+    // 和 deploy/server/index.js 的 MODULES 保持一致（旧肉鸽 game / achievement 已归档到 archive/）
+    const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'xiu']
     const internal = new Set([
       'LIFTS', 'bmiOf', 'oneRM', 'scoreBody', 'publicMe', 'isInitialized',
       'markNoShows', 'remindClasses', 'remindExpiringCards', 'statusOf',

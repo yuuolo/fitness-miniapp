@@ -10,7 +10,7 @@ page {
   --panel-2: #2b2219;
   --line-x: rgba(242, 193, 78, 0.14);
 }
-.page-x { padding-bottom: 60rpx; color: var(--paper); }
+.page-x { padding-bottom: calc(160rpx + env(safe-area-inset-bottom)); color: var(--paper); }   /* 底部留出 tabBar 的位置 */
 
 /* 像素图：尽量保持硬边（不支持的环境会忽略） */
 .px { image-rendering: pixelated; image-rendering: crisp-edges; }
