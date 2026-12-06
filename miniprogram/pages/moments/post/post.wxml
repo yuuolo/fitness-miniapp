@@ -12,12 +12,25 @@
         <image wx:else class="media-item" src="{{item.tempFilePath}}" mode="aspectFill" />
         <view class="del" catchtap="remove" data-index="{{index}}">×</view>
         <view wx:if="{{item.sizeText}}" class="size">{{item.sizeText}}</view>
+        <view wx:if="{{xiuOn && item.src === 'album'}}" class="src">相册</view>
       </view>
-      <view wx:if="{{media.length < maxCount}}" class="media-item add" bindtap="chooseVideo">＋<text class="add-t">视频</text></view>
-      <view wx:if="{{media.length < maxCount}}" class="media-item add" bindtap="chooseImages">＋<text class="add-t">照片</text></view>
+      <view wx:if="{{media.length < maxCount}}" class="media-item add shoot" bindtap="chooseCamera">📷<text class="add-t">拍摄打卡</text></view>
+      <view wx:if="{{media.length < maxCount}}" class="media-item add" bindtap="chooseVideo">＋<text class="add-t">相册视频</text></view>
+      <view wx:if="{{media.length < maxCount}}" class="media-item add" bindtap="chooseImages">＋<text class="add-t">相册照片</text></view>
     </view>
+    <view wx:if="{{xiuOn}}" class="xiu-tip mt">修炼打卡：现拍的全额计修为，相册选的按 {{albumPct}}% 计，以前发过的图不计。</view>
     <view class="muted mt">{{limitText || '视频限 15 秒，最多 9 个，合计不超过 40 MB'}}；照片会压缩后再上传。</view>
     <view wx:if="{{totalText}}" class="muted">{{totalText}}</view>
+  </view>
+
+  <view class="card">
+    <view class="between">
+      <view>
+        <view>仅教练可见</view>
+        <view class="muted">打开后其他会员看不到这条，教练能看到，照样计打卡修为</view>
+      </view>
+      <switch checked="{{coachOnly}}" bindchange="onCoachOnly" color="#E0A93A" />
+    </view>
   </view>
 
   <view wx:if="{{canCoach}}" class="card">

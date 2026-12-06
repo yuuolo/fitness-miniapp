@@ -47,3 +47,6 @@ docs/_sim*.png
 
 # 旧肉鸽音效（可由 scripts/gen-game-audio.js 重新生成）
 archive/game-roguelike/audio/
+
+# Python 缓存
+__pycache__/

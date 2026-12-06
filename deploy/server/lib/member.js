@@ -93,6 +93,13 @@ async function home({ openid, me }) {
       mediaLimits
     }
   }
+  // 炼体宗开着时带上「相册选的按 %」，发帖页提示用（规则有缓存，不会每次查库）
+  let xiuAlbumPct
+  if (featureState && featureState.xiuxian !== false) {
+    try {
+      xiuAlbumPct = (await require('./xiu').internal.rulesGet()).albumPct
+    } catch (e) {}
+  }
   return {
     initialized,
     me: publicMe(me),
@@ -100,7 +107,8 @@ async function home({ openid, me }) {
     // 首页布局：管理员按角色配好的模块顺序
     layout: blocks,
     // 上传与展示限制（管理页可调）
-    mediaLimits
+    mediaLimits,
+    xiuAlbumPct
   }
 }
 

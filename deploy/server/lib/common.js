@@ -188,6 +188,7 @@ function momentRow(r) {
     short: r.short || '',
     posterQr: r.poster_qr || '',
     status: r.status,
+    visibility: r.visibility === 'coach' ? 'coach' : 'all',
     date: r.date,
     createdAt: r.created_at
   }

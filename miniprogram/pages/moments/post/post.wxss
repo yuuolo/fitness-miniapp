@@ -42,6 +42,27 @@
   font-size: 18rpx;
   line-height: 26rpx;
 }
+.src {
+  position: absolute;
+  right: 8rpx;
+  bottom: 8rpx;
+  padding: 0 8rpx;
+  border-radius: 6rpx;
+  background: rgba(0, 0, 0, 0.5);
+  color: #ffd66b;
+  font-size: 18rpx;
+  line-height: 26rpx;
+}
+.media-item.add.shoot {
+  color: var(--brand-strong);
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.xiu-tip {
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: var(--brand-strong);
+}
 .del {
   position: absolute;
   top: -10rpx;

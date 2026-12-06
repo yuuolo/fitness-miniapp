@@ -12,6 +12,7 @@ const { profileMissing, profileMissingText } = require('./lib/member')
 const storage = require('./lib/storage')
 const limits = require('./lib/limits')
 const video = require('./lib/video')
+const prints = require('./lib/prints')
 const { receiveToFile } = require('./lib/receive')
 const manage = require('./lib/manage')
 const features = require('./lib/features')
@@ -321,6 +322,8 @@ app.post('/api/upload', express.raw({ type: () => true, limit: UPLOAD_LIMIT }), 
     // 存储位置由管理页配置：数据库 / 腾讯云 COS / 阿里云 OSS
     const saved = await storage.put(bytes, { ext, mime })
     await ensureMember(openid)
+    // 打卡防刷：记内容指纹（发动态时判断「这张图以前发过」）；失败不影响上传
+    await prints.record(saved.url, { openid, kind: mime.indexOf('video/') === 0 ? 'video' : 'image', bytes, ext })
     res.json({
       code: 0,
       data: { fileID: saved.url, bytes: bytes.length, mime, storage: saved.driver }
@@ -383,8 +386,9 @@ app.post('/api/video', async (req, res) => {
 
     // 抽一帧当封面（失败不影响上传）：封面单独存一份，随视频一起返回
     let thumbUrl = ''
+    let thumbBuf = null
     try {
-      const thumbBuf = await video.thumbnail(outPath)
+      thumbBuf = await video.thumbnail(outPath)
       if (thumbBuf) {
         const thumbSaved = await storage.put(thumbBuf, { ext: 'jpg', mime: 'image/jpeg' })
         thumbUrl = thumbSaved.url
@@ -392,6 +396,8 @@ app.post('/api/video', async (req, res) => {
     } catch (e) {
       console.warn('video thumbnail failed', e.message)
     }
+    // 打卡防刷：视频的指纹 = 文件 sha256 + 封面帧 dhash
+    await prints.record(saved.url, { openid, kind: 'video', bytes, ext, frame: thumbBuf })
 
     res.json({
       code: 0,
@@ -471,8 +477,9 @@ const XIU_DIR = path.join(__dirname, 'public', 'xiu')
 app.use('/xiu', express.static(XIU_DIR, {
   index: false,
   etag: true,
-  setHeaders(res) {
-    res.setHeader('cache-control', 'public, max-age=604800')
+  setHeaders(res, file) {
+    // 纸娃娃角色的 meta.json 描述图怎么切，换素材时要很快生效：只缓存 5 分钟
+    res.setHeader('cache-control', /\.json$/.test(file) ? 'public, max-age=300' : 'public, max-age=604800')
   }
 }))
 

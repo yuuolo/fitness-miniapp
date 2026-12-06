@@ -560,3 +560,21 @@ create table if not exists xiu_void (
   reason     text not null default '',
   created_at bigint not null default 0
 );
+
+-- ---------- 打卡防刷 ----------
+-- 上传文件的内容指纹：sha256 精确比对 + dhash（64 位差值哈希）感知比对；moment_id = 用在哪条动态里
+create table if not exists media_prints (
+  url        text primary key,
+  openid     text not null default '',
+  kind       text not null default 'image',   -- image / video（视频的 dhash 取封面帧）
+  sha256     text not null default '',
+  dhash      bigint,
+  moment_id  text not null default '',
+  created_at bigint not null default 0
+);
+create index if not exists idx_media_prints_sha on media_prints (sha256) where sha256 <> '';
+create index if not exists idx_media_prints_moment on media_prints (moment_id) where moment_id <> '';
+-- 动态可见范围：all 所有会员 / coach 仅教练及以上（和作者本人）可见，照样计打卡修为
+alter table moments add column if not exists visibility text not null default 'all';
+-- 2026-12 兵器改名：寒霜剑 → 青霜剑（和紫电剑凑成《滕王阁序》「紫电青霜」）；幂等，只动兵器栏
+update xiu_items set name = '青霜剑' where slot = 'weapon' and name = '寒霜剑';

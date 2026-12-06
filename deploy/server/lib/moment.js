@@ -10,6 +10,7 @@ const storage = require('./storage')
 const limits = require('./limits')
 const notifyTopics = require('./notify-topics')
 const features = require('./features')
+const prints = require('./prints')
 
 const MAX_CONTENT = 500
 const MAX_MEDIA = 9
@@ -32,6 +33,11 @@ function canCoach(me) {
   return (ROLE_LEVEL[me.role] || 0) >= ROLE_LEVEL.coach
 }
 
+// 「仅教练可见」的动态：作者本人和教练及以上能看，其他会员看不到（列表 / 详情 / 点赞 / 海报都挡）
+function canSee(m, me) {
+  return m.visibility !== 'coach' || m.openid === me._id || canCoach(me)
+}
+
 // 列表和详情共用一套出参，避免前端两套字段
 function momentView(m, me) {
   const likedBy = m.likedBy || []
@@ -44,6 +50,7 @@ function momentView(m, me) {
     content: m.content || '',
     media: m.media || [],
     coachName: m.coachName || '',
+    visibility: m.visibility || 'all',
     date: m.date,
     time: cnDateTime(m.createdAt),
     createdAt: m.createdAt,
@@ -66,7 +73,9 @@ function cleanMedia(list, cfg) {
     type: x.type === 'video' ? 'video' : 'image',
     duration: Number(x.duration) || 0,
     size: Number(x.size) || 0,
-    thumb: String(x.thumb || '')
+    thumb: String(x.thumb || ''),
+    // 来源：camera 现拍 / album 相册选的（打卡修为按比例计）；老版本小程序不传，按现拍算
+    src: x.src === 'camera' || x.src === 'album' ? x.src : ''
   })).filter(x => /^(cloud:\/\/|https:\/\/)/.test(x.fileID))
 
   const mb = n => (n / 1024 / 1024).toFixed(1) + 'MB'
@@ -96,10 +105,10 @@ async function insertMoment(client, doc) {
     try {
       await client.query(
         `insert into moments (id, openid, author_name, content, media, type, coach_id, coach_name,
-           liked_by, short, poster_qr, status, date, created_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, '[]'::jsonb, $9, '', 'normal', $10, $11)`,
+           liked_by, short, poster_qr, status, date, created_at, visibility)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, '[]'::jsonb, $9, '', 'normal', $10, $11, $12)`,
         [id, doc.openid, doc.authorName, doc.content, JSON.stringify(doc.media), doc.type,
-          doc.coachId, doc.coachName, doc.short, doc.date, doc.createdAt]
+          doc.coachId, doc.coachName, doc.short, doc.date, doc.createdAt, doc.visibility || 'all']
       )
       return id
     } catch (e) {
@@ -138,7 +147,8 @@ async function postMoment({ me, data }) {
     coachName: byCoach ? memberLabel(me) : '',
     short: makeShort(),
     date: cnDate(now),
-    createdAt: now
+    createdAt: now,
+    visibility: data.visibility === 'coach' ? 'coach' : 'all'
   }
   // 炼体宗：发帖前后各同步一次修为，差值就是这条打卡带来的修为（提示「修为 +N」）
   const xiu = await xiuHook()
@@ -151,12 +161,19 @@ async function postMoment({ me, data }) {
       console.warn('xiu sync before post failed', e.message)
     }
   }
-  const id = await tx(client => insertMoment(client, doc))
+  // 打卡防刷：标出以前发过的图（dup），和动态一起写入；之后把指纹绑到这条动态
+  const id = await tx(async client => {
+    await prints.markDuplicates(client, doc.media, { openid: doc.openid, date: doc.date })
+    const newId = await insertMoment(client, doc)
+    await prints.bind(client, newId, doc.media)
+    return newId
+  })
   const view = momentView(momentRow((await query('select * from moments where id = $1', [id])).rows[0]), me)
   if (xiu) {
     try {
       await xiu.syncMembers([target._id])
       view.xiuGain = Math.max(0, (await xiu.dayTotal(target._id, doc.date)) - before)
+      view.xiuNote = xiu.checkinNote(doc.media, await xiu.rulesGet(), byCoach)
     } catch (e) {
       console.warn('xiu sync after post failed', e.message)
     }
@@ -181,8 +198,9 @@ async function momentList({ me, data }) {
   // 搜索：1 个字起就能搜（匹配内容或作者名）；只看视频
   const keyword = String(data.keyword || '').trim().slice(0, 30)
   const onlyVideo = data.onlyVideo === true || data.onlyVideo === '1'
-  const params = [before, PAGE_SIZE]
-  let where = "status = 'normal' and ($1::bigint = 0 or created_at < $1::bigint)"
+  const params = [before, PAGE_SIZE, me._id, canCoach(me)]
+  let where = "status = 'normal' and ($1::bigint = 0 or created_at < $1::bigint)" +
+    " and (visibility <> 'coach' or openid = $3 or $4::boolean)"
   if (keyword) {
     params.push('%' + keyword + '%')
     where += ' and (content ilike $' + params.length + ' or author_name ilike $' + params.length + ')'
@@ -212,7 +230,7 @@ async function momentList({ me, data }) {
 async function momentDetail({ me, data }) {
   need(me, 'member')
   const m = momentRow((await query('select * from moments where id = $1', [data.id])).rows[0])
-  if (!m || m.status !== 'normal') fail('动态不存在或已删除')
+  if (!m || m.status !== 'normal' || !canSee(m, me)) fail('动态不存在或已删除')
   const view = momentView(m, me)
   // 炼体宗：这条动态的打卡是否已被教练 / 管理员判为无效（只给教练及以上看）
   if (canCoach(me)) {
@@ -241,7 +259,7 @@ async function likeMoment({ me, data }) {
     const m = momentRow((await client.query(
       'select * from moments where id = $1 for update', [data.id]
     )).rows[0])
-    if (!m || m.status !== 'normal') fail('动态不存在或已删除')
+    if (!m || m.status !== 'normal' || !canSee(m, me)) fail('动态不存在或已删除')
     const likedBy = (m.likedBy || []).slice()
     const idx = likedBy.indexOf(me._id)
     const want = data.like === undefined ? idx < 0 : !!data.like
@@ -293,7 +311,8 @@ function httpsJson(url, body) {
 async function momentPoster({ me, data }) {
   need(me, 'member')
   const m = momentRow((await query('select * from moments where id = $1', [data.id])).rows[0])
-  if (!m || m.status !== 'normal') fail('动态不存在或已删除')
+  if (!m || m.status !== 'normal' || !canSee(m, me)) fail('动态不存在或已删除')
+  if (m.visibility === 'coach') fail('仅教练可见的动态不能生成分享海报')
   if (m.posterQr) return { fileID: m.posterQr, cached: true }
 
   let short = m.short
@@ -341,7 +360,7 @@ async function momentByShort({ me, data }) {
   const m = momentRow((await query(
     "select * from moments where short = $1 and status = 'normal' limit 1", [short]
   )).rows[0])
-  if (!m) fail('动态不存在或已删除')
+  if (!m || !canSee(m, me)) fail('动态不存在或已删除')
   return momentView(m, me)
 }
 

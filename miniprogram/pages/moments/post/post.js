@@ -1,6 +1,7 @@
 const api = require('../../../utils/api')
 const sfx = require('../../../utils/sfx')
 const memberSearch = require('../../../utils/member-search')
+const features = require('../../../utils/features')
 
 // 友圈上传限制：默认值只是兜底，真正生效的是管理页配置（首页接口下发）
 const FALLBACK = {
@@ -37,10 +38,17 @@ Page(Object.assign({}, memberSearch.mixin, {
     maxDuration: FALLBACK.maxDuration,
     maxDurationText: '',
     maxCount: FALLBACK.maxCount,
-    limitText: ''
+    limitText: '',
+    // 打卡防刷：仅教练可见 / 炼体宗开着时提示「现拍全额、相册按比例」
+    coachOnly: false,
+    xiuOn: false,
+    albumPct: 50
   },
 
   onLoad() {
+    features.ensure().then(() => {
+      if (features.enabled('xiuxian')) this.setData({ xiuOn: true })
+    }, () => {})
     api.call('home', {}, { silent: true }).then(res => {
       const role = res.me && res.me.role
       const canCoach = !!role && role !== 'member'
@@ -70,6 +78,9 @@ Page(Object.assign({}, memberSearch.mixin, {
         maxCount: this.limits.maxCount,
         limitText: sayDur + '，最多 ' + this.limits.maxCount + ' 个，' + sayTotal
       })
+      // 「相册选的按 %」在管理页可调，首页接口带下来；拿不到就按默认 50%
+      const pct = Number(res && res.xiuAlbumPct)
+      if (res && res.xiuAlbumPct != null && pct >= 0 && pct <= 100) this.setData({ albumPct: pct })
       if (canCoach) this.loadMembers()
     }, () => {})
   },
@@ -113,6 +124,10 @@ Page(Object.assign({}, memberSearch.mixin, {
     this.stopMemberSearch()
   },
 
+  onCoachOnly(e) {
+    this.setData({ coachOnly: !!e.detail.value })
+  },
+
   onContent(e) {
     this.setData({ content: e.detail.value })
   },
@@ -144,34 +159,61 @@ Page(Object.assign({}, memberSearch.mixin, {
     return true
   },
 
-  // 拍/选一段视频：先限制时长，再压缩，超限直接拦掉
+  // 拍摄打卡：只开相机现拍（点按拍照、长按录像），现拍的打卡修为全额
+  chooseCamera() {
+    const lim = this.lim()
+    if (this.data.media.length >= lim.maxCount) return wx.showToast({ title: '最多 ' + lim.maxCount + ' 个', icon: 'none' })
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image', 'video'],
+      sourceType: ['camera'],
+      sizeType: ['compressed'],
+      maxDuration: Math.min(60, Math.max(3, Number(lim.maxDuration) || 60)),
+      camera: 'back',
+      success: res => {
+        const file = (res.tempFiles || [])[0]
+        if (!file) return
+        if (file.fileType === 'video' || res.type === 'video') {
+          return this.takeVideo(Object.assign({}, file, { src: 'camera' }))
+        }
+        this.pushMedia({ tempFilePath: file.tempFilePath, type: 'image', duration: 0, size: file.size || 0, src: 'camera' })
+      }
+    })
+  },
+
+  // 从相册选一段视频：先限制时长，再压缩，超限直接拦掉
   chooseVideo() {
     const lim = this.lim()
     if (this.data.media.length >= lim.maxCount) return wx.showToast({ title: '最多 ' + lim.maxCount + ' 个', icon: 'none' })
     wx.chooseMedia({
       count: 1,
       mediaType: ['video'],
-      sourceType: ['album', 'camera'],
+      sourceType: ['album'],
       // 微信这个参数只接受 3–60 秒；配置更大时按 60 录（相册选的不受此限）
       maxDuration: Math.min(60, Math.max(3, Number(lim.maxDuration) || 60)),
       camera: 'back',
       success: res => {
         const file = (res.tempFiles || [])[0]
         if (!file) return
-        // 先探测时长：超过限制就不再当场上传，交给服务端裁切（或让用户重选）
-        wx.getVideoInfo({
-          src: file.tempFilePath,
-          success: info => {
-            const realDuration = Math.round(info.duration || file.duration || 0)
-            const lim = this.lim()
-            if (realDuration > lim.maxDuration + 1) {
-              return this.askTrim(file, realDuration)
-            }
-            this.compressVideo(Object.assign({}, file, { duration: realDuration }))
-          },
-          fail: () => this.compressVideo(file)
-        })
+        this.takeVideo(Object.assign({}, file, { src: 'album' }))
       }
+    })
+  },
+
+  // 拿到一段视频（现拍或相册）后的统一处理
+  takeVideo(file) {
+    // 先探测时长：超过限制就不再当场上传，交给服务端裁切（或让用户重选）
+    wx.getVideoInfo({
+      src: file.tempFilePath,
+      success: info => {
+        const realDuration = Math.round(info.duration || file.duration || 0)
+        const lim = this.lim()
+        if (realDuration > lim.maxDuration + 1) {
+          return this.askTrim(file, realDuration)
+        }
+        this.compressVideo(Object.assign({}, file, { duration: realDuration }))
+      },
+      fail: () => this.compressVideo(file)
     })
   },
 
@@ -207,7 +249,8 @@ Page(Object.assign({}, memberSearch.mixin, {
         duration: Math.round(v.duration || lim.maxDuration),
         size: v.bytes || 0,
         thumbPath: file.thumbTempFilePath || '',
-        trimmedFrom: v.trimmed ? Math.round(v.originalDuration || duration) : 0
+        trimmedFrom: v.trimmed ? Math.round(v.originalDuration || duration) : 0,
+        src: file.src || ''
       }
       if (!this.pushMedia(item)) return
       if (v.trimmed) {
@@ -248,7 +291,7 @@ Page(Object.assign({}, memberSearch.mixin, {
           showCancel: false
         })
       }
-      return this.pushMedia({ tempFilePath: file.tempFilePath, type: 'video', duration, size: rawSize, thumbPath })
+      return this.pushMedia({ tempFilePath: file.tempFilePath, type: 'video', duration, size: rawSize, thumbPath, src: file.src || '' })
     }
 
     wx.showLoading({ title: '压缩中', mask: true })
@@ -272,7 +315,8 @@ Page(Object.assign({}, memberSearch.mixin, {
           type: 'video',
           duration: Math.round(r.duration || duration),
           size,
-          thumbPath
+          thumbPath,
+          src: file.src || ''
         })
       },
       fail: () => {
@@ -285,7 +329,7 @@ Page(Object.assign({}, memberSearch.mixin, {
           })
         }
         // 压缩失败但原文件可接受，就传原文件
-        this.pushMedia({ tempFilePath: file.tempFilePath, type: 'video', duration, size: rawSize, thumbPath })
+        this.pushMedia({ tempFilePath: file.tempFilePath, type: 'video', duration, size: rawSize, thumbPath, src: file.src || '' })
       }
     })
   },
@@ -297,11 +341,11 @@ Page(Object.assign({}, memberSearch.mixin, {
     wx.chooseMedia({
       count: left,
       mediaType: ['image'],
-      sourceType: ['album', 'camera'],
+      sourceType: ['album'],
       sizeType: ['compressed'],
       success: res => {
         (res.tempFiles || []).forEach(f => {
-          this.pushMedia({ tempFilePath: f.tempFilePath, type: 'image', duration: 0, size: f.size || 0 })
+          this.pushMedia({ tempFilePath: f.tempFilePath, type: 'image', duration: 0, size: f.size || 0, src: 'album' })
         })
       }
     })
@@ -366,7 +410,8 @@ Page(Object.assign({}, memberSearch.mixin, {
           .catch(() => item)
       })
     })
-    return Promise.all(tasks)
+    // 每个文件带上来源（camera 现拍 / album 相册），服务端按来源计打卡修为
+    return Promise.all(tasks).then(list => list.map((x, i) => Object.assign(x, { src: media[i].src || '' })))
   },
 
   submit() {
@@ -383,7 +428,7 @@ Page(Object.assign({}, memberSearch.mixin, {
     wx.showLoading({ title: '上传中', mask: true })
 
     this.uploadAll().then(media => {
-      const payload = { content, media }
+      const payload = { content, media, visibility: this.data.coachOnly ? 'coach' : 'all' }
       if (this.data.canCoach && this.data.pickedMember) {
         payload.openid = this.data.pickedMember._id
       }
@@ -393,7 +438,16 @@ Page(Object.assign({}, memberSearch.mixin, {
       sfx.playSave()
       // 炼体宗：这条动态带来了修为（当天第一次打卡、周天奖励等）就提示一下
       const gain = Number(res && res.xiuGain) || 0
-      if (gain > 0) {
+      const note = (res && res.xiuNote) || ''
+      if (note) {
+        // 没给满修为（相册按比例 / 图以前发过）：说清楚原因，看完再返回
+        wx.showModal({
+          title: gain > 0 ? '打卡成功，修为 +' + gain : '已发布',
+          content: note,
+          showCancel: false,
+          complete: () => wx.navigateBack()
+        })
+      } else if (gain > 0) {
         wx.showToast({ title: '打卡成功，修为 +' + gain, icon: 'none', duration: 1600 })
         setTimeout(() => wx.navigateBack(), 1200)
       } else {

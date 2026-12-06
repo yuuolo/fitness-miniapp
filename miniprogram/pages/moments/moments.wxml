@@ -33,6 +33,7 @@
         <view>
           <text class="title" data-openid="{{item.openid}}" catchtap="goMember">{{item.authorName}}</text>
           <text wx:if="{{item.coachName}}" class="tag">教练 {{item.coachName}} 代拍</text>
+          <text wx:if="{{item.visibility === 'coach'}}" class="tag orange">仅教练可见</text>
         </view>
         <text class="muted">{{item.date}}</text>
       </view>

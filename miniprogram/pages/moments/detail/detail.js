@@ -78,7 +78,7 @@ Page({
       }
       api.call('momentByShort', { short }).then(m => {
         this.id = m._id
-        this.setData({ m, loaded: true })
+        this.show(m)
         wx.setNavigationBarTitle({ title: m.authorName + ' 的训练记录' })
         this.resolveVideo(m)
       }, err => this.setData({ loaded: true, error: err.message }))
@@ -90,10 +90,19 @@ Page({
 
   load() {
     return api.call('momentDetail', { id: this.id }).then(m => {
-      this.setData({ m, loaded: true })
+      this.show(m)
       wx.setNavigationBarTitle({ title: m.authorName + ' 的训练记录' })
       this.resolveVideo(m)
     }, err => this.setData({ loaded: true, error: err.message }))
+  },
+
+  // 仅教练可见的动态：关掉右上角转发；教练看得到哪几张是重复图
+  show(m) {
+    m.dupCount = (m.media || []).filter(x => x && x.dup).length
+    this.setData({ m, loaded: true })
+    if (m.visibility === 'coach' && wx.hideShareMenu) {
+      wx.hideShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] })
+    }
   },
 
   // 自建后端返回的就是 https 地址，video 组件可以直接用
