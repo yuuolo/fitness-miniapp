@@ -47,6 +47,10 @@ page {
 .spr { position: absolute; overflow: hidden; }
 .spr-img { display: block; animation: frames 1s steps(4) infinite; }
 .seat-img { animation-duration: 4.4s; }
+/* 剑架（在人物后面）和剑的品质光 */
+.rack { position: absolute; z-index: 2; }
+.rack-glow { position: absolute; z-index: 2; border-radius: 50%; animation: rack-glow 3s ease-in-out infinite; }
+@keyframes rack-glow { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.6; } }
 /* 打坐小人：悬空浮动；影子在地上，人升高时变小变淡 */
 .seat-float { animation: float 3.8s ease-in-out infinite; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12rpx); } }

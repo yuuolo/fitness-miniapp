@@ -1800,7 +1800,8 @@ async function xiuMe({ me, data }) {
     figureChosen: st.figure === 'f' || st.figure === 'm',
     look: lookView(st, me.gender),
     // 洞府里打坐的小人：和战斗里同一个纸娃娃（体型 / 法袍品质换色 / 发色）
-    seat: lookOf(figure, { outfitQ: Math.max(0, gear.bodyQ) }, st),
+    // 装备了兵器的话，洞府剑架上摆着那一把
+    seat: lookOf(figure, { outfitQ: Math.max(0, gear.bodyQ), weapon: gear.weaponQ >= 0 ? { type: 'sword', q: gear.weaponQ } : null }, st),
     status,
     week: { start: week, gain: wk.gain, rank: wk.rank, players: wk.players },
     wallet,

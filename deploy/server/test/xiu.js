@@ -589,6 +589,16 @@ async function main() {
   assert.ok(bg.salvaged.n === 1 && bg.salvaged.stones === 40 && (await X.walletOf(A)).stones === st0 + 40, '地品分解 40 灵石')
   ok('法宝：旧装备熔炼（每部位一件、按稀有度、只一次）、穿戴与同部位替换、加成进战斗属性与灵光、穿着不能分解、卸下后分解得灵石')
 
+  // 洞府剑架：装备了兵器才摆
+  assert.strictEqual((await xiu.xiuMe({ me: memberA, data: { lite: true } })).seat.weapon, null, '没装兵器：剑架空着')
+  const swordId = id()
+  await query(`insert into xiu_items (id, openid, slot, quality, name, stats, created_at) values ($1, $2, 'weapon', 3, '青霜剑', '{"crit":5}', $3)`, [swordId, A, Date.now()])
+  await xiu.xiuItemEquip({ me: memberA, data: { id: swordId } })
+  assert.deepStrictEqual((await xiu.xiuMe({ me: memberA, data: { lite: true } })).seat.weapon, { type: 'sword', q: 3 })
+  await xiu.xiuItemUnequip({ me: memberA, data: { slot: 'weapon' } })
+  await query('delete from xiu_items where id = $1', [swordId])
+  ok('洞府剑架：装备了兵器就摆那一把，卸下就空')
+
   // 秘境掉落：通关必掉一件，选了古修遗府再送一件；储物袋满了自动分解
   const mjD1 = await xiu.xiuMijingStart({ me: memberD, data: { chapter: 1 } })
   await query('update xiu_mijing set started_at = $2 where id = $1', [mjD1.id, Date.now() - 150e3])
