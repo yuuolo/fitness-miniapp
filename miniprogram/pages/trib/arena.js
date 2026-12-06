@@ -775,7 +775,9 @@ function createArena (opt) {
     const act = P.act
     if (act) {
       act.t += dt
-      if (act.kind === 'atk') {
+      if (act.kind === 'atk' && !act.hit && !trackTarget(act)) {
+        // 收招了：这一下不算
+      } else if (act.kind === 'atk') {
         if (!act.hit && act.t >= act.hitAt) { act.hit = true; landHit(act) }
         if (act.t >= act.dur) {
           P.act = null
@@ -802,14 +804,37 @@ function createArena (opt) {
     }
     if (P.rangeTipT > 0) P.rangeTipT -= dt
   }
-  // 这一下能打到谁：拳 / 手持剑 = 招式够得着 + 垫半步；御剑 = 剑的品阶距离
-  function hitTarget () {
-    const H = WHITS[P.combo % 3]
-    const e = nearestEnemy((flyOn() ? SW_RANGE : RANGE) * S)
-    if (!e) return null
+  // 够不够得着：拳 / 手持剑 = 招式距离 + 垫步能补上的 20；御剑 = 剑的品阶距离
+  //（以前拳放宽到 +44，但垫步最多只补 24，中间那段必打空）
+  function inReach (e, i) {
+    if (!e || e.dead || e.shielded || e.hp <= 0) return false
     const d = dist(P, e)
-    const reach = flyOn() ? SW_RANGE * S + e.r : H.reach * S + e.r + 44 * S
-    return d <= reach ? e : null
+    return d <= (flyOn() ? SW_RANGE * S : (WHITS[i].reach + 20) * S) + e.r
+  }
+  // 这一下能打到谁（i = 第几段招式）
+  function hitTarget (i) {
+    if (i === undefined) i = P.combo % 3
+    const e = nearestEnemy((flyOn() ? SW_RANGE : RANGE) * S)
+    return inReach(e, i) ? e : null
+  }
+  // 出手到打中之间：目标死了 / 跑出范围就换一个够得着的；一个都没有就收招（不对着空气打完）；
+  // 一直转身对着目标（目标绕到身后也不会背对着它挥）
+  function trackTarget (act) {
+    if (!inReach(act.tgt, act.i)) {
+      const t2 = hitTarget(act.i)
+      if (!t2) {
+        P.act = null
+        P.combo = Math.max(0, act.n - 1)
+        P.comboT = COMBO_WIN
+        if (P.rig) P.rig.play('idle')
+        return false
+      }
+      act.tgt = t2
+    }
+    const e = act.tgt
+    P.dir = dirOf(e.x - P.x, e.y - P.y)
+    P.face = DIR_VEC[P.dir][0] < -0.1 ? -1 : (DIR_VEC[P.dir][0] > 0.1 ? 1 : P.face)
+    return true
   }
   function startHit (e) {
     const i = P.combo % 3
@@ -1061,12 +1086,23 @@ function createArena (opt) {
       // 御剑：剑飞到目标身上砍；附近没有怪就往身前刺一下再回来
       let e = act.tgt
       if (!e || e.dead) e = nearestEnemy(SW_RANGE * S)
+      stats2.swings = (stats2.swings || 0) + 1
       if (e && dist(P, e) <= SW_RANGE * S + e.r) swAttack(act.i, e, act.n)
-      else { sfx('swing'); comboBreak() }
+      else { sfx('swing'); comboBreak(); stats2.whiffs = (stats2.whiffs || 0) + 1 }
       return
     }
     let e = act.tgt
     if (!e || e.dead) e = nearestEnemy(RANGE * S)
+    if (e) {
+      const d = dist(P, e)
+      const want = H.reach * S + e.r
+      if (d > want) {
+        const step = Math.min(24 * S, d - want + 4 * S)
+        P.x += (e.x - P.x) / d * step
+        P.y += (e.y - P.y) / d * step * 0.85
+        clampToArena(P, P.r)
+      }
+    }
     let ux = DIR_VEC[P.dir][0]
     let uy = DIR_VEC[P.dir][1]
     if (e) { const l = dist(P, e) || 1; ux = (e.x - P.x) / l; uy = (e.y - P.y) / l }
@@ -1091,14 +1127,19 @@ function createArena (opt) {
       const dx = o.x - P.x
       const dy = (o.y - P.y) / 0.85
       const d = Math.hypot(dx, dy)
-      if (d > H.reach * S + o.r) continue
-      let da = Math.abs(Math.atan2(dy, dx) - ang)
-      if (da > Math.PI) da = Math.PI * 2 - da
-      if (d > o.r && da > H.arc) continue
+      // 瞄准的那只：和「够不够得着」用同一个量法（直线距离，不看扇面），垫过步就一定打得到
+      if (o === e) { if (dist(P, o) > H.reach * S + o.r + 2 * S) continue } else {
+        if (d > H.reach * S + o.r) continue
+        let da = Math.abs(Math.atan2(dy, dx) - ang)
+        if (da > Math.PI) da = Math.PI * 2 - da
+        if (d > o.r && da > H.arc) continue
+      }
       hurtEnemy(o, P.atk * H.dmg * (COMBO_BONUS[act.n] || 1), color, elem, true)
       impact(o, ux, uy, H.kb, act.i === 2)
       n++
     }
+    stats2.swings = (stats2.swings || 0) + 1
+    if (!n) stats2.whiffs = (stats2.whiffs || 0) + 1
     if (n) {
       comboShow(act.n)
       if (COMBO_BONUS[act.n]) { comboCall(act.n, null); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null) }
