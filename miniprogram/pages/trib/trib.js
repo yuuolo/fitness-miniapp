@@ -211,6 +211,7 @@ Page({
   },
 
   onUnload() {
+    this._dead = true
     // 战斗中途离开：按失败结算（一张票只结算一次）
     if (this.ticket && this.ticket.id && !this.settled) {
       this.settled = true
@@ -226,7 +227,7 @@ Page({
 
   // ---------- 声音 ----------
   initAudio() {
-    if (this._audioReady) return
+    if (this._audioReady || this._dead) return
     this._audioReady = true
     let on = true
     try { on = wx.getStorageSync('xiuSound') !== 'off' } catch (e) {}
@@ -262,6 +263,7 @@ Page({
     try { a.stop(); a.play() } catch (e) {}
   },
   playBgm(name) {
+    if (this._dead) return
     if (this.bgmName === name && this.bgm) { if (this.data.sound) this.bgm.play(); return }
     if (this.bgm) { try { this.bgm.stop(); this.bgm.destroy() } catch (e) {} }
     this.bgmName = name
@@ -362,6 +364,8 @@ Page({
         // 秘境各种小怪：m_<种类>
         Object.keys(art.minions || {}).forEach(k => { want['m_' + k] = abs(art.minions[k]) })
         Promise.all([this.loadImages(canvas, want), this.loadRigs(canvas, params), this.loadFx(canvas), this.loadMon(canvas, params)]).then(([images, rigs, fx, mon]) => {
+          // 加载中途已经退出页面：不再开打（以前会在已关掉的页面上起一个停不下来的战斗循环 + 循环背景音乐）
+          if (this._dead) return resolve()
           const spells = ['dash'].concat(((params.player && params.player.spells) || []).map(x => (typeof x === 'string' ? x : x.key)))
           const info = this.data.info || {}
           this.setData({
@@ -491,8 +495,10 @@ Page({
   },
 
   onEnd(res) {
-    if (this.settled || !this.ticket) return
+    if (this._dead || this.settled || !this.ticket) return
     this.settled = true
+    // 出结果了：战斗画面停住（结果页盖在上面，不用再每秒画 60 帧）
+    if (this.arena) this.arena.pause()
     if (this.MJ) return this.endMijing(res)
     if (this.DUEL) return this.endDuel(res)
     if (!this.ticket.id) {

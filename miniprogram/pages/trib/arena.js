@@ -771,6 +771,7 @@ function createArena (opt) {
   function tickAttack (dt) {
     if (P.atkBuf > 0) P.atkBuf -= dt
     if (P.comboT > 0) { P.comboT -= dt; if (P.comboT <= 0) P.combo = 0 }
+    if (P.shownT > 0) { P.shownT -= dt; if (P.shownT <= 0) P.shownCombo = 0 }
     const act = P.act
     if (act) {
       act.t += dt
@@ -784,14 +785,36 @@ function createArena (opt) {
       } else if (act.t >= act.dur) P.act = null
     }
     // 出下一拳：没在出拳（硬直 / 施法后半段可以接）且按了或按住
+    // 够得着才出手（不再对着空气挥）；够不着就朝最近的怪走过去（摇杆没在推时），走进范围再打
+    P.chase = null
     const free = !P.act || P.act.kind === 'hurt' || (P.act.kind === 'cast' && P.act.t > 0.18)
-    if (free && (P.atkBuf > 0 || atkHeld) && canAct()) startHit()
+    if (free && (P.atkBuf > 0 || atkHeld) && canAct()) {
+      const e = hitTarget()
+      if (e) startHit(e)
+      else {
+        const far = nearestEnemy(320 * S)
+        if (far) {
+          P.chase = far
+          if (flyOn() && P.atkBuf > 0 && !(P.rangeTipT > 0)) { P.rangeTipT = 1.5; text(P.x, P.y - 62 * S, '超出御剑距离', '#bfe8ff', 12) }
+        }
+        P.atkBuf = 0
+      }
+    }
+    if (P.rangeTipT > 0) P.rangeTipT -= dt
   }
-  function startHit () {
+  // 这一下能打到谁：拳 / 手持剑 = 招式够得着 + 垫半步；御剑 = 剑的品阶距离
+  function hitTarget () {
+    const H = WHITS[P.combo % 3]
+    const e = nearestEnemy((flyOn() ? SW_RANGE : RANGE) * S)
+    if (!e) return null
+    const d = dist(P, e)
+    const reach = flyOn() ? SW_RANGE * S + e.r : H.reach * S + e.r + 44 * S
+    return d <= reach ? e : null
+  }
+  function startHit (e) {
     const i = P.combo % 3
     const n = P.combo + 1
     const H = WHITS[i]
-    const e = nearestEnemy((flyOn() ? SW_RANGE : RANGE) * S)
     if (e) P.dir = dirOf(e.x - P.x, e.y - P.y)
     P.face = DIR_VEC[P.dir][0] < -0.1 ? -1 : (DIR_VEC[P.dir][0] > 0.1 ? 1 : P.face)
     const dur = H.dur
@@ -883,7 +906,6 @@ function createArena (opt) {
     // 第 3 下：剑绕着它转两圈；第 6 下：剑拔高再直坠下来
     const k = n === 6 ? 'plunge' : (n === 3 ? 'spin' : '')
     SW.cut = { i, e, u, n, k, t: 0, dur: k === 'plunge' ? 0.5 : (k === 'spin' ? 0.34 : (i === 2 ? 0.22 : 0.15)), hit: false }
-    if (k) comboCall(n, e)
   }
   // 砍到：目标吃满伤害，周围 splash 以内的顺带扫到
   function swLand (cut) {
@@ -901,7 +923,10 @@ function createArena (opt) {
       impact(o, cut.u.x, cut.u.y, H.kb, big)
       n++
     }
-    if (cut.k) comboBurst(cut.n, e.x, e.y, cut.e)
+    if (n) {
+      comboShow(cut.n)
+      if (cut.k) { comboCall(cut.n, e); comboBurst(cut.n, e.x, e.y, cut.e) }
+    }
     // 剑光：不再贴白色剑锋图，剑走过的路径本身留一道剑弧（swTick 记、drawSword 画）
     if (n) {
       hitStop = Math.max(hitStop, H.stop)
@@ -977,10 +1002,10 @@ function createArena (opt) {
   }
   // 连击数：人物头顶右边，2 连起显示，第 3 / 6 下放大变色
   function drawCombo () {
-    const n = P.combo
-    if (n < 2 || !(P.comboT > 0 || (P.act && P.act.kind === 'atk'))) return
+    const n = P.shownCombo || 0
+    if (n < 2 || !(P.shownT > 0)) return
     const hot = n === 3 || n === 6
-    const age = P.act && P.act.kind === 'atk' ? P.act.t : 1
+    const age = total - (P.shownAt || 0)
     const pop = 1 + Math.max(0, 0.35 - age) * (hot ? 1.6 : 0.8)
     ctx.save()
     ctx.translate(P.x + 18 * S, P.y - 66 * S)
@@ -1037,7 +1062,7 @@ function createArena (opt) {
       let e = act.tgt
       if (!e || e.dead) e = nearestEnemy(SW_RANGE * S)
       if (e && dist(P, e) <= SW_RANGE * S + e.r) swAttack(act.i, e, act.n)
-      else sfx('swing')
+      else { sfx('swing'); comboBreak() }
       return
     }
     let e = act.tgt
@@ -1074,7 +1099,10 @@ function createArena (opt) {
       impact(o, ux, uy, H.kb, act.i === 2)
       n++
     }
-    if (COMBO_BONUS[act.n]) { comboCall(act.n, null); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null) }
+    if (n) {
+      comboShow(act.n)
+      if (COMBO_BONUS[act.n]) { comboCall(act.n, null); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null) }
+    } else comboBreak()
     if (n) {
       hitStop = Math.max(hitStop, H.stop)
       if (act.i === 2) shake = Math.max(shake, 0.14)
@@ -1082,6 +1110,9 @@ function createArena (opt) {
     }
     // 够不着就是打空（普攻只打身前，不再放远程拳劲）
   }
+  // 头顶「N 连」只显示真打中的；打空 / 断了清零
+  function comboShow (n) { P.shownCombo = n; P.shownT = 1.0; P.shownAt = total }
+  function comboBreak () { P.combo = 0; P.comboT = 0; P.shownCombo = 0; P.shownT = 0 }
   // 连击第 3 / 6 下：喊一声
   function comboCall (n, e) {
     const x = e ? e.x : P.x
@@ -1344,6 +1375,10 @@ function createArena (opt) {
     // 玩家移动
     let mx = moveX
     let my = moveY
+    if (P.chase && !P.chase.dead && Math.hypot(mx, my) < 0.15 && !P.act) {
+      const l = dist(P, P.chase) || 1
+      mx = (P.chase.x - P.x) / l; my = (P.chase.y - P.y) / l
+    }
     const ml = Math.hypot(mx, my)
     if (ml > 1) { mx /= ml; my /= ml }
     const px0 = P.x
@@ -3527,6 +3562,9 @@ function createArena (opt) {
       if (cmd === 'cast') { CD[arg] = 0; cast(arg) }
       if (cmd === 'cut') return SW.mode === 'strike' && SW.cut ? { k: SW.cut.k, n: SW.cut.n, p: SW.cut.t / SW.cut.dur, combo: P.combo } : null
       if (cmd === 'frozen') return E.filter(o => !o.dead && o.frozenT > 0).length
+      if (cmd === 'clear') { for (const o of E) o.dead = true; E.length = 0 }
+      if (cmd === 'push') { for (const o of E) { if (o.dead) continue; const l = dist(P, o) || 1; o.x = P.x + (o.x - P.x) / l * arg * S; o.y = P.y + (o.y - P.y) / l * arg * S; o.spd = 0; o.stunT = 99 } }
+      if (cmd === 'p') return { x: P.x, y: P.y, act: P.act && P.act.kind, combo: P.combo, shown: P.shownCombo || 0, near: (() => { const e = nearestEnemy(); return e ? Math.round(dist(P, e) / S) : -1 })() }
       if (cmd === 'sw') return SW.mode + (SW.tgt ? ':' + Math.round(dist(P, SW.tgt) / S) : '')
       return { floor, phase, boss: boss && { hp: boss.hp, shielded: !!boss.shielded, ai: boss.ai && boss.ai.mode, jump: boss.ai && boss.ai.jump && boss.ai.jump.ph }, elites: E.filter(o => o.elite && !o.dead).map(o => o.ai && o.ai.mode) }
     },

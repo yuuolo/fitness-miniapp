@@ -183,23 +183,27 @@ Page({
       // 每个动作可以有自己的循环时长（硬拉要留出顶部停顿）
       const periodOf = () => (heroAnim.cycleOf ? heroAnim.cycleOf(this.data.heroPoseKey) : 2200)
       this.heroAnimOn = true
+      // 每次启动一个新「代」：页面隐藏时挂起的旧帧回调回来后发现代号变了就自己停，
+      // 不会和新循环叠在一起（以前每离开 / 回到首页一次就多一条绘制循环，来回几次就卡死）
+      const gen = (this.heroGen = (this.heroGen || 0) + 1)
+      this.heroCanvas = canvas
       let start = 0
       this.heroFrames = 0
       const step = ts => {
-        if (!this.heroAnimOn) return
+        if (!this.heroAnimOn || gen !== this.heroGen) return
         if (!start) start = ts
         const period = periodOf()
         const phase = ((ts - start) % period) / period
         this.heroFrames++
         heroAnim.drawCanvas(ctx, this.data.heroPoseKey, gender, phase, size, dpr)
-        if (canvas.requestAnimationFrame) canvas.requestAnimationFrame(step)
+        if (canvas.requestAnimationFrame) this.heroRaf = canvas.requestAnimationFrame(step)
       }
       if (canvas.requestAnimationFrame) {
-        canvas.requestAnimationFrame(step)
+        this.heroRaf = canvas.requestAnimationFrame(step)
       } else {
         // 兜底：老版本没有 requestAnimationFrame 时用定时器
         this.heroTimer = setInterval(() => {
-          if (!this.heroAnimOn) return
+          if (!this.heroAnimOn || gen !== this.heroGen) return
           const ts = Date.now()
           if (!start) start = ts
           const period = periodOf()
@@ -254,6 +258,9 @@ Page({
 
   stopHeroAnim() {
     this.heroAnimOn = false
+    this.heroGen = (this.heroGen || 0) + 1
+    if (this.heroCanvas && this.heroRaf && this.heroCanvas.cancelAnimationFrame) { try { this.heroCanvas.cancelAnimationFrame(this.heroRaf) } catch (e) {} }
+    this.heroRaf = 0
     this.clearFigureTimers()
     this.figureBusy = false
     if (this.heroTimer) {
