@@ -7,6 +7,8 @@ const features = require('../../utils/features')
 // 立绘、背景都是按同一像素比例画的：背景 288×512，人物 128×192，法相 256×256（单位：美术像素）
 // 页面宽 750rpx ⇒ 1 美术像素 = 750/288 rpx
 const PX = 750 / 288
+// 换形象预览小图的缓存版本（public/xiu/char/preview 换图时 +1）
+const PREVIEW_V = 1
 
 function abs(path) {
   if (!path) return ''
@@ -46,6 +48,8 @@ Page({
     canPost: true,
     figure: 'm',
     figureChosen: false,
+    look: null,         // 服务端 lookView：{ figure, hair, freeLeft, cost, hairs }
+    lk: null,           // 换形象面板：{ figure, hair, cards: [...], hairs: [...] }
     // 第二步：洞府闭关 / 灵石灵草 / 破境机缘
     idle: null,
     wallet: { stones: 0, herbs: 0 },
@@ -150,6 +154,7 @@ Page({
         aura: art.aura || '',
         figure: r.figure || 'm',
         figureChosen: !!r.figureChosen,
+        look: r.look || null,
         idle: r.idle || null,
         wallet: r.wallet || { stones: 0, herbs: 0 },
         chances: r.chances || null,
@@ -223,16 +228,40 @@ Page({
 
   noop() {},
 
-  // 换形象：男修 / 女修（只影响修炼页与首页卡片的立绘，不改个人资料里的性别）
+  // 换形象：体型（男修 / 女修）+ 发色。影响立绘和战斗里的纸娃娃，不改个人资料里的性别。
+  // 前 3 次免费，之后每次收灵石（服务端算）；预览小图在 /xiu/char/preview/<体型>_<发型>.png
   pickFigure() {
-    const cur = this.data.figure
-    wx.showActionSheet({
-      itemList: ['男修', '女修', '跟随个人资料的性别'],
-      success: r => {
-        const figure = ['m', 'f', ''][r.tapIndex]
-        if (figure === cur && this.data.figureChosen) return
-        api.call('xiuFigure', { figure }, { loading: '换装中' }).then(() => this.load())
+    const lk = this.data.look || { figure: this.data.figure, hair: 'topknot', freeLeft: 3, cost: 0, hairs: [] }
+    this.setLk(lk.figure, lk.hair)
+  },
+  setLk(figure, hair) {
+    const lk = this.data.look || { hairs: [] }
+    const pv = (f, h) => abs('/xiu/char/preview/' + f + '_' + h + '.png?v=' + PREVIEW_V)
+    this.setData({
+      lk: {
+        figure, hair,
+        cards: [{ v: 'm', n: '男修', url: pv('m', hair) }, { v: 'f', n: '女修', url: pv('f', hair) }],
+        hairs: (lk.hairs || []).map(h => ({ v: h.key, n: h.name, url: pv(figure, h.key) })),
+        changed: figure !== lk.figure || hair !== lk.hair
       }
+    })
+  },
+  lkFig(e) { this.setLk(e.currentTarget.dataset.v, this.data.lk.hair) },
+  lkHair(e) { this.setLk(this.data.lk.figure, e.currentTarget.dataset.v) },
+  lkClose() { this.setData({ lk: null }) },
+  lkSave() {
+    const lk = this.data.lk
+    const look = this.data.look || {}
+    if (!lk || !lk.changed) { this.setData({ lk: null }); return }
+    const go = () => api.call('xiuFigure', { figure: lk.figure, hair: lk.hair }, { loading: '换装中' }).then(r => {
+      this.setData({ lk: null })
+      if (r && r.charged) wx.showToast({ title: '灵石 -' + r.charged, icon: 'none' })
+      this.load()
+    })
+    if (!look.cost) { go(); return }
+    wx.showModal({
+      title: '改形象', content: '免费次数用完了，这次要花 ' + look.cost + ' 灵石（现有 ' + ((this.data.wallet && this.data.wallet.stones) || 0) + '）。',
+      confirmText: '改', success: r => { if (r.confirm) go() }
     })
   },
 

@@ -1798,6 +1798,7 @@ async function xiuMe({ me, data }) {
     name: memberLabel(me),
     figure,
     figureChosen: st.figure === 'f' || st.figure === 'm',
+    look: lookView(st, me.gender),
     status,
     week: { start: week, gain: wk.gain, rank: wk.rank, players: wk.players },
     wallet,
@@ -1837,15 +1838,57 @@ async function xiuSeen({ me, data }) {
   return { ok: true }
 }
 
+// ---------- 形象定制：体型（男修 / 女修）+ 发色 ----------
+// 前 LOOK_FREE 次免费，之后每次 LOOK_COST 灵石；和现在一样的不算一次、不收费
+const HAIRS = [
+  { key: 'topknot', name: '黑' }, { key: 'topknot_brown', name: '棕' },
+  { key: 'topknot_silver', name: '银' }, { key: 'topknot_navy', name: '藏青' }
+]
+const LOOK_FREE = 3
+const LOOK_COST = 50
+function lookView(st, gender) {
+  const used = Number(st && st.look_changes) || 0
+  return {
+    figure: figureOf(st, gender),
+    hair: (st && HAIRS.some(h => h.key === st.hair)) ? st.hair : 'topknot',
+    freeLeft: Math.max(0, LOOK_FREE - used),
+    cost: used >= LOOK_FREE ? LOOK_COST : 0,
+    hairs: HAIRS
+  }
+}
+
 async function xiuFigure({ me, data }) {
   need(me, 'member')
-  const f = String((data && data.figure) || '')
-  if (!['m', 'f', ''].includes(f)) fail('形象只能选男修或女修')
-  await query(
-    `insert into xiu_state (openid, figure) values ($1, $2)
-     on conflict (openid) do update set figure = excluded.figure`, [me._id, f]
-  )
-  return { figure: figureOf({ figure: f }, me.gender) }
+  const f = data && data.figure !== undefined ? String(data.figure) : null
+  const h = data && data.hair !== undefined ? String(data.hair) : null
+  if (f !== null && !['m', 'f', ''].includes(f)) fail('形象只能选男修或女修')
+  if (h !== null && !HAIRS.some(x => x.key === h)) fail('没有这个发色')
+  await query('insert into xiu_state (openid) values ($1) on conflict (openid) do nothing', [me._id])
+  const res = await tx(async c => {
+    // 锁住修炼状态行：改形象计次和扣灵石串行
+    const st = (await c.query('select figure, hair, look_changes from xiu_state where openid = $1 for update', [me._id])).rows[0]
+    const nf = f === null ? st.figure : f
+    const nh = h === null ? (st.hair || 'topknot') : h
+    // 看起来和现在一样（比如资料是女、从「跟随资料」改成「女修」）：只记下选择，不算一次
+    if (figureOf({ figure: nf }, me.gender) === figureOf(st, me.gender) && nh === (st.hair || 'topknot')) {
+      await c.query('update xiu_state set figure = $2, hair = $3 where openid = $1', [me._id, nf, nh])
+      return { charged: 0 }
+    }
+    const used = Number(st.look_changes) || 0
+    const cost = used >= LOOK_FREE ? LOOK_COST : 0
+    if (cost) {
+      const bal = (await c.query('select coalesce(sum(stones), 0)::int as stones from xiu_claims where openid = $1', [me._id])).rows[0]
+      if (bal.stones < cost) fail('灵石不够：改形象要 ' + cost + ' 灵石，还差 ' + (cost - bal.stones))
+      await c.query(
+        `insert into xiu_claims (id, openid, kind, xp, stones, herbs, scrolls, note, ref, created_at)
+         values ($1, $2, 'look', 0, $3, 0, 0, '改形象', '', $4)`, [newId(), me._id, -cost, Date.now()]
+      )
+    }
+    await c.query('update xiu_state set figure = $2, hair = $3, look_changes = look_changes + 1 where openid = $1', [me._id, nf, nh])
+    return { charged: cost }
+  })
+  const st = await stateOf(me._id)
+  return Object.assign(lookView(st, me.gender), res)
 }
 
 async function xiuLedger({ me, data }) {

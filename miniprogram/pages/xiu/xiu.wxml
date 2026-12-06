@@ -161,6 +161,32 @@
   <view class="foot">修为只来自你自己的训练和打卡，不看体重、力量的绝对值；漏练不扣修为。</view>
 
   <!-- 突破 / 入宗动画 -->
+  <!-- 换形象：体型 + 发色 -->
+  <view wx:if="{{lk}}" class="lk-mask" catchtouchmove="noop" bindtap="lkClose">
+    <view class="lk-box" catchtap="noop">
+      <view class="lk-t">换形象</view>
+      <view class="lk-k">体型</view>
+      <view class="lk-cards">
+        <view wx:for="{{lk.cards}}" wx:key="v" class="lk-card {{lk.figure === item.v ? 'on' : ''}}" data-v="{{item.v}}" bindtap="lkFig">
+          <image class="lk-img px" src="{{item.url}}" mode="aspectFit" />
+          <text class="lk-n">{{item.n}}</text>
+        </view>
+      </view>
+      <view class="lk-k">发色</view>
+      <view class="lk-hairs">
+        <view wx:for="{{lk.hairs}}" wx:key="v" class="lk-hair {{lk.hair === item.v ? 'on' : ''}}" data-v="{{item.v}}" bindtap="lkHair">
+          <image class="lk-himg px" src="{{item.url}}" mode="aspectFit" />
+          <text class="lk-n">{{item.n}}</text>
+        </view>
+      </view>
+      <view class="lk-note">{{look.freeLeft > 0 ? '还能免费改 ' + look.freeLeft + ' 次，之后每次 50 灵石' : '每次改形象 ' + look.cost + ' 灵石'}} · 法袍颜色随身上法袍品质变</view>
+      <view class="lk-btns">
+        <view class="lk-btn ghost" bindtap="lkClose">取消</view>
+        <view class="lk-btn {{lk.changed ? '' : 'dim'}}" bindtap="lkSave">{{lk.changed ? (look.cost ? '花 ' + look.cost + ' 灵石换上' : '换上') : '没有改动'}}</view>
+      </view>
+    </view>
+  </view>
+
   <view wx:if="{{levelUp}}" class="lu {{luShow ? 'show' : ''}} {{levelUp.bigRealm || levelUp.first ? 'big' : ''}}" catchtouchmove="noop">
     <view class="lu-rays"></view>
     <view class="lu-box">

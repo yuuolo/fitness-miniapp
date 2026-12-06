@@ -605,6 +605,31 @@ async function main() {
   assert.strictEqual((await X.walletOf(D)).stones - sD0, rD2.rewards.stones + rD2.drops[0].stones)
   ok('秘境掉法宝：通关一件 + 古修遗府一件；储物袋满 30 件后新法宝自动分解成灵石')
 
+  // 形象定制：体型 + 发色，前 3 次免费，之后每次 50 灵石；和现在一样的不算一次
+  await query('update xiu_state set figure = $2, hair = $3, look_changes = 0 where openid = $1', [D, '', ''])
+  const lk0 = (await xiu.xiuMe({ me: memberD, data: { lite: true } })).look
+  assert.ok(lk0.freeLeft === 3 && lk0.cost === 0 && lk0.hair === 'topknot' && lk0.hairs.length === 4, JSON.stringify(lk0))
+  const same = await xiu.xiuFigure({ me: memberD, data: { hair: 'topknot' } })
+  assert.ok(same.charged === 0 && same.freeLeft === 3, '和现在一样不算一次')
+  const sL0 = (await X.walletOf(D)).stones
+  const other = lk0.figure === 'f' ? 'm' : 'f'
+  const sameFig = await xiu.xiuFigure({ me: memberD, data: { figure: lk0.figure } })
+  assert.strictEqual(sameFig.freeLeft, 3, '「跟随资料」改成同一个体型不算一次')
+  await xiu.xiuFigure({ me: memberD, data: { figure: other } })
+  await xiu.xiuFigure({ me: memberD, data: { hair: 'topknot_silver' } })
+  const lk3 = await xiu.xiuFigure({ me: memberD, data: { figure: lk0.figure, hair: 'topknot_brown' } })
+  assert.ok(lk3.freeLeft === 0 && lk3.cost === 50 && lk3.charged === 0 && lk3.figure === lk0.figure && lk3.hair === 'topknot_brown', JSON.stringify(lk3))
+  assert.strictEqual((await X.walletOf(D)).stones, sL0)
+  const lk4 = await xiu.xiuFigure({ me: memberD, data: { figure: other } })
+  assert.ok(lk4.charged === 50 && lk4.figure === other)
+  assert.strictEqual((await X.walletOf(D)).stones, sL0 - 50)
+  const pD = await xiu.xiuTribStart({ me: memberD, data: { practice: true, tier: 2 } })
+  assert.ok(pD.player.look.body === other && pD.player.look.hair === 'topknot_brown', JSON.stringify(pD.player.look))
+  await expectReject(() => xiu.xiuFigure({ me: memberD, data: { hair: 'rainbow' } }), '发色', '没有这个发色')
+  await query(`insert into xiu_claims (id, openid, kind, stones, created_at) values ($1, $2, 'test', $3, $4)`, [id(), D, -(sL0 - 50) + 10, Date.now()])
+  await expectReject(() => xiu.xiuFigure({ me: memberD, data: { hair: 'topknot_navy' } }), '灵石不够', '灵石不够不能改形象')
+  ok('形象定制：体型 + 发色，前 3 次免费、之后 50 灵石，一样的不算一次，战斗外观跟着变')
+
   // 功能关掉时发帖照常、不带修为
   await query(`insert into config (key, value) values ('features', $1)
     on conflict (key) do update set value = excluded.value`, [JSON.stringify({ xiuxian: false })])

@@ -247,3 +247,22 @@ page {
 .duel-btn { top: 492rpx; color: #c9b8ff; }
 .news { margin-left: 8rpx; padding: 0 10rpx; border-radius: 999rpx; background: #e05a4e; color: #fff; font-size: 20rpx; }
 .bag-btn { top: 552rpx; color: #9ff0ff; }
+
+/* 换形象面板 */
+.lk-mask { position: fixed; z-index: 60; left: 0; top: 0; right: 0; bottom: 0; background: rgba(8, 6, 4, 0.72); display: flex; align-items: center; justify-content: center; }
+.lk-box { width: 660rpx; padding: 32rpx 32rpx 28rpx; border-radius: 24rpx; background: #1f1810; border: 2rpx solid rgba(232, 196, 120, 0.35); box-sizing: border-box; }
+.lk-t { font-size: 34rpx; font-weight: 600; color: #f4ead8; text-align: center; }
+.lk-k { margin-top: 24rpx; font-size: 24rpx; color: #b5a58c; }
+.lk-cards { display: flex; gap: 20rpx; margin-top: 12rpx; }
+.lk-card { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 12rpx 0 10rpx; border-radius: 16rpx; background: rgba(255, 255, 255, 0.05); border: 3rpx solid transparent; }
+.lk-card.on, .lk-hair.on { border-color: #e8c478; background: rgba(232, 196, 120, 0.12); }
+.lk-img { width: 220rpx; height: 220rpx; }
+.lk-hairs { display: flex; gap: 12rpx; margin-top: 12rpx; }
+.lk-hair { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 8rpx 0; border-radius: 14rpx; background: rgba(255, 255, 255, 0.05); border: 3rpx solid transparent; }
+.lk-himg { width: 120rpx; height: 120rpx; }
+.lk-n { margin-top: 4rpx; font-size: 24rpx; color: #f4ead8; }
+.lk-note { margin-top: 20rpx; font-size: 22rpx; color: #8f826c; line-height: 1.5; }
+.lk-btns { display: flex; gap: 20rpx; margin-top: 24rpx; }
+.lk-btn { flex: 1; height: 80rpx; line-height: 80rpx; text-align: center; border-radius: 40rpx; font-size: 28rpx; color: #1a1208; background: linear-gradient(90deg, #c99a4a, #e8c478); }
+.lk-btn.ghost { color: #f4ead8; background: rgba(255, 255, 255, 0.08); }
+.lk-btn.dim { opacity: 0.5; }

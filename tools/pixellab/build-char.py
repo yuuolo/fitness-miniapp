@@ -147,6 +147,45 @@ def reach_frame(frames):
     return bi
 
 
+HAIR_KEYS = ['topknot', 'topknot_brown', 'topknot_silver', 'topknot_navy']
+
+
+def previews(out, meta):
+    """形象定制页的小图：每个体型 × 发色一张（朝南待机第一帧，凡品法袍），preview/<体型>_<发型 key>.png"""
+    res = {}
+    os.makedirs(os.path.join(out, 'preview'), exist_ok=True)
+    for body, B in meta['bodies'].items():
+        cw, ch = B['cell']
+        idle = B['outfits']['0']['anims']['idle']
+        for hk in HAIR_KEYS:
+            color = hk.split('_')[1] if '_' in hk else ''
+            hair_tints = B['outfits']['0'].get('hairTints')
+            if hair_tints is not None:
+                # 头发画在身上：直接取换色版
+                d = '0' + ('_' + color if color else '')
+                if color and color not in hair_tints:
+                    continue
+                cell = Image.open(os.path.join(out, idle['src'].replace('/0/', '/' + d + '/'))).convert('RGBA').crop((0, 0, cw, ch))
+            else:
+                hm = meta['hair'].get(hk)
+                if not hm or hm.get('body', 'm') != body:
+                    continue
+                cell = Image.open(os.path.join(out, idle['src'])).convert('RGBA').crop((0, 0, cw, ch))
+                hw, hh = hm['cell']
+                hair = Image.open(os.path.join(out, hm['src'])).convert('RGBA').crop((0, 0, hw, hh))
+                hd, ha = idle['head'][0][0], hm['anchor'][0]
+                big = Image.new('RGBA', (cw, ch), (0, 0, 0, 0))
+                big.alpha_composite(cell)
+                x, y = int(round(hd[0] - ha[0])), int(round(hd[1] - ha[1]))
+                big.alpha_composite(hair.crop((max(0, -x), max(0, -y), hw, hh)), (max(0, x), max(0, y)))
+                cell = big
+            box = cell.getbbox()
+            rel = 'preview/%s_%s.png' % (body, hk)
+            cell.crop(box).save(os.path.join(out, rel), optimize=True)
+            res['%s_%s' % (body, hk)] = rel
+    return res
+
+
 def main(src, out):
     meta_path = os.path.join(out, 'meta.json')
     try:
@@ -325,6 +364,7 @@ def main(src, out):
         meta['hair'][hk] = {'src': 'hair/' + hk + '.png', 'cell': [hw, hh], 'anchor': anchors, 'body': hb}
         meta['defaultHair'].setdefault(hb, hk)
         print('hair', hk, hw, hh)
+    meta['previews'] = previews(out, meta)
     txt = json.dumps(meta, ensure_ascii=False, separators=(',', ':'), default=lambda o: o.item())
     open(meta_path, 'w', encoding='utf-8').write(txt)
     print('meta v', meta['v'], os.path.getsize(meta_path), 'bytes')

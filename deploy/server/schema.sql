@@ -435,6 +435,9 @@ create table if not exists xiu_state (
 );
 -- 会员自选的修士形象：m 男修 / f 女修 / '' 跟随资料里的性别（不改 members.gender，体测评分要用它）
 alter table xiu_state add column if not exists figure text not null default '';
+-- 形象定制：发色（发型 key：topknot / topknot_brown / topknot_silver / topknot_navy，空 = 默认黑）、改形象次数（前 3 次免费）
+alter table xiu_state add column if not exists hair text not null default '';
+alter table xiu_state add column if not exists look_changes int not null default 0;
 -- 第二步：洞府闭关从这个时间点开始累积（0 = 还没开始，第一次打开修炼页时设为当前时间）
 alter table xiu_state add column if not exists idle_from bigint not null default 0;
 
