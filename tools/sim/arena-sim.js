@@ -7,7 +7,8 @@ const path = require('path')
 const { createArena } = require(path.join(__dirname, '../../miniprogram/pages/trib/arena.js'))
 
 const noop = () => {}
-const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true } })
+const grad = () => ({ addColorStop: noop })
+const ctx = new Proxy({ createRadialGradient: grad, createLinearGradient: grad }, { get: (t, k) => (k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true } })
 
 function play (params, maxSec) {
   let cb = null

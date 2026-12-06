@@ -169,6 +169,32 @@ const SFX = {
     let x = SFX.slice()
     return add(add(x, SFX.punch_big(), 0, 0.8), ring(0.5, [[1240, 0.3], [1990, 0.2]], 0.15), 0.02)
   },
+  // 猪王护体时的猪叫：锯齿波音高先冲上去再落下（尖叫），鼻腔共鸣两个带通，45Hz 粗糙抖动 + 颤音；两声连着
+  // （不用 rnd()：加在中间不会改变其它音效和背景音乐）
+  pig () {
+    const squeal = (dur, f0, f1, f2) => {
+      const n = sec(dur)
+      const x = new Float32Array(n)
+      let ph = 0
+      for (let i = 0; i < n; i++) {
+        const t = i / n
+        const base = t < 0.3 ? f0 + (f1 - f0) * Math.sin(t / 0.3 * Math.PI / 2) : f1 + (f2 - f1) * Math.pow((t - 0.3) / 0.7, 1.4)
+        const f = base * (1 + 0.035 * Math.sin(2 * Math.PI * 7 * i / SR))
+        ph = (ph + f / SR) % 1
+        const rough = 0.65 + 0.35 * Math.sin(2 * Math.PI * 45 * i / SR)
+        const e = Math.min(1, t / 0.06) * Math.min(1, (1 - t) / 0.18)
+        x[i] = (ph * 2 - 1) * rough * e
+      }
+      const a = biquad(x, 'bp', 1900, 1.6)
+      const b = biquad(x, 'bp', 3100, 2.2)
+      const c = biquad(x, 'bp', 850, 1.4)
+      for (let i = 0; i < n; i++) x[i] = a[i] * 1.0 + b[i] * 0.6 + c[i] * 0.45
+      return x
+    }
+    let x = squeal(0.62, 480, 1180, 720)
+    x = add(x, squeal(0.48, 560, 1300, 640), 0.55, 0.9)
+    return x
+  },
   // 飞剑出鞘：上扬的破空 + 长长的剑鸣
   sword_fly () {
     let x = biquad(noise(0.45, 0.05, 0.15), 'bp', t => 900 + 5000 * t, 2)

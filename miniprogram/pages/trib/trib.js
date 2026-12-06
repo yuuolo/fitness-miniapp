@@ -11,12 +11,12 @@ const { loadPack, silhouette } = require('./fighter')
 // ---------- 声音 ----------
 // 音效和背景音乐都在服务器 /xiu/audio/（scripts/gen-xiu-audio.js 合成，代码生成、无版权问题）
 const AUDIO_V = 1
-const SFX_VOL = { slice: 1, slice_big: 1, punch: 0.8, punch_big: 0.9, whoosh: 0.45, swing: 0.55, hurt: 0.7, coin: 0.5, thunder: 0.85, boom: 0.8 }
+const SFX_VOL = { pig: 0.75, slice: 1, slice_big: 1, punch: 0.8, punch_big: 0.9, whoosh: 0.45, swing: 0.55, hurt: 0.7, coin: 0.5, thunder: 0.85, boom: 0.8 }
 // 打得最密的几个音效多开几个通道，连击时不会把上一声掐掉
 const SFX_CH = { punch: 3, slice: 3, whoosh: 2, swing: 2, hurt: 2, poof: 2, coin: 2 }
 // 同一个音效最短间隔（秒），一圈弹幕同时命中时不会叠成噪音
 const SFX_GAP = 0.06
-const SFX_KEYS = ['whoosh', 'swing', 'punch', 'punch_big', 'slice', 'slice_big', 'sword_fly', 'dash', 'fire_cast', 'boom', 'ice_cast', 'shatter',
+const SFX_KEYS = ['pig', 'whoosh', 'swing', 'punch', 'punch_big', 'slice', 'slice_big', 'sword_fly', 'dash', 'fire_cast', 'boom', 'ice_cast', 'shatter',
   'heal', 'guard', 'shield', 'zap', 'spike', 'vine', 'cast', 'thunder', 'hurt', 'poof', 'coin', 'win', 'lose']
 // 离屏 canvas（做影子剪影）；基础库太老没有就返回 null，影子退回椭圆
 function offscreen(w, h) {
