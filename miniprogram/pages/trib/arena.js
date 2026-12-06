@@ -751,6 +751,7 @@ function createArena (opt) {
     }
     CD[k] = SPELL_DEF[k].cd * (k === 'dash' ? 1 : MOD.cd)
     swRecall()
+    if (k !== 'dash') shout(SPELL_DEF[k].name + '！', ELEM_COLOR[SPELL_DEF[k].elem] || '#9ff0ff')
     sfx({ dash: 'dash', fireball: 'fire_cast', ice: 'ice_cast', heal: 'heal', guard: 'guard', spike: 'spike', vine: 'vine', palm: 'zap', shield: 'shield', sword: 'sword_fly' }[k] || 'cast')
     if (k !== 'dash') {
       // 掐诀施法：面向目标，抬手一下（不挡移动）
@@ -772,6 +773,7 @@ function createArena (opt) {
     if (P.atkBuf > 0) P.atkBuf -= dt
     if (P.comboT > 0) { P.comboT -= dt; if (P.comboT <= 0) P.combo = 0 }
     if (P.shownT > 0) { P.shownT -= dt; if (P.shownT <= 0) P.shownCombo = 0 }
+    if (P.shout) P.shout.t += dt
     const act = P.act
     if (act) {
       act.t += dt
@@ -950,7 +952,7 @@ function createArena (opt) {
     }
     if (n) {
       comboShow(cut.n)
-      if (cut.k) { comboCall(cut.n, e); comboBurst(cut.n, e.x, e.y, cut.e) }
+      if (cut.k) { comboCall(cut.n); comboBurst(cut.n, e.x, e.y, cut.e) }
     }
     // 剑光：不再贴白色剑锋图，剑走过的路径本身留一道剑弧（swTick 记、drawSword 画）
     if (n) {
@@ -1142,7 +1144,7 @@ function createArena (opt) {
     if (!n) stats2.whiffs = (stats2.whiffs || 0) + 1
     if (n) {
       comboShow(act.n)
-      if (COMBO_BONUS[act.n]) { comboCall(act.n, null); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null) }
+      if (COMBO_BONUS[act.n]) { comboCall(act.n); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null) }
     } else comboBreak()
     if (n) {
       hitStop = Math.max(hitStop, H.stop)
@@ -1155,10 +1157,25 @@ function createArena (opt) {
   function comboShow (n) { P.shownCombo = n; P.shownT = 1.0; P.shownAt = total }
   function comboBreak () { P.combo = 0; P.comboT = 0; P.shownCombo = 0; P.shownT = 0 }
   // 连击第 3 / 6 下：喊一声
-  function comboCall (n, e) {
-    const x = e ? e.x : P.x
-    const y = e ? e.y - (e.size || 30 * S) - 10 * S : P.y - 60 * S
-    text(x, y, n === 6 ? (WTYPE === 'sword' ? '六连 · 天剑坠！' : '六连 · 崩山！') : (WTYPE === 'sword' ? '三连 · 剑旋' : '三连 · 重拳'), n === 6 ? '#ffb347' : '#ffe08a', n === 6 ? 16 : 13)
+  function comboCall (n) {
+    shout(n === 6 ? (WTYPE === 'sword' ? '天剑坠！' : '崩山！') : (WTYPE === 'sword' ? '剑旋！' : '重拳！'), n === 6 ? '#ffb347' : '#ffe08a', n === 6)
+  }
+  // 人物喊招：头顶冒出招式名（先放大再落定，停 0.9 秒淡出），新喊的顶掉旧的
+  function shout (str, color, big) { P.shout = { s: str, c: color || '#ffe08a', big: !!big, t: 0 } }
+  function drawShout () {
+    const sh = P.shout
+    if (!sh) return
+    const life = 1.0
+    if (sh.t >= life) { P.shout = null; return }
+    const pop = 1 + Math.max(0, 0.12 - sh.t) / 0.12 * 0.6
+    const a = sh.t < life - 0.25 ? 1 : (life - sh.t) / 0.25
+    const fs = Math.round((sh.big ? 17 : 14) * Math.min(1.3, S) * pop)
+    ctx.save(); ctx.globalAlpha = Math.max(0, a)
+    ctx.font = 'bold ' + fs + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    const y = P.y - 86 * S - sh.t * 8 * S
+    ctx.lineWidth = 4 * S; ctx.strokeStyle = 'rgba(20,12,6,0.85)'; ctx.strokeText(sh.s, P.x, y)
+    ctx.fillStyle = sh.c; ctx.fillText(sh.s, P.x, y)
+    ctx.restore()
   }
   // 连击第 3 / 6 下的额外效果（在 (x, y) 炸开）：
   //   第 3 下：一圈气浪，周围 40 内的怪再吃 0.2 倍攻击、往外推
@@ -2843,6 +2860,7 @@ function createArena (opt) {
     }
     drawSword()
     drawCombo()
+    drawShout()
     // 弹道
     for (const b of B) {
       const FW = b.flysword && RIGS.player && RIGS.player.weapon
