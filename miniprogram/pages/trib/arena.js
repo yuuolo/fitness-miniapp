@@ -161,6 +161,7 @@ function sceneImages (bg) {
 const COMBO_WIN = 0.42   // 一段打完后多久内再按算连击
 // 连击数到 6 从头来：第 3 下、第 6 下是重击（额外效果 + 伤害加成，和招式表里第三段本身的伤害相乘）
 const COMBO_MAX = 6
+const ICE_FREEZE = 0.3   // 玄冰锥命中冻住的几率
 const COMBO_BONUS = { 3: 1.15, 6: 1.5 }
 const RANGE = 170        // 普攻锁定范围（和原来自动普攻一样）
 const CH_H = 60          // 角色在场地里的身高（背景美术像素）
@@ -407,12 +408,12 @@ function createArena (opt) {
   function text (x, y, s, color, size) { FX.push({ k: 'text', x, y, s, c: color, size: size || 13, t: 0, life: 0.9 }) }
 
   // ---------- 伤害 ----------
-  function hurtPlayer (dmg, why, elem) {
+  function hurtPlayer (dmg, why, elem, mustCrit) {
     if ((P.invul > 0 && !(why === 'basic' && !P.dash) && why !== 'roar') || ended) return
     let d = dmg * (DUEL && elem ? elemMul(elem, P.elem) : 1)
     // 斗法：分身也吃它兵器的暴击率
     let crit = false
-    if (DUEL && (why === 'basic' || why === 'spell') && OPP.critPct && rnd() < Math.min(40, OPP.critPct) / 100) { d *= 1.8; crit = true }
+    if (mustCrit || (DUEL && (why === 'basic' || why === 'spell') && OPP.critPct && rnd() < Math.min(40, OPP.critPct) / 100)) { d *= 1.8; crit = true }
     if (P.guardT > 0) d *= P.guardMul
     // 玄水罩：护盾先吃伤害
     if (P.shield > 0) {
@@ -441,7 +442,17 @@ function createArena (opt) {
       finish(false)
     }
   }
-  function hurtEnemy (e, dmg, color, elem, basic) {
+  // 玄冰锥冻住：动不了、出不了招（首领只冻 0.6 秒）；身上一层冰
+  function freezeEnemy (e) {
+    if (e.dead || e.kind === 'node') return
+    const t = e.boss ? 0.6 : 1.2
+    e.frozenT = Math.max(e.frozenT || 0, t)
+    e.stunT = Math.max(e.stunT || 0, t)
+    if (e.ai && e.ai.mode === 'wind') { e.ai.mode = 'recover'; e.ai.t = 0 }
+    text(e.x, e.y - (e.size || 30 * S) - 6 * S, '冻住！', '#bfe8ff', 14)
+  }
+  // crit：必定暴击（火弹术）
+  function hurtEnemy (e, dmg, color, elem, basic, crit) {
     if (e.hp <= 0) return
     // 斗法：分身和你一样，挨一下法术有 0.4 秒无敌（公平）；普攻连击不受这个限制，也不触发它
     if (e.kind === 'clone' && !basic) { if (e.invul > 0) return; e.invul = 0.4 }
@@ -453,7 +464,8 @@ function createArena (opt) {
     if (e.affix === 'elem' && !(m > 1)) m *= 0.5
     let raw = dmg * m * MOD.atk
     if (e.guardT > 0) raw *= 0.5
-    if (MOD.crit && rnd() < MOD.crit) { raw *= 1.8; color = '#ff5a5a' }
+    let isCrit = !!crit || (MOD.crit && rnd() < MOD.crit)
+    if (isCrit) { raw *= 1.8; color = '#ff5a5a' }
     // 精英「护盾」：先打掉护盾
     if (e.eshield > 0) {
       const eat = Math.min(e.eshield, raw)
@@ -467,7 +479,7 @@ function createArena (opt) {
     e.hp -= d
     e.flash = 0.12
     monAct(e, 'hurt')
-    text(e.x, e.y - e.size * 0.6, String(d), color || '#ffe08a', e.boss ? 15 : 12)
+    text(e.x, e.y - e.size * 0.6, (isCrit ? '暴 ' : '') + d, color || '#ffe08a', (e.boss ? 15 : 12) + (isCrit ? 3 : 0))
     if (e.hp <= 0) {
       e.hp = 0
       e.dead = true
@@ -637,7 +649,7 @@ function createArena (opt) {
       B.push({
         x: P.x, y: P.y - 22 * S, vx: a.x * (ice ? 260 : 210) * S, vy: a.y * (ice ? 260 : 210) * S,
         r: (ice ? 6 : 8) * S, dmg: P.atk * (ice ? 2.2 : 3.2) * pw(k), mine: true,
-        fire: !ice, ice, elem: SPELL_DEF[k].elem, life: 2.2
+        fire: !ice, ice, elem: SPELL_DEF[k].elem, life: 2.2, crit: !ice
       })
     } else if (k === 'heal') {
       P.healT = 5
@@ -813,7 +825,7 @@ function createArena (opt) {
     SW.mode = 'fly'
     sfx('sword_fly')
   }
-  // 剑立刻往回飞（停手 1 秒、放法术 / 身法、目标死了或出了范围）
+  // 剑立刻往回飞（停手 0.5 秒、放法术 / 身法、目标死了或出了范围）
   function swRecall () {
     if (!flyOn() || SW.mode === 'hover' || SW.mode === 'back') return
     SW.mode = 'back'; SW.tgt = null; SW.queue = null; SW.cut = null
@@ -862,7 +874,7 @@ function createArena (opt) {
     // 目标没了 / 走太远 / 一会儿没出招：飞回来
     if (SW.mode !== 'hover' && SW.mode !== 'back' && SW.mode !== 'strike') {
       SW.idle += dt
-      if (!e || e.dead || e.hp <= 0 || dist(P, e) > SW_RANGE * S + 40 * S || SW.idle > 1.0) swRecall()
+      if (!e || e.dead || e.hp <= 0 || dist(P, e) > SW_RANGE * S + e.r || SW.idle > 0.5) swRecall()
     }
     const goTo = (tx, ty, spd) => {
       const d = Math.hypot(tx - SW.x, ty - SW.y)
@@ -1364,6 +1376,7 @@ function createArena (opt) {
       if (e.slowT > 0) e.slowT -= dt
       if (e.rootT > 0) e.rootT -= dt
       if (e.stunT > 0) e.stunT -= dt
+      if (e.frozenT > 0) e.frozenT -= dt
       if (e.white > 0) e.white -= dt
       // 怪物动作：蓄力 / 扑咬开始时出招
       if (e.ma) e.ma.t += dt
@@ -1466,22 +1479,24 @@ function createArena (opt) {
           // 护体中的首领：法球 / 拳劲直接穿过去（好打它身后的阵眼）
           if (e.dead || (b.pierce && b.hit.indexOf(e) >= 0) || e.shielded) continue
           if (Math.hypot(e.x - b.x, (e.y - e.size * 0.35) - b.y) < e.r + b.r + 6 * S) {
-            hurtEnemy(e, b.dmg, b.fire ? '#ff9a4d' : (b.ice ? '#7ec8ff' : '#ffe08a'), b.elem, !!b.wave)
+            hurtEnemy(e, b.dmg, b.fire ? '#ff9a4d' : (b.ice ? '#7ec8ff' : '#ffe08a'), b.elem, !!b.wave, b.crit)
             if (b.wave) { const l = Math.hypot(b.vx, b.vy) || 1; impact(e, b.vx / l, b.vy / l, b.kb || 0, b.big); sfx(b.qi ? 'slice' : 'punch') }
             else if (b.fire) sfx('boom')
             else if (b.ice) sfx('shatter')
             if (b.pierce) { b.hit.push(e); continue }
-            if (b.ice) { e.slowT = Math.max(e.slowT || 0, 2.5); playFx('ice_hit', b.x, b.y, { scale: 0.8 }) }
+            if (b.ice) { e.slowT = Math.max(e.slowT || 0, 2.5); playFx('ice_hit', b.x, b.y, { scale: 0.8 }); if (rnd() < ICE_FREEZE) freezeEnemy(e) }
             if (b.fire && !playFx('fire_hit', b.x, b.y, { scale: 0.7 })) FX.push({ k: 'ring', x: b.x, y: b.y, r: 26 * S, c: 'rgba(255,150,70,', t: 0, life: 0.4 })
             if (b.fire) {
-              for (const o of E) if (o !== e && !o.dead && dist(o, b) < 26 * S) hurtEnemy(o, b.dmg * 0.5, '#ff9a4d', b.elem)
+              for (const o of E) if (o !== e && !o.dead && dist(o, b) < 26 * S) hurtEnemy(o, b.dmg * 0.5, '#ff9a4d', b.elem, false, b.crit)
             }
             gone = true
             break
           }
         }
       } else if (Math.hypot(P.x - b.x, (P.y - 18 * S) - b.y) < P.r + b.r + 4 * S) {
-        hurtPlayer(b.dmg, b.spell ? 'spell' : (b.basic ? 'basic' : 'bullet'), b.elem)
+        const canFreeze = b.freeze && P.frozenT <= 0 && P.invul <= 0
+        hurtPlayer(b.dmg, b.spell ? 'spell' : (b.basic ? 'basic' : 'bullet'), b.elem, b.crit)
+        if (canFreeze && rnd() < ICE_FREEZE) { P.frozenT = 1; text(P.x, P.y - 50 * S, '冻住了！', '#bfe8ff', 14) }
         if (b.drowsy) { P.slowT = Math.max(P.slowT, 1.4); P.drowsyT = 1.4 }
         if (b.puddle) PATCH.push({ kind: 'water', x: b.x, y: b.y + 8 * S, r: 26 * S, t: 0, life: 4, tick: 0 })
         if (b.c2 === 'fire') playFx('fire_hit', b.x, b.y, { scale: 0.6 })
@@ -2452,7 +2467,7 @@ function createArena (opt) {
         let used = false
         if ((k === 'fireball' || k === 'ice') && d < 380 * S) {
           const ice = k === 'ice'
-          B.push({ x: e.x, y: e.y - 22 * S, vx: (P.x - e.x) / d * (ice ? 240 : 200) * S, vy: (P.y - e.y) / d * (ice ? 240 : 200) * S, r: (ice ? 6 : 8) * S, dmg: e.atk * (ice ? 2.2 : 3.2) * pwk, mine: false, spell: true, elem, slow: ice, life: 2.4, c2: ice ? 'ice' : 'fire' })
+          B.push({ x: e.x, y: e.y - 22 * S, vx: (P.x - e.x) / d * (ice ? 240 : 200) * S, vy: (P.y - e.y) / d * (ice ? 240 : 200) * S, r: (ice ? 6 : 8) * S, dmg: e.atk * (ice ? 2.2 : 3.2) * pwk, mine: false, spell: true, elem, slow: ice, life: 2.4, c2: ice ? 'ice' : 'fire', crit: !ice, freeze: ice })
           used = true
         } else if (k === 'heal' && e.hp < e.maxHp * 0.55) {
           e.healT = 5; e.healPer = e.maxHp * 0.30 * 0.7 * pwk / 5; used = true
@@ -2537,7 +2552,8 @@ function createArena (opt) {
     }
     if (e.slowT > 0) ellipse(e.x, e.y + 1 * S, 13 * S, 4 * S, null, 'rgba(126,200,255,0.8)', 1.5)
     if (e.rootT > 0) { ctx.save(); ctx.strokeStyle = '#6fcf6a'; ctx.lineWidth = 2.5 * S; ctx.beginPath(); ctx.ellipse(e.x, e.y - h * 0.1, w * 0.45, h * 0.06, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore() }
-    if (e.stunT > 0) { ctx.save(); ctx.fillStyle = '#ffe08a'; ctx.font = 'bold ' + Math.round(12 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✦ ✦', e.x, e.y - h - 4 * S); ctx.restore() }
+    if (e.frozenT > 0) ellipse(e.x, e.y - h * 0.45, w * 0.62, h * 0.55, 'rgba(170,230,255,0.42)', 'rgba(220,245,255,0.9)', 2)
+    else if (e.stunT > 0) { ctx.save(); ctx.fillStyle = '#ffe08a'; ctx.font = 'bold ' + Math.round(12 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✦ ✦', e.x, e.y - h - 4 * S); ctx.restore() }
     ctx.save(); ctx.font = 'bold ' + Math.round(11 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.strokeText(e.name, e.x, e.y - h - 14 * S)
     ctx.fillStyle = '#d9ccff'; ctx.fillText(e.name, e.x, e.y - h - 14 * S); ctx.restore()
@@ -3283,7 +3299,8 @@ function createArena (opt) {
     if (e.elite && e.ai && e.ai.mode === 'wind') drawEliteWind(e, sz)
     if (e.slowT > 0) ellipse(e.x, e.y - sz * 0.45, sz * 0.42, sz * 0.48, 'rgba(126,200,255,0.18)')
     if (e.rootT > 0) { ctx.save(); ctx.strokeStyle = '#6fcf6a'; ctx.lineWidth = 2.5 * S; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(e.x, e.y - sz * (0.1 + i * 0.12), sz * 0.3, sz * 0.08, 0, 0, Math.PI * 2); ctx.stroke() } ctx.restore() }
-    if (e.stunT > 0) { ctx.save(); ctx.fillStyle = '#ffe08a'; ctx.font = 'bold ' + Math.round(12 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✦ ✦', e.x, e.y - sz - 2 * S); ctx.restore() }
+    if (e.frozenT > 0) ellipse(e.x, e.y - sz * 0.45, sz * 0.4, sz * 0.55, 'rgba(170,230,255,0.42)', 'rgba(220,245,255,0.9)', 2)
+    else if (e.stunT > 0) { ctx.save(); ctx.fillStyle = '#ffe08a'; ctx.font = 'bold ' + Math.round(12 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✦ ✦', e.x, e.y - sz - 2 * S); ctx.restore() }
     if (e.elite) { ctx.save(); ctx.font = 'bold ' + Math.round(11 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd66b'; ctx.fillText(e.affixName || '精英', e.x, e.y - sz - 9 * S); ctx.restore() }
     if (!e.boss) {
       const w = 24 * S
@@ -3380,6 +3397,7 @@ function createArena (opt) {
       }
       if (cmd === 'cast') { CD[arg] = 0; cast(arg) }
       if (cmd === 'cut') return SW.mode === 'strike' && SW.cut ? { k: SW.cut.k, n: SW.cut.n, p: SW.cut.t / SW.cut.dur, combo: P.combo } : null
+      if (cmd === 'frozen') return E.filter(o => !o.dead && o.frozenT > 0).length
       if (cmd === 'sw') return SW.mode + (SW.tgt ? ':' + Math.round(dist(P, SW.tgt) / S) : '')
       return { floor, phase, boss: boss && { hp: boss.hp, shielded: !!boss.shielded, ai: boss.ai && boss.ai.mode, jump: boss.ai && boss.ai.jump && boss.ai.jump.ph }, elites: E.filter(o => o.elite && !o.dead).map(o => o.ai && o.ai.mode) }
     },

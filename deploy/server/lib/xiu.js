@@ -164,9 +164,9 @@ const BEATS = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' }
 //   realm 解锁境界（1 练气 2 筑基 3 金丹）。元婴起的三昧真火 / 移山术 / 引雷诀 / 法天象地 等之后再加
 const SPELLS = [
   // 法术名按修仙惯例：入门叫「术」、成体系叫「诀」，五行用天干八卦修饰（戊土、玄水……），不用西幻游戏的说法
-  { key: 'fireball', name: '火弹术', elem: '火', realm: 0, cd: 4, desc: '凝一团火弹直射，命中后小范围爆炸' },
+  { key: 'fireball', name: '火弹术', elem: '火', realm: 0, cd: 4, desc: '凝一团火弹直射，必定暴击，命中后小范围爆炸' },
   { key: 'heal', name: '回春术', elem: '木', realm: 1, cd: 14, desc: '5 秒内回复 30% 生命' },
-  { key: 'ice', name: '玄冰锥', elem: '水', realm: 1, cd: 5, desc: '玄冰锥直射，命中后减速 40%（2.5 秒）' },
+  { key: 'ice', name: '玄冰锥', elem: '水', realm: 1, cd: 5, desc: '玄冰锥直射，命中必减速 40%（2.5 秒），30% 几率冻住目标' },
   { key: 'guard', name: '金刚护体', elem: '金', realm: 2, cd: 15, desc: '3 秒内受到的伤害减半，体修招牌' },
   { key: 'spike', name: '戊土锥', elem: '土', realm: 2, cd: 6, desc: '前方扇形冒出石锥，击退敌人' },
   { key: 'vine', name: '缚灵藤', elem: '木', realm: 2, cd: 9, desc: '灵藤缚住最近的敌人，定身 1.5 秒' },
