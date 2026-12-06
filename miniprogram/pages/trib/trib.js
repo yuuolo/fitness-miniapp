@@ -366,6 +366,8 @@ Page({
         Promise.all([this.loadImages(canvas, want), this.loadRigs(canvas, params), this.loadFx(canvas), this.loadMon(canvas, params)]).then(([images, rigs, fx, mon]) => {
           // 加载中途已经退出页面：不再开打（以前会在已关掉的页面上起一个停不下来的战斗循环 + 循环背景音乐）
           if (this._dead) return resolve()
+          // 保险：同一页再开一场前，把上一场的循环停掉（不留后台循环）
+          if (this.arena) { try { this.arena.destroy() } catch (e) {} this.arena = null }
           const spells = ['dash'].concat(((params.player && params.player.spells) || []).map(x => (typeof x === 'string' ? x : x.key)))
           const info = this.data.info || {}
           this.setData({
