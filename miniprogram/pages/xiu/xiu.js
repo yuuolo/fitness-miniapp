@@ -11,10 +11,11 @@ const PX = 750 / 288
 const PREVIEW_V = 1
 // 动态洞府（tools/scene/dongfu_layers.py 拆的层）和打坐小人（tools/pixellab/build-seat.py）的缓存版本
 const DF_V = 1
-const SEAT_V = 13
-// 打坐小人：放大 2 倍，坐在洞口前的石径上（美术像素坐标；再往下会被底部按钮挡住）
+const SEAT_V = 15
+// 打坐小人：放大 2 倍，悬在洞口前的石径上方（美术像素坐标；再往下会被底部按钮挡住）
 const SEAT_SCALE = 2
 const SEAT_AT = [144, 402]
+const SEAT_LIFT = 8      // 离地多高（影子留在地上）
 const R = v => Math.round(v * PX * 10) / 10
 
 // 白天 6:00–18:00，其余是夜里（体验版可以 ?night=1 / ?night=0 强制）
@@ -62,8 +63,10 @@ function seatView(meta, look) {
   const w = S.cell[0] * SEAT_SCALE
   const h = S.cell[1] * SEAT_SCALE
   const x = SEAT_AT[0] - S.base[0] * SEAT_SCALE
-  const y = SEAT_AT[1] - S.base[1] * SEAT_SCALE
+  const y = SEAT_AT[1] - SEAT_LIFT - S.base[1] * SEAT_SCALE
   return {
+    // 地上的影子：比人窄一些，压扁
+    shadow: { left: R(SEAT_AT[0] - w * 0.32), top: R(SEAT_AT[1] - 5), w: R(w * 0.64), h: R(10) },
     url: abs('/xiu/char/seat/' + body + '_' + q + '_' + hair + '.png?v=' + SEAT_V),
     n: S.n, w: R(w), h: R(h), left: R(x), top: R(y),
     // 光效、法相、闭关气泡都围着人物摆

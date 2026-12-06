@@ -4,7 +4,7 @@
 
 用法：python build-seat.py <源目录 src> <输出目录 public/xiu/char>（先跑 build-char.py，要用它的 meta.json 和发型图）
 源：src/seat/<体型>/south_<i>.png（PixelLab skeleton-v3 打坐动作，朝南 4 帧；男修 meditate2、女修 meditate）
-输出：char/seat/<体型>_<法袍品质>_<发型 key>.png（横排 4 帧，用第 1、2、3、2 帧循环），meta.json 的 seat（另存一份 seat/seat.json）：
+输出：char/seat/<体型>_<法袍品质>_<发型 key>.png（横排 4 帧，用第 1、2、3、2 帧循环；第二行是同样的帧睁着眼），meta.json 的 seat（另存一份 seat/seat.json）：
   { "<体型>": { "cell": [w, h], "n": 4, "base": [x, y]（坐的位置：格子里最下面一行的中点） } }
 """
 import importlib.util
@@ -21,6 +21,9 @@ _spec.loader.exec_module(bc)
 
 HAIR_KEYS = bc.HAIR_KEYS
 ORDER = [1, 2, 3, 2]
+# 睁眼：从站姿（睁着眼）里取眼睛和眉毛那一块，按每帧找到的头的位置贴到打坐帧上。
+# 相对站姿头顶锚点的方框 (x0, y0, x1, y1)
+EYES = {'m': (-7, 10, 8, 16), 'f': (-6, 20, 8, 27)}
 
 
 def main(src, out):
@@ -34,18 +37,26 @@ def main(src, out):
         raw = [bc.load(os.path.join(sd, 'south_%d.png' % i)) for i in ORDER]
         rot = bc.load(os.path.join(src, 'bodies', body, '0', 'rot', 'south.png'))
         # 男修是光头底模：每帧找头，发型按头顶锚点贴上去
-        heads = None
-        if body == 'm':
-            anc = bc.top_anchor(rot)
-            patch, origin = bc.head_patch(rot, anc)
-            heads, prev = [], (0, 0)
-            for a in raw:
-                # 坐下后头低了很多：从这一帧的头顶开始找
-                t = bc.top_anchor(a)
-                guess = (int(round(t[0] - anc[0])), int(t[1] - anc[1]))
-                off, _ = bc.match(a, patch, origin, guess, False)
-                prev = off
-                heads.append((anc[0] + off[0], anc[1] + off[1]))
+        anc = bc.top_anchor(rot)
+        patch, origin = bc.head_patch(rot, anc, h=14 if body == 'm' else 24)
+        heads, offs = [], []
+        for a in raw:
+            # 坐下后头低了很多：从这一帧的头顶开始找
+            t = bc.top_anchor(a)
+            guess = (int(round(t[0] - anc[0])), int(t[1] - anc[1]))
+            off, _ = bc.match(a, patch, origin, guess, False)
+            offs.append(off)
+            heads.append((anc[0] + off[0], anc[1] + off[1]))
+        # 睁眼版：每帧贴上站姿的眼睛
+        ex0, ey0, ex1, ey1 = EYES[body]
+        ax, ay = int(round(anc[0])), anc[1]
+        eye = rot[ay + ey0:ay + ey1, ax + ex0:ax + ex1]
+        opened = []
+        for a, off in zip(raw, offs):
+            b = a.copy()
+            y, x = ay + ey0 + off[1], ax + ex0 + off[0]
+            b[y:y + eye.shape[0], x:x + eye.shape[1]] = eye
+            opened.append(b)
         rc = recolor.get(body + '/0')
         hr = rc.get('hair') if rc else None
         variants = []
@@ -63,9 +74,10 @@ def main(src, out):
         frames = {}
         for hk, hm, htint in variants:
             fr = []
-            for i, a in enumerate(raw):
+            for i, a in enumerate(raw + opened):
+                i = i % len(raw)
                 im = Image.fromarray(a.astype(np.uint8))
-                if hm:
+                if body == 'm':
                     hw, hh = hm['cell']
                     hair = Image.open(os.path.join(out, hm['src'])).convert('RGBA').crop((0, 0, hw, hh))
                     ha = hm['anchor'][0]
@@ -81,9 +93,11 @@ def main(src, out):
         y1 = max(b[3] for b in boxes)
         cw, ch = x1 - x0, y1 - y0
         for hk, (fr, htint) in frames.items():
-            sheet = Image.new('RGBA', (cw * len(fr), ch), (0, 0, 0, 0))
+            # 两行：上面闭眼呼吸，下面同样的帧睁着眼
+            n = len(raw)
+            sheet = Image.new('RGBA', (cw * n, ch * 2), (0, 0, 0, 0))
             for i, f in enumerate(fr):
-                sheet.alpha_composite(f.crop((x0, y0, x1, y1)), (i * cw, 0))
+                sheet.alpha_composite(f.crop((x0, y0, x1, y1)), ((i % n) * cw, (i // n) * ch))
             colors = set(map(tuple, np.asarray(sheet)[:, :, :3][np.asarray(sheet)[:, :, 3] > 0].tolist()))
             hair_tab = bc.recolor_table(colors, hr['match'], htint) if htint else {}
             for q in ['0'] + (sorted(rc['tints']) if rc else []):

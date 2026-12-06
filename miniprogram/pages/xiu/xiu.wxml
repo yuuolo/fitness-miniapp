@@ -29,8 +29,15 @@
     <view wx:if="{{aura}}" class="aura"
       style="left:{{hero.left - 40}}rpx;top:{{hero.top + 40}}rpx;width:{{hero.w + 80}}rpx;height:{{hero.h}}rpx;--aura:{{aura}}"></view>
     <!-- 打坐小人：和战斗里同一个纸娃娃；摆放数据没拉到时退回境界立绘 -->
-    <view wx:if="{{seat}}" class="spr hero" style="left:{{seat.left}}rpx;top:{{seat.top}}rpx;width:{{seat.w}}rpx;height:{{seat.h}}rpx">
-      <image class="spr-img seat-img px" src="{{seat.url}}" style="width:{{seat.w * seat.n}}rpx;height:{{seat.h}}rpx" />
+    <!-- 悬空打坐：上下浮动、影子跟着缩放、偶尔睁一下眼（帧图第二行）、身边有灵光往上飘 -->
+    <view wx:if="{{seat}}" class="seat-shadow" style="left:{{seat.shadow.left}}rpx;top:{{seat.shadow.top}}rpx;width:{{seat.shadow.w}}rpx;height:{{seat.shadow.h}}rpx"></view>
+    <view wx:if="{{seat}}" class="hero seat-float" style="left:{{seat.left}}rpx;top:{{seat.top}}rpx;width:{{seat.w}}rpx;height:{{seat.h}}rpx">
+      <view class="seat-box" style="width:{{seat.w}}rpx;height:{{seat.h}}rpx">
+        <view class="eyes">
+          <image class="spr-img seat-img px" src="{{seat.url}}" style="width:{{seat.w * seat.n}}rpx;height:{{seat.h * 2}}rpx" />
+        </view>
+      </view>
+      <view class="mote m1"></view><view class="mote m2"></view><view class="mote m3"></view><view class="mote m4"></view><view class="mote m5"></view>
     </view>
     <image wx:elif="{{heroUrl}}" class="hero px" src="{{heroUrl}}"
       style="left:{{hero.left}}rpx;top:{{hero.top}}rpx;width:{{hero.w}}rpx;height:{{hero.h}}rpx" />
@@ -217,7 +224,9 @@
     <view class="lu-box">
       <view class="lu-k">{{levelUp.first ? '入宗' : (levelUp.bigRealm ? '突破大境界' : '修为精进')}}</view>
       <view wx:if="{{luSeat}}" class="spr lu-seat" style="width:{{luSeat.w}}rpx;height:{{luSeat.h}}rpx">
-        <image class="spr-img seat-img px" src="{{luSeat.url}}" style="width:{{luSeat.w * luSeat.n}}rpx;height:{{luSeat.h}}rpx" />
+        <view class="eyes">
+          <image class="spr-img seat-img px" src="{{luSeat.url}}" style="width:{{luSeat.w * luSeat.n}}rpx;height:{{luSeat.h * 2}}rpx" />
+        </view>
       </view>
       <image wx:else class="lu-hero px" src="{{luHero}}" mode="aspectFit" />
       <view class="lu-name">{{levelUp.toName}}</view>
