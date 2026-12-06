@@ -133,7 +133,8 @@ function createRig (pack) {
       const dx = -B.pivot[0] * k
       const dy = -B.pivot[1] * k
       // 兵器：按这一帧的手腕位置和小臂方向画在手上（north / 东北这类背对镜头的方向画在身后）
-      const W = pack.weapon
+      // noWeapon：御剑时剑不在手上（战斗引擎自己画飞剑）
+      const W = o.noWeapon ? null : pack.weapon
       const hd2 = W && W.img && a.hand && a.hand[row] && a.hand[row][f]
       const paintWeapon = (h, alpha) => {
         h = h || hd2

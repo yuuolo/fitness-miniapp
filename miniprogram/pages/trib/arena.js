@@ -44,10 +44,12 @@ const HITS = [
 // 兵器（法宝第六件）决定普攻招式：空手是拳；剑 = 横斩、直刺、上撩（第三段放剑气，穿透）
 const WEAPONS = {
   fist: HITS,
+  // 剑：剑不在手上，浮在身后（御剑）。出招时剑飞到目标身上砍（fly = 御剑的够得着距离；splash = 砍中目标时顺带扫到周围多远），
+  //   怪死了 / 走远了 / 一会儿没出招，剑飞回身边。没有纸娃娃剑图时退回手持近战（reach / arc / qi）
   sword: [
-    { dur: 0.32, dmg: 0.62, reach: 52, kb: 12, stop: 0.05, arc: 1.4, anim: 'slash' },
-    { dur: 0.30, dmg: 0.66, reach: 60, kb: 10, stop: 0.05, arc: 0.7, anim: 'stab' },
-    { dur: 0.48, dmg: 1.0, reach: 54, kb: 22, stop: 0.08, arc: 1.7, anim: 'rising', qi: 0.6 }
+    { dur: 0.32, dmg: 0.62, reach: 52, kb: 12, stop: 0.05, arc: 1.4, anim: 'slash', fly: 130, splash: 22 },
+    { dur: 0.30, dmg: 0.66, reach: 60, kb: 10, stop: 0.05, arc: 0.7, anim: 'stab', fly: 130, splash: 0 },
+    { dur: 0.48, dmg: 1.0, reach: 54, kb: 22, stop: 0.08, arc: 1.7, anim: 'rising', qi: 0.6, fly: 130, splash: 34, flyDmg: 1.3 }
   ]
 }
 // 场景灯光（背景美术像素坐标）：[x, y, 半径, 'r,g,b', 强度]。四张战场构图一致：左前、右后各一盏石灯，中间法阵
@@ -728,7 +730,7 @@ function createArena (opt) {
   function startHit () {
     const i = P.combo % 3
     const H = WHITS[i]
-    const e = nearestEnemy(RANGE * S)
+    const e = nearestEnemy((flyOn() ? H.fly : RANGE) * S)
     if (e) P.dir = dirOf(e.x - P.x, e.y - P.y)
     P.face = DIR_VEC[P.dir][0] < -0.1 ? -1 : (DIR_VEC[P.dir][0] > 0.1 ? 1 : P.face)
     const dur = H.dur
@@ -737,8 +739,8 @@ function createArena (opt) {
     P.comboT = 0
     P.atkBuf = 0
     if (P.rig) P.rig.play(H.anim, { dur, restart: true })
-    // 目标就在拳头外一点：往前垫半步
-    if (e) {
+    // 目标就在拳头外一点：往前垫半步（御剑不用）
+    if (e && !flyOn()) {
       const d = dist(P, e)
       const want = H.reach * S + e.r
       if (d > want && d < want + 44 * S) {
@@ -749,8 +751,164 @@ function createArena (opt) {
       }
     }
   }
+  // ---------- 御剑：剑浮在身后，出招时飞到目标身上砍，怪死了飞回来 ----------
+  // SW.mode：hover（身后）→ fly（飞向目标）→ strike（在目标身上砍一招）→ perch（停在目标头顶等下一招）→ back（飞回）
+  // 御剑站得远、更安全，伤害打个折，和手持剑大体持平
+  const FLY_K = DUEL ? 1 : 0.72   // 斗法里对面也远近都能打，站远不占便宜，不打折
+  const SW = { mode: 'hover', x: 0, y: 0, ang: -Math.PI / 2, tgt: null, queue: null, cut: null, idle: 0, trail: [], init: false }
+  function flyOn () { return WTYPE === 'sword' && !!(RIGS.player && RIGS.player.weapon && RIGS.player.weapon.img) }
+  function swHome () { return { x: P.x - (P.face || 1) * 14 * S, y: P.y - 50 * S + Math.sin(total * 2.4) * 2.5 * S } }
+  function swCenter (e) { return { x: e.x, y: e.y - (e.size || 30 * S) * 0.42 } }
+  // 一招在目标身上怎么走：返回 t（0~1）时剑的位置和朝向
+  function swPose (cut, p) {
+    const T = swCenter(cut.e)
+    const u = cut.u
+    const side = u.x >= 0 ? 1 : -1
+    if (cut.i === 1) {
+      // 直刺：先往回抽，再一下穿过去
+      const k = p < 0.35 ? -p / 0.35 * 0.6 : -0.6 + (p - 0.35) / 0.65 * 1.6
+      return { x: T.x + u.x * 30 * S * k, y: T.y + u.y * 22 * S * k, ang: Math.atan2(u.y, u.x) }
+    }
+    // 横斩：从上方绕过目标往下劈；上撩：从下往上撩，半径更大
+    const R = (cut.i === 2 ? 24 : 18) * S
+    const a0 = cut.i === 2 ? (side > 0 ? 2.3 : 0.85) : (side > 0 ? -2.5 : -0.65)
+    const a1 = cut.i === 2 ? (side > 0 ? -1.0 : -2.15) : (side > 0 ? 0.6 : 2.55)
+    const a = a0 + (a1 - a0) * (1 - Math.pow(1 - p, 2))
+    const dirSign = a1 > a0 ? 1 : -1
+    return { x: T.x + Math.cos(a) * R, y: T.y + Math.sin(a) * R * 0.8, ang: a + dirSign * Math.PI / 2 }
+  }
+  // 普攻落下（landHit）时：剑已经停在这个目标上就直接砍，否则先飞过去（到了再砍）
+  function swAttack (i, e) {
+    const l = dist(P, e) || 1
+    const u = { x: (e.x - P.x) / l, y: (e.y - P.y) / l }
+    SW.idle = 0
+    if ((SW.mode === 'perch' || SW.mode === 'strike') && SW.tgt === e) {
+      if (SW.mode === 'strike') SW.queue = { i, e, u }
+      else swCut(i, e, u)
+      return
+    }
+    SW.tgt = e
+    SW.queue = { i, e, u }
+    SW.mode = 'fly'
+    sfx('sword_fly')
+  }
+  function swCut (i, e, u) {
+    SW.mode = 'strike'
+    SW.cut = { i, e, u, t: 0, dur: i === 2 ? 0.22 : 0.15, hit: false }
+  }
+  // 砍到：目标吃满伤害，周围 splash 以内的顺带扫到
+  function swLand (cut) {
+    const H = WHITS[cut.i]
+    const e = cut.e
+    const elem = DUEL ? P.elem : ''
+    const color = cut.i === 2 ? '#ffb347' : '#ffe08a'
+    const big = cut.i === 2
+    const T = swCenter(e)
+    let n = 0
+    for (const o of E) {
+      if (o.dead) continue
+      if (o !== e && !(H.splash && Math.hypot(o.x - e.x, (o.y - e.y) / 0.85) < H.splash * S + o.r)) continue
+      hurtEnemy(o, P.atk * (H.flyDmg || H.dmg) * FLY_K, color, elem, true)
+      impact(o, cut.u.x, cut.u.y, H.kb, big)
+      n++
+    }
+    // 剑光：砍在怪身上
+    if (!playFx('slash', T.x, T.y, { flip: cut.u.x < 0, scale: big ? 1.35 : 1, ang: cut.i === 1 ? Math.atan2(cut.u.y, cut.u.x) : undefined })) {
+      FX.push({ k: 'slash', x: T.x, y: T.y, t: 0, life: 0.25 })
+    }
+    if (n) {
+      hitStop = Math.max(hitStop, H.stop)
+      if (big) shake = Math.max(shake, 0.14)
+      sfx(big ? 'slice_big' : 'slice')
+    } else sfx('swing')
+  }
+  function swTick (dt) {
+    if (!flyOn()) return
+    const home = swHome()
+    if (!SW.init) { SW.init = true; SW.x = home.x; SW.y = home.y }
+    const x0 = SW.x
+    const y0 = SW.y
+    const e = SW.tgt
+    // 目标没了 / 走太远 / 一会儿没出招：飞回来
+    if (SW.mode !== 'hover' && SW.mode !== 'back' && SW.mode !== 'strike') {
+      SW.idle += dt
+      if (!e || e.dead || e.hp <= 0 || dist(P, e) > 240 * S || SW.idle > 2.2) { SW.mode = 'back'; SW.tgt = null; SW.queue = null }
+    }
+    const goTo = (tx, ty, spd) => {
+      const d = Math.hypot(tx - SW.x, ty - SW.y)
+      const step = spd * S * dt
+      if (d <= step) { SW.x = tx; SW.y = ty; return true }
+      SW.x += (tx - SW.x) / d * step
+      SW.y += (ty - SW.y) / d * step
+      SW.ang = Math.atan2(ty - y0, tx - x0)
+      return false
+    }
+    if (SW.mode === 'hover') {
+      const k = 1 - Math.exp(-dt * 10)
+      SW.x += (home.x - SW.x) * k
+      SW.y += (home.y - SW.y) * k
+      SW.ang += (-Math.PI / 2 + 0.25 * (P.face || 1) - SW.ang) * k
+    } else if (SW.mode === 'back') {
+      if (goTo(home.x, home.y, 620)) SW.mode = 'hover'
+    } else if (SW.mode === 'fly') {
+      const q = SW.queue
+      if (!q) { SW.mode = 'back' } else {
+        const st = swPose({ i: q.i, e: q.e, u: q.u }, 0)
+        if (goTo(st.x, st.y, 900)) { swCut(q.i, q.e, q.u); SW.queue = null }
+      }
+    } else if (SW.mode === 'strike') {
+      const c = SW.cut
+      c.t += dt
+      const p = Math.min(1, c.t / c.dur)
+      const ps = swPose(c, p)
+      SW.x = ps.x; SW.y = ps.y; SW.ang = ps.ang
+      if (!c.hit && p >= 0.5) { c.hit = true; if (!c.e.dead) swLand(c) }
+      if (p >= 1) {
+        if (SW.queue && !SW.queue.e.dead && SW.queue.e === c.e) { const q = SW.queue; SW.queue = null; swCut(q.i, q.e, q.u) } else if (c.e.dead || c.e.hp <= 0) { SW.mode = 'back'; SW.tgt = null } else SW.mode = 'perch'
+      }
+    } else if (SW.mode === 'perch') {
+      // 停在目标头顶斜上方，剑尖朝下对着它，轻轻晃
+      const T = swCenter(e)
+      const side = P.x < e.x ? -1 : 1
+      const tx = T.x + side * 14 * S
+      const ty = T.y - 26 * S + Math.sin(total * 3) * 2 * S
+      const k = 1 - Math.exp(-dt * 12)
+      SW.x += (tx - SW.x) * k
+      SW.y += (ty - SW.y) * k
+      SW.ang += (Math.PI / 2 - side * 0.35 - SW.ang) * k
+    }
+    // 拖影：飞 / 砍的时候记位置
+    const moving = Math.hypot(SW.x - x0, SW.y - y0) > 60 * S * dt
+    if (moving) SW.trail.unshift({ x: SW.x, y: SW.y, ang: SW.ang })
+    else if (SW.trail.length) SW.trail.pop()
+    if (SW.trail.length > 5) SW.trail.length = 5
+  }
+  function drawSword () {
+    if (!flyOn() || !SW.init) return
+    const FW = RIGS.player.weapon
+    const wk = rigK(RIGS.player) * (FW.scale || 1) * 1.15
+    const paint = (x, y, ang, alpha, add) => {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(ang)
+      ctx.globalAlpha = alpha
+      if (add) ctx.globalCompositeOperation = 'lighter'
+      try { ctx.drawImage(FW.img, -FW.w * wk / 2, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
+      ctx.restore()
+    }
+    for (let i = SW.trail.length - 1; i >= 1; i--) paint(SW.trail[i].x, SW.trail[i].y, SW.trail[i].ang, 0.3 - i * 0.05, true)
+    // 剑身一圈淡淡的灵光
+    glow(SW.x, SW.y, 20 * S, '190,230,255', SW.mode === 'hover' ? 0.12 : 0.22)
+    paint(SW.x, SW.y, SW.ang, 1, false)
+  }
   function landHit (act) {
     const H = WHITS[act.i]
+    if (flyOn()) {
+      // 御剑：剑飞到目标身上砍；附近没有怪就往身前刺一下再回来
+      let e = act.tgt
+      if (!e || e.dead) e = nearestEnemy(H.fly * S)
+      if (e && dist(P, e) <= H.fly * S + e.r) swAttack(act.i, e)
+      else sfx('swing')
+      return
+    }
     let e = act.tgt
     if (!e || e.dead) e = nearestEnemy(RANGE * S)
     let ux = DIR_VEC[P.dir][0]
@@ -896,7 +1054,7 @@ function createArena (opt) {
       else if (e) {
         const d = dist(P, e)
         // 普攻只打身前：站到够得着的距离
-        const want = WHITS[0].reach * S * 0.8 + e.r
+        const want = (flyOn() ? WHITS[0].fly * 0.6 : WHITS[0].reach * 0.8) * S + e.r
         const tx = e.x - P.x
         const ty = e.y - P.y
         if (d > want * 1.2) { dx = tx; dy = ty } else if (d < want * 0.8) { dx = -tx; dy = -ty } else { dx = -ty; dy = tx }
@@ -1072,8 +1230,9 @@ function createArena (opt) {
     }
 
     // 普攻：手动三段连击（自动战斗 / 自测时，附近有敌人就一直按着）
-    if (bot) { const ne = nearestEnemy(RANGE * S); atkHeld = !botDanger && !!ne && dist(P, ne) < WHITS[0].reach * S + ne.r + 30 * S }
+    if (bot) { const ne = nearestEnemy(RANGE * S); atkHeld = !botDanger && !!ne && dist(P, ne) < (flyOn() ? WHITS[0].fly - 10 : WHITS[0].reach) * S + ne.r + 30 * S }
     tickAttack(dt)
+    swTick(dt)
 
     // 落雷
     for (let i = STK.length - 1; i >= 0; i--) {
@@ -2398,6 +2557,7 @@ function createArena (opt) {
       if (o === P) drawPlayer()
       else if (!o.dead) drawEnemy(o)
     }
+    drawSword()
     // 弹道
     for (const b of B) {
       const FW = b.flysword && RIGS.player && RIGS.player.weapon
@@ -2493,7 +2653,7 @@ function createArena (opt) {
         ctx.save(); ctx.globalAlpha = Math.max(0, 1 - p); ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 2.5 * S
         ctx.beginPath(); ctx.moveTo(f.x - 14 * S, f.y - 10 * S); ctx.lineTo(f.x + 14 * S, f.y + 10 * S); ctx.stroke(); ctx.restore()
       } else if (f.k === 'after' && !f.mon) {
-        if (f.snap && P.rig) P.rig.draw(ctx, f.x, f.y + 2 * S, rigK(RIGS.player), { snap: f.snap, alpha: 0.4 * (1 - p) })
+        if (f.snap && P.rig) P.rig.draw(ctx, f.x, f.y + 2 * S, rigK(RIGS.player), { snap: f.snap, alpha: 0.4 * (1 - p), noWeapon: flyOn() })
         else drawImg(IMG.player, f.x - 18 * S, f.y - 54 * S, 36 * S, 54 * S, P.face < 0, 0.35 * (1 - p))
       } else if (f.k === 'claw') {
         // 首领近战：三道爪痕 / 獠牙弧光
@@ -2798,7 +2958,7 @@ function createArena (opt) {
     const blink = P.invul > 0 && !P.dash && Math.floor(total * 20) % 2 === 0
     if (P.rig) {
       // 纸娃娃：受击时闪一下白（不再整个人隐身闪烁）
-      P.rig.draw(ctx, P.x, P.y + 2 * S, rigK(RIGS.player), { white: P.hurtFlash > 0.12 ? 0.6 : (blink ? 0.25 : 0) })
+      P.rig.draw(ctx, P.x, P.y + 2 * S, rigK(RIGS.player), { white: P.hurtFlash > 0.12 ? 0.6 : (blink ? 0.25 : 0), noWeapon: flyOn() })
     } else if (!blink && !drawImg(IMG.player, P.x - w / 2, P.y - h + bob, w, h, P.face < 0)) {
       ellipse(P.x, P.y - h * 0.5, w * 0.35, h * 0.45, '#d9c7a3', '#2a1c08', 2)
     }
@@ -3118,6 +3278,7 @@ function createArena (opt) {
         if (e && sk) { eliteAi(e, 0); Object.assign(e.ai, { mode: 'wind', t: 0, sk, dur: eliteWind(sk), aim: { x: P.x, y: P.y } }) }
       }
       if (cmd === 'cast') { CD[arg] = 0; cast(arg) }
+      if (cmd === 'sw') return SW.mode + (SW.tgt ? ':' + Math.round(dist(P, SW.tgt) / S) : '')
       return { floor, phase, boss: boss && { hp: boss.hp, shielded: !!boss.shielded, ai: boss.ai && boss.ai.mode, jump: boss.ai && boss.ai.jump && boss.ai.jump.ph }, elites: E.filter(o => o.elite && !o.dead).map(o => o.ai && o.ai.mode) }
     },
     // 秘境：顿悟 / 奇遇三选一

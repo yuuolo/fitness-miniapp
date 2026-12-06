@@ -14,7 +14,13 @@ function play (params, maxSec) {
   let cb = null
   let res = null
   const canvas = { requestAnimationFrame: f => { cb = f; return 1 }, cancelAnimationFrame: noop }
-  const a = createArena({ canvas, ctx, dpr: 2, width: 375, height: 700, params, images: {}, onHud: noop, onEnd: r => { res = r } })
+  // SWORD=1：带剑打（假纸娃娃包，只为让御剑生效）
+  let rigs
+  if (process.env.SWORD && params.player) {
+    params.player.weapon = { type: 'sword', q: 0 }
+    rigs = { player: { body: { height: 60, cell: [1, 1], pivot: [0, 0] }, anims: {}, weapon: { img: {}, w: 10, h: 40, grip: [5, 35] } } }
+  }
+  const a = createArena({ canvas, ctx, dpr: 2, width: 375, height: 700, params, images: {}, rigs, onHud: noop, onEnd: r => { res = r } })
   a.setBot(true)
   a.start()
   let ts = 0
