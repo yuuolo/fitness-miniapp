@@ -59,6 +59,7 @@ const DEFAULT_RULES = {
   checkinImage: 100,     // 友圈发图片：每天 1 次
   checkinVideo: 120,     // 友圈发视频（≥ videoMinSec 秒）：与图片二选一取高
   videoMinSec: 3,
+  albumPct: 50,          // 从相册选的图 / 视频按这个百分比计（现拍的、教练代发的全额）
   coachBonus: 50,        // 当天打卡由教练代发，或被教练点赞确认
   week3: 150,            // 小周天：一周打卡满 3 天
   week5: 100,            // 大周天：满 5 天再加
@@ -95,6 +96,7 @@ const RULE_FIELDS = [
   ['checkinImage', '打卡：发图片', 0, 10000],
   ['checkinVideo', '打卡：发视频', 0, 10000],
   ['videoMinSec', '视频最短秒数', 0, 600],
+  ['albumPct', '打卡：相册选的按 %', 0, 100],
   ['coachBonus', '师父确认加成', 0, 10000],
   ['week3', '小周天（满 3 天）', 0, 10000],
   ['week5', '大周天（满 5 天，再加）', 0, 10000],
@@ -161,14 +163,16 @@ const BEATS = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' }
 // 法术库（效果在 miniprogram/pages/trib/arena.js 的 SPELL_DEF 里实现，两边 key / cd 要一致）
 //   realm 解锁境界（1 练气 2 筑基 3 金丹）。元婴起的三昧真火 / 移山术 / 引雷诀 / 法天象地 等之后再加
 const SPELLS = [
-  { key: 'fireball', name: '火球术', elem: '火', realm: 0, cd: 4, desc: '直线火球，命中后小范围爆炸' },
+  // 法术名按修仙惯例：入门叫「术」、成体系叫「诀」，五行用天干八卦修饰（戊土、玄水……），不用西幻游戏的说法
+  { key: 'fireball', name: '火弹术', elem: '火', realm: 0, cd: 4, desc: '凝一团火弹直射，命中后小范围爆炸' },
   { key: 'heal', name: '回春术', elem: '木', realm: 1, cd: 14, desc: '5 秒内回复 30% 生命' },
-  { key: 'ice', name: '寒冰箭', elem: '水', realm: 1, cd: 5, desc: '冰箭，命中后减速 40%（2.5 秒）' },
+  { key: 'ice', name: '玄冰锥', elem: '水', realm: 1, cd: 5, desc: '玄冰锥直射，命中后减速 40%（2.5 秒）' },
   { key: 'guard', name: '金刚护体', elem: '金', realm: 2, cd: 15, desc: '3 秒内受到的伤害减半，体修招牌' },
-  { key: 'spike', name: '地刺', elem: '土', realm: 2, cd: 6, desc: '前方扇形地刺，击退敌人' },
-  { key: 'vine', name: '青藤缠绕', elem: '木', realm: 2, cd: 9, desc: '缠住最近的敌人，定身 1.5 秒' },
-  { key: 'palm', name: '掌心雷', elem: '金', realm: 3, cd: 8, desc: '身边炸开一道雷，眩晕 1 秒' },
-  { key: 'shield', name: '水幕天华', elem: '水', realm: 3, cd: 16, desc: '水幕护盾，吸收 25% 生命的伤害（6 秒）' },
+  { key: 'spike', name: '戊土锥', elem: '土', realm: 2, cd: 6, desc: '前方扇形冒出石锥，击退敌人' },
+  { key: 'vine', name: '缚灵藤', elem: '木', realm: 2, cd: 9, desc: '灵藤缚住最近的敌人，定身 1.5 秒' },
+  // 掌心雷属木：八卦五行里雷为震卦，震属木
+  { key: 'palm', name: '掌心雷', elem: '木', realm: 3, cd: 8, desc: '身边炸开一道雷，眩晕 1 秒' },
+  { key: 'shield', name: '玄水罩', elem: '水', realm: 3, cd: 16, desc: '玄水罩护身，吸收 25% 生命的伤害（6 秒）' },
   { key: 'sword', name: '御剑术', elem: '金', realm: 3, cd: 14, desc: '三柄飞剑环绕 8 秒，自动追击' }
 ]
 const SPELL_BY_KEY = new Map(SPELLS.map(s => [s.key, s]))
@@ -186,12 +190,14 @@ const ITEM_SLOTS = [
   { id: 'body', name: '法袍', stat: 'hp', vals: [4, 7, 11, 16, 22], names: ['粗布道袍', '云纹法袍', '玄蚕法衣', '星罗法袍', '天蚕仙衣'] },
   { id: 'arms', name: '护臂', stat: 'atk', vals: [4, 7, 11, 16, 22], names: ['牛皮护腕', '精铁护臂', '玄武臂甲', '蛟龙护臂', '麒麟臂铠'] },
   { id: 'waist', name: '腰坠', stat: 'elem', vals: [3, 5, 8, 12, 16], names: ['木牌腰坠', '青玉佩', '玲珑玉坠', '聚灵宝坠', '混元玉佩'] },
-  { id: 'legs', name: '战靴', stat: 'spd', vals: [3, 5, 7, 10, 13], names: ['草履', '追风靴', '踏云靴', '流星战靴', '凌霄仙履'] }
+  { id: 'legs', name: '战靴', stat: 'spd', vals: [3, 5, 7, 10, 13], names: ['草履', '追风靴', '踏云靴', '流星战靴', '凌霄仙履'] },
+  // 第六件：兵器 —— 决定普攻手感（目前只有剑：横斩、直刺、上撩出剑气；以后加刀、棍、拳套），主属性暴击率
+  { id: 'weapon', name: '兵器', stat: 'crit', vals: [3, 5, 8, 11, 15], names: ['铁剑', '青锋剑', '青霜剑', '紫电剑', '太乙仙剑'] }   // 紫电、青霜：出自《滕王阁序》「紫电青霜，王将军之武库」
 ]
 const SLOT_BY_ID = new Map(ITEM_SLOTS.map(s => [s.id, s]))
 const QUALITY = ['凡品', '灵品', '玄品', '地品', '天品']
 const QUALITY_COLOR = ['#B8C0CC', '#58C878', '#58A8F0', '#B078F0', '#F0B840']
-const STAT_NAME = { atk: '攻击', hp: '生命', cd: '法术冷却', elem: '克制伤害', spd: '移速' }
+const STAT_NAME = { atk: '攻击', hp: '生命', cd: '法术冷却', elem: '克制伤害', spd: '移速', crit: '暴击率' }
 const SALVAGE = [5, 10, 20, 40, 80]   // 分解得灵石
 const BAG_CAP = 30
 
@@ -263,11 +269,14 @@ async function grantItem(c, openid, item, source, now) {
 // 已穿法宝的属性合计
 async function gearTotals(openid) {
   const rows = (await query('select slot, quality, stats from xiu_items where openid = $1 and equipped', [openid])).rows
-  const t = { atk: 0, hp: 0, cd: 0, elem: 0, spd: 0, best: -1 }
+  const t = { atk: 0, hp: 0, cd: 0, elem: 0, spd: 0, crit: 0, best: -1, bodyQ: -1, weaponQ: -1 }
   for (const r of rows) {
-    for (const k of Object.keys(t)) if (k !== 'best' && r.stats && r.stats[k]) t[k] += Number(r.stats[k]) || 0
+    for (const k of Object.keys(t)) if (k !== 'best' && k !== 'bodyQ' && k !== 'weaponQ' && r.stats && r.stats[k]) t[k] += Number(r.stats[k]) || 0
     t.best = Math.max(t.best, r.quality)
+    if (r.slot === 'body') t.bodyQ = r.quality
+    if (r.slot === 'weapon') t.weaponQ = r.quality
   }
+  t.crit = Math.min(40, t.crit)
   t.cd = Math.min(40, t.cd)
   return t
 }
@@ -356,8 +365,8 @@ async function rulesSet(input) {
 
 // 管理页按玩法模块分组展示规则；没列进任何组的字段落到「其他」，新增字段不会被漏掉
 const RULE_GROUPS = [
-  { name: '修为 · 友圈打卡', hint: '带照片或视频的打卡，每天只算一次；周天按自然周统计',
-    keys: ['checkinImage', 'checkinVideo', 'videoMinSec', 'coachBonus', 'week3', 'week5', 'newbie'] },
+  { name: '修为 · 友圈打卡', hint: '带照片或视频的打卡每天取最好的一条；现拍全额、相册选的按比例；以前发过的图不计；周天按自然周统计',
+    keys: ['checkinImage', 'checkinVideo', 'videoMinSec', 'albumPct', 'coachBonus', 'week3', 'week5', 'newbie'] },
   { name: '修为 · 训练与赛事', hint: '力量 / 运动记录每天算一次，体测按间隔天数算',
     keys: ['strength', 'body', 'bodyGapDays', 'activity', 'challenge', 'competition'] },
   { name: '修为 · 同门互动', hint: '点赞双方都有修为，各有每日上限',
@@ -473,6 +482,11 @@ function levelName(level) {
 }
 
 // 形象：会员自选优先，其次资料里的性别
+// 战斗里的纸娃娃外观（pages/trib/fighter.js）：体型、衣着档、法袍品质（换色）、发型（还没开放自选，空 = 该体型默认发型）
+function lookOf(figure, stats, st) {
+  return { body: figure === 'f' ? 'f' : 'm', outfit: (stats && stats.outfit) || 0, q: (stats && stats.outfitQ) || 0, hair: (st && st.hair) || '', weapon: (stats && stats.weapon) || null }
+}
+
 function figureOf(st, gender) {
   const f = st && st.figure
   if (f === 'f' || f === 'm') return f
@@ -512,15 +526,35 @@ const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))
 
 // ---------- 推导账本 ----------
 
-// 一条动态当天能算多少打卡修为：有合格视频取视频分，有图片（或过短的视频）取图片分，纯文字 0
-function checkinValue(media, rules) {
-  let best = 0
+// 一条动态当天能算多少打卡修为：有合格视频取视频分，有图片（或过短的视频）取图片分，纯文字 0。
+// 防刷：以前发过的图（dup）不计；相册选的（src = album）按 albumPct% 计，教练代发的不打折。
+// 返回 { value, video, album }，多个文件取分最高的那个。
+function checkinScore(media, rules, byCoach) {
+  let best = { value: 0, video: false, album: false }
   for (const m of Array.isArray(media) ? media : []) {
-    if (!m || !m.fileID) continue
-    if (m.type === 'video' && (Number(m.duration) || 0) >= rules.videoMinSec) best = Math.max(best, rules.checkinVideo)
-    else best = Math.max(best, rules.checkinImage)
+    if (!m || !m.fileID || m.dup) continue
+    const video = m.type === 'video' && (Number(m.duration) || 0) >= rules.videoMinSec
+    const album = m.src === 'album' && !byCoach
+    let value = video ? rules.checkinVideo : rules.checkinImage
+    if (album) value = Math.round(value * rules.albumPct / 100)
+    if (value > best.value) best = { value, video, album }
   }
   return best
+}
+function checkinValue(media, rules, byCoach) {
+  return checkinScore(media, rules, byCoach).value
+}
+
+// 发帖后给会员的一句说明：为什么这条打卡没给满修为（没有要说的返回 ''）
+function checkinNote(media, rules, byCoach) {
+  const list = (Array.isArray(media) ? media : []).filter(m => m && m.fileID)
+  if (!list.length) return ''
+  if (list.every(m => m.dup)) return '这张图以前发过，这次不计打卡修为。现拍一张就能算。'
+  const s = checkinScore(list, rules, byCoach)
+  if (s.album && rules.albumPct < 100) {
+    return '相册选的图打卡修为按 ' + rules.albumPct + '% 计。用「拍摄打卡」现拍可得全额。'
+  }
+  return ''
 }
 
 /**
@@ -540,7 +574,7 @@ async function computeEntries(openids, rules) {
     query(
       `select m.date, l.v as liker from moments m
         cross join lateral jsonb_array_elements_text(m.liked_by) l(v)
-        where m.status = 'normal' and jsonb_array_length(m.media) > 0
+        where m.status = 'normal' and exists (select 1 from jsonb_array_elements(m.media) e where coalesce(e->>'dup', '') <> 'true')
           and l.v = any($1::text[]) and l.v <> m.openid
           and m.id not in (select moment_id from xiu_void)`, [ids]),
     query("select openid from members where role in ('coach', 'admin')"),
@@ -570,15 +604,17 @@ async function computeEntries(openids, rules) {
   // ---- 打卡（每天取最好的一条动态） / 师父确认 / 周天 / 新手礼 / 被点赞 ----
   const byMemberDay = new Map()      // openid -> Map(date -> {value, ref, coach, likesGot})
   for (const m of moments.rows) {
-    const value = checkinValue(m.media, rules)
+    const score = checkinScore(m.media, rules, !!m.coach_id)
+    const value = score.value
     if (!value) continue
     if (!byMemberDay.has(m.openid)) byMemberDay.set(m.openid, new Map())
     const days = byMemberDay.get(m.openid)
-    const day = days.get(m.date) || { value: 0, ref: '', video: false, coach: false, likesGot: 0 }
+    const day = days.get(m.date) || { value: 0, ref: '', video: false, album: false, coach: false, likesGot: 0 }
     if (value > day.value) {
       day.value = value
       day.ref = m.id
-      day.video = value === rules.checkinVideo && rules.checkinVideo > rules.checkinImage
+      day.video = score.video && rules.checkinVideo > rules.checkinImage
+      day.album = score.album
     }
     const likedBy = Array.isArray(m.liked_by) ? m.liked_by : []
     if (m.coach_id || likedBy.some(x => x !== m.openid && coachSet.has(x))) day.coach = true
@@ -590,7 +626,8 @@ async function computeEntries(openids, rules) {
     const weeks = new Map()
     dates.forEach((date, i) => {
       const d = days.get(date)
-      push(openid, 'checkin', date, d.value, date, d.ref, d.video ? '发视频打卡' : '发图片打卡')
+      push(openid, 'checkin', date, d.value, date, d.ref,
+        (d.video ? '发视频打卡' : '发图片打卡') + (d.album ? '（相册 ' + rules.albumPct + '%）' : ''))
       if (d.coach) push(openid, 'coach', date, rules.coachBonus, date, d.ref, '教练代发或点赞确认')
       if (d.likesGot) {
         push(openid, 'like_get', date, Math.min(d.likesGot * rules.likeGet, rules.likeGetCap), date, '',
@@ -914,8 +951,8 @@ const TRIB_EXPIRE_MS = 2 * HOUR
 async function retryBlocked(openid, st, rules) {
   if (!rules.tribRetryCheckin || !(Number(st.last_fail_at) > 0)) return false
   const r = (await query(
-    `select 1 from moments where openid = $1 and status = 'normal' and jsonb_array_length(media) > 0
-        and created_at > $2 and id not in (select moment_id from xiu_void) limit 1`,
+    `select 1 from moments m where m.openid = $1 and m.status = 'normal' and exists (select 1 from jsonb_array_elements(m.media) e where coalesce(e->>'dup', '') <> 'true')
+        and m.created_at > $2 and m.id not in (select moment_id from xiu_void) limit 1`,
     [openid, Number(st.last_fail_at)]
   )).rows
   return !r.length
@@ -970,8 +1007,14 @@ async function fighterStats(openid, realm, chances, st) {
     cdMul: Math.round((1 - g.cd / 100) * 100) / 100,
     spdMul: Math.round((1 + g.spd / 100) * 100) / 100,
     elemPlus: Math.round(g.elem) / 100,
+    // 兵器：暴击率（引擎里暴击伤害 ×1.8）；拿着什么兵器决定普攻招式，空手是拳
+    critPct: Math.round(g.crit),
+    weapon: g.weaponQ >= 0 ? { type: 'sword', q: g.weaponQ } : null,
     glow: g.best >= 2 ? QUALITY_COLOR[g.best] : '',
-    gear: { atk: g.atk, hp: g.hp, cd: g.cd, elem: g.elem, spd: g.spd },
+    // 纸娃娃衣着档：法袍凡/灵品 0、玄/地品 1、天品 2（没穿按 0）
+    outfit: g.bodyQ >= 4 ? 2 : (g.bodyQ >= 2 ? 1 : 0),
+    outfitQ: Math.max(0, g.bodyQ),
+    gear: { atk: g.atk, hp: g.hp, cd: g.cd, elem: g.elem, spd: g.spd, crit: g.crit },
     genguPct: Math.round(gengu * 100),
     // 携带的法术 + 等级（引擎按等级放大效果）
     spells: await (async () => {
@@ -1018,20 +1061,59 @@ async function tribInfo(openid, st, status, rules, now, chances) {
   }
 }
 
-async function xiuTribStart({ me }) {
+// ---------- 试炼（会员练手、教练 / 管理员测手感）----------
+// 三种战斗的开局接口带 practice: true：不查次数 / 境界 / 机缘，不建票、不结算，返回的 id 为空（前端按演示处理）。
+// 可以临时换兵器、法袍颜色、发色，只影响这一场（不改身上的法宝）。
+// 会员只能换基础款（PRACTICE_MEMBER）；教练 / 管理员全部可选。
+const PRACTICE_MEMBER = { weapon: ['none', '0'], q: ['0', '1'], hair: ['topknot', 'topknot_brown'] }
+function isStaff(me) {
+  return (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
+}
+function practiceOf(me, data) {
+  if (!(data && data.practice)) return null
+  need(me, 'member')
+  if (!isStaff(me)) {
+    const w = data.weapon
+    const wk = w === undefined ? null : (w && w.type === 'sword' ? String(Math.floor(Number(w.q) || 0)) : 'none')
+    if (wk !== null && PRACTICE_MEMBER.weapon.indexOf(wk) < 0) fail('这把兵器只有教练能试')
+    if (data.q !== undefined && PRACTICE_MEMBER.q.indexOf(String(data.q)) < 0) fail('这个袍色只有教练能试')
+    if (data.hair !== undefined && PRACTICE_MEMBER.hair.indexOf(String(data.hair)) < 0) fail('这个发色只有教练能试')
+  }
+  const pr = {}
+  if (data.weapon !== undefined) {
+    const w = data.weapon
+    pr.weapon = w && w.type === 'sword' ? { type: 'sword', q: Math.max(0, Math.min(4, Math.floor(Number(w.q) || 0))) } : null
+  }
+  if (data.q !== undefined) pr.q = Math.max(0, Math.min(4, Math.floor(Number(data.q) || 0)))
+  if (data.hair !== undefined) pr.hair = /^[a-z_]{1,32}$/.test(String(data.hair)) ? String(data.hair) : ''
+  return pr
+}
+function applyPractice(player, pr) {
+  if (!pr) return player
+  const look = Object.assign({}, player.look)
+  if (pr.weapon !== undefined) { player.weapon = pr.weapon; look.weapon = pr.weapon }
+  if (pr.q !== undefined) look.q = pr.q
+  if (pr.hair !== undefined) look.hair = pr.hair
+  player.look = look
+  return player
+}
+
+async function xiuTribStart({ me, data }) {
   need(me, 'member')
   const now = Date.now()
+  const pr = practiceOf(me, data)
   await syncMembers([me._id], now)
   const rules = await rulesGet()
   const st = await stateOf(me._id)
   const status = realmCapped(st.total, st.realm_cap, rules.thresholds)
-  if (!status.blocked) fail('修为还没满，暂时不用渡劫')
-  const tier = status.cap + 1
+  if (!pr && !status.blocked) fail('修为还没满，暂时不用渡劫')
+  // 试炼：渡哪一重天劫自己选（2 三九 / 3 雷火）
+  const tier = pr ? (TRIBS[Number(data.tier)] ? Number(data.tier) : 2) : status.cap + 1
   const T = TRIBS[tier]
   if (!T) fail('这一重天劫还没开放')
   const chances = await chancesOf(me._id, now, st.cap_at)
-  if (!chances.available) fail('还缺一份破境机缘')
-  if (await retryBlocked(me._id, st, rules)) fail('上次渡劫失败了，回去练一次（友圈打卡）再来')
+  if (!pr && !chances.available) fail('还缺一份破境机缘')
+  if (!pr && await retryBlocked(me._id, st, rules)) fail('上次渡劫失败了，回去练一次（友圈打卡）再来')
   const [red, stats, taunt] = await Promise.all([
     reductionOf(me._id, st, now), fighterStats(me._id, status.realm, chances, st), tauntOf(me._id, now, chances)
   ])
@@ -1043,13 +1125,14 @@ async function xiuTribStart({ me }) {
     boss: T.boss, bossName: T.bossName, bossElem: T.bossElem, bossHp: Math.round(stats.atk * T.bossHp), bossDmg: T.bossDmg,
     bossLine: T.bossLine, minions: T.minions, minionHp: Math.round(stats.atk * 3),
     reduction: red.total, talisman: red.talisman, taunt,
-    player: Object.assign(stats, { name: memberLabel(me), portrait: artOf(status.realm, figure === 'f' ? 'female' : 'male').portrait }),
+    player: applyPractice(Object.assign(stats, { name: memberLabel(me), portrait: artOf(status.realm, figure === 'f' ? 'female' : 'male').portrait, look: lookOf(figure, stats, st) }), pr),
     art: {
       bg: '/xiu/trib/bg.png?v=' + ART_VERSION,
       boss: '/xiu/trib/' + T.boss + '.png?v=' + ART_VERSION,
       minion: '/xiu/trib/minion.png?v=' + ART_VERSION
     }
   }
+  if (pr) return Object.assign({ id: '', practice: true }, params)
   await query(
     `insert into xiu_trib (id, openid, tier, status, params, started_at) values ($1, $2, $3, 'started', $4, $5)`,
     [id, me._id, tier, JSON.stringify(params), now]
@@ -1240,6 +1323,7 @@ async function xiuMijing({ me }) {
   return {
     attempts: att,
     wallet,
+    canPractice: true, practiceFull: isStaff(me),
     chapters: Object.keys(MIJING).map(Number).map(n => {
       const c = MIJING[n]
       const p = prog[n] || { stars: 0, wins: 0 }
@@ -1266,17 +1350,18 @@ async function xiuMijingStart({ me, data }) {
   const n = Math.floor(Number(data && data.chapter) || 0)
   const C = MIJING[n]
   if (!C) fail('没有这一章')
+  const pr = practiceOf(me, data)
   await syncMembers([me._id], now)
   const rules = await rulesGet()
   const st = await stateOf(me._id)
   const status = realmCapped(st.total, st.realm_cap, rules.thresholds)
-  if (status.realm < C.realm) fail(C.name + '要到' + REALMS[C.realm] + '才能进')
+  if (!pr && status.realm < C.realm) fail(C.name + '要到' + REALMS[C.realm] + '才能进')
   const att = await mijingAttempts(me._id, rules, now)
-  if (att.left <= 0) fail(att.checkedIn ? '今天的秘境次数用完了，明天再来' : '今天的免费次数用完了：去友圈打卡一次，再送一次')
+  if (!pr && att.left <= 0) fail(att.checkedIn ? '今天的秘境次数用完了，明天再来' : '今天的免费次数用完了：去友圈打卡一次，再送一次')
   const [chances, prog] = await Promise.all([chancesOf(me._id, now, st.cap_at), mijingProgress(me._id)])
   const stats = await fighterStats(me._id, status.realm, chances, st)
   const figure = figureOf(st, me.gender)
-  const first = !(prog[n] && prog[n].wins > 0)
+  const first = !pr && !(prog[n] && prog[n].wins > 0)
   const id = newId()
   const params = {
     mode: 'mijing', chapter: n, key: C.key, name: C.name, elem: C.elem, terrain: C.terrain,
@@ -1284,13 +1369,14 @@ async function xiuMijingStart({ me, data }) {
     minionHp: Math.round(stats.atk * 3 * C.hpMul), eliteHp: Math.round(stats.atk * 14 * C.hpMul),
     bossHp: Math.round(stats.atk * 75 * C.hpMul), dmgMul: C.dmgMul,
     first, story: { intro: first ? C.intro : [], clear: first ? C.clear : [] },
-    player: Object.assign(stats, { name: memberLabel(me), portrait: artOf(status.realm, figure === 'f' ? 'female' : 'male').portrait }),
+    player: applyPractice(Object.assign(stats, { name: memberLabel(me), portrait: artOf(status.realm, figure === 'f' ? 'female' : 'male').portrait, look: lookOf(figure, stats, st) }), pr),
     art: {
       bg: '/xiu/mj/' + C.key + '_bg.png?v=' + ART_VERSION,
       boss: '/xiu/mj/' + C.boss + '.png?v=' + ART_VERSION,
       minions: C.minions.reduce((o, k) => { o[k] = (k === 'lazy' ? '/xiu/trib/minion.png' : '/xiu/mj/' + k + '.png') + '?v=' + ART_VERSION; return o }, {})
     }
   }
+  if (pr) return Object.assign({ id: '', practice: true }, params)
   await query(
     `insert into xiu_mijing (id, openid, chapter, status, date, params, started_at) values ($1, $2, $3, 'started', $4, $5, $6)`,
     [id, me._id, n, cnDate(now), JSON.stringify(params), now]
@@ -1376,8 +1462,8 @@ async function bagView(me) {
     items: items.filter(i => !i.equipped),
     cap: BAG_CAP,
     count: items.length,
-    totals: { atk: g.atk, hp: g.hp, cd: g.cd, elem: g.elem, spd: g.spd },
-    totalsText: statText({ atk: g.atk, hp: g.hp, cd: g.cd, elem: g.elem, spd: g.spd }) || '还没穿法宝',
+    totals: { atk: g.atk, hp: g.hp, cd: g.cd, elem: g.elem, spd: g.spd, crit: g.crit },
+    totalsText: statText({ atk: g.atk, hp: g.hp, cd: g.cd, elem: g.elem, spd: g.spd, crit: g.crit }) || '还没穿法宝',
     quality: QUALITY.map((n, i) => ({ name: n, color: QUALITY_COLOR[i] })),
     wallet: await walletOf(me._id)
   }
@@ -1545,7 +1631,8 @@ async function xiuDuel({ me }) {
     opponents,
     top: rows.slice(0, 20).map(x => publicRow(x, me._id)),
     log,
-    rules: { win: rules.duelWin, defend: rules.duelDefend }
+    rules: { win: rules.duelWin, defend: rules.duelDefend },
+    canPractice: true, practiceFull: isStaff(me)
   }
 }
 
@@ -1577,6 +1664,7 @@ function capAdvantage(a, b) {
 async function xiuDuelStart({ me, data }) {
   need(me, 'member')
   const now = Date.now()
+  const pr = practiceOf(me, data)
   await syncMembers([me._id], now)
   await ensureLadder()
   const rules = await rulesGet()
@@ -1585,9 +1673,9 @@ async function xiuDuelStart({ me, data }) {
   if (!mine) fail('先打一次卡、有了修为，才能上斗法台')
   const opp = rows.find(x => x.pid === String((data && data.target) || ''))
   if (!opp || opp.openid === me._id) fail('找不到这位同门')
-  if (Math.abs(opp.realm - mine.realm) > 1) fail('只能挑战同境界和上下一个大境界的同门')
+  if (!pr && Math.abs(opp.realm - mine.realm) > 1) fail('只能挑战同境界和上下一个大境界的同门')
   const att = await duelAttempts(me._id, rules, now)
-  if (att.left <= 0) fail(att.checkedIn ? '今天的斗法次数用完了' : '今天的次数用完了：去友圈打卡一次，再送一次')
+  if (!pr && att.left <= 0) fail(att.checkedIn ? '今天的斗法次数用完了' : '今天的次数用完了：去友圈打卡一次，再送一次')
   const [myState, oppState] = await Promise.all([stateOf(me._id), stateOf(opp.openid)])
   const [myCh, oppCh] = await Promise.all([chancesOf(me._id, now, myState.cap_at), chancesOf(opp.openid, now, oppState.cap_at)])
   const [a, b] = await Promise.all([
@@ -1604,12 +1692,13 @@ async function xiuDuelStart({ me, data }) {
   const crossTier = opp.realm > mine.realm
   const params = {
     mode: 'duel', name: '斗法 · ' + opp.name,
-    player: Object.assign(a, { name: mine.name, elem: mainElem(a.spells), portrait: artOf(mine.realm, myFig === 'f' ? 'female' : 'male').portrait }),
-    opp: Object.assign(b, { name: opp.name, realmName: opp.realmName, elem: mainElem(b.spells), portrait: artOf(opp.realm, oppFig === 'f' ? 'female' : 'male').portrait }),
+    player: applyPractice(Object.assign(a, { name: mine.name, elem: mainElem(a.spells), portrait: artOf(mine.realm, myFig === 'f' ? 'female' : 'male').portrait, look: lookOf(myFig, a, myState) }), pr),
+    opp: Object.assign(b, { name: opp.name, realmName: opp.realmName, elem: mainElem(b.spells), portrait: artOf(opp.realm, oppFig === 'f' ? 'female' : 'male').portrait, look: lookOf(oppFig, b, oppState) }),
     crossTier, canSwap: opp.rank < mine.rank, myRank: mine.rank, oppRank: opp.rank,
     timeLimit: 90,
     art: { bg: '/xiu/duel/bg.png?v=' + ART_VERSION }
   }
+  if (pr) return Object.assign({ id: '', practice: true }, params)
   await query(
     `insert into xiu_duel (id, openid, defender, status, chal_rank, def_rank, cross_tier, date, params, started_at)
      values ($1, $2, $3, 'started', $4, $5, $6, $7, $8, $9)`,
@@ -1730,6 +1819,8 @@ async function xiuMe({ me, data }) {
     out.realms = REALMS.map((name, i) => ({ name, at: rules.thresholds[i], art: artOf(i, figure === 'f' ? 'female' : 'male').portrait }))
     out.chances = await chancesOf(me._id, now, st.cap_at)
     out.trib = await tribInfo(me._id, st, status, rules, now, out.chances)
+    out.canPractice = true
+    out.practiceFull = isStaff(me)
     out.duelNews = await duelNews(me._id)
   }
   return out
@@ -1859,7 +1950,7 @@ module.exports = {
   // 内部工具：放在对象里，index.js 只注册函数，不会把它们暴露成 action
   internal: {
     REALMS, LAYERS, MAX_LEVEL, DEFAULT_RULES, SOURCE_NAMES,
-    rulesGet, rulesSet, rulesDescribe, normalizeRules, realmOf, levelName, mondayOf,
+    rulesGet, rulesSet, rulesDescribe, normalizeRules, checkinValue, checkinNote, realmOf, levelName, mondayOf,
     computeEntries, syncMembers, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
   }
 }

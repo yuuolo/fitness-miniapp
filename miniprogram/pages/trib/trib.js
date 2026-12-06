@@ -5,18 +5,34 @@
 // 斗法（?mode=duel&target=<pid>）：看对手 → 领票（xiuDuelStart）→ 打分身 → 结算换位与灵石（xiuDuelFinish）
 // 战斗由 arena.js 在 canvas 上跑。中途退出按失败结算。
 const api = require('../../utils/api')
-const { createArena, SPELL_DEF } = require('./arena')
+const { createArena, SPELL_DEF, sceneImages } = require('./arena')
+const { loadPack, silhouette } = require('./fighter')
+
+// ---------- 声音 ----------
+// 音效和背景音乐都在服务器 /xiu/audio/（scripts/gen-xiu-audio.js 合成，代码生成、无版权问题）
+const AUDIO_V = 1
+const SFX_VOL = { slice: 1, slice_big: 1, punch: 0.8, punch_big: 0.9, whoosh: 0.45, swing: 0.55, hurt: 0.7, coin: 0.5, thunder: 0.85, boom: 0.8 }
+// 打得最密的几个音效多开几个通道，连击时不会把上一声掐掉
+const SFX_CH = { punch: 3, slice: 3, whoosh: 2, swing: 2, hurt: 2, poof: 2, coin: 2 }
+// 同一个音效最短间隔（秒），一圈弹幕同时命中时不会叠成噪音
+const SFX_GAP = 0.06
+const SFX_KEYS = ['whoosh', 'swing', 'punch', 'punch_big', 'slice', 'slice_big', 'sword_fly', 'dash', 'fire_cast', 'boom', 'ice_cast', 'shatter',
+  'heal', 'guard', 'shield', 'zap', 'spike', 'vine', 'cast', 'thunder', 'hurt', 'poof', 'coin', 'win', 'lose']
+// 离屏 canvas（做影子剪影）；基础库太老没有就返回 null，影子退回椭圆
+function offscreen(w, h) {
+  try { return wx.createOffscreenCanvas ? wx.createOffscreenCanvas({ type: '2d', width: w, height: h }) : null } catch (e) { return null }
+}
 
 const SPELL_UI = {
   dash: { label: '遁', name: '缩地成寸' },
-  fireball: { label: '火', name: '火球术' },
+  fireball: { label: '火', name: '火弹术' },
   heal: { label: '春', name: '回春术' },
-  ice: { label: '冰', name: '寒冰箭' },
+  ice: { label: '冰', name: '玄冰锥' },
   guard: { label: '刚', name: '金刚护体' },
-  spike: { label: '刺', name: '地刺' },
-  vine: { label: '藤', name: '青藤缠绕' },
+  spike: { label: '岩', name: '戊土锥' },
+  vine: { label: '藤', name: '缚灵藤' },
   palm: { label: '雷', name: '掌心雷' },
-  shield: { label: '幕', name: '水幕天华' },
+  shield: { label: '罩', name: '玄水罩' },
   sword: { label: '剑', name: '御剑术' }
 }
 const ELEM_COLOR = { 金: '#ffd66b', 木: '#8fd48a', 水: '#7ec8ff', 火: '#ff9a4d', 土: '#d9a86a' }
@@ -43,7 +59,21 @@ Page({
     err: '',
     mode: 'trib',       // trib / mijing
     choice: null,       // 秘境：{ kind, title, options }
-    story: null         // { lines, i }
+    story: null,        // { lines, i }
+    canAuto: false,     // 自动战斗：只有重刷已通关的秘境可以开
+    auto: false,
+    // 试炼：不扣次数、不结算，可以临时换兵器和外观；会员只能选基础款（其余显示但灰掉），教练 / 管理员全部可选
+    sound: true,        // 声音开关（存本地）
+    canPractice: false,
+    practiceFull: false,
+    pr: { weapon: 'mine', q: 'mine', hair: 'mine', tier: 2 },
+    prOpts: {
+      // staff: true = 只有教练 / 管理员能选（会员看得到、选不了）
+      weapon: [{ v: 'mine', n: '身上的' }, { v: 'none', n: '空手' }, { v: '0', n: '铁剑' }, { v: '1', n: '青锋剑', staff: true }, { v: '2', n: '青霜剑', staff: true }, { v: '3', n: '紫电剑', staff: true }, { v: '4', n: '太乙仙剑', staff: true }],
+      q: [{ v: 'mine', n: '身上的' }, { v: '0', n: '凡' }, { v: '1', n: '灵' }, { v: '2', n: '玄', staff: true }, { v: '3', n: '地', staff: true }, { v: '4', n: '天', staff: true }],
+      hair: [{ v: 'mine', n: '身上的' }, { v: 'topknot', n: '黑' }, { v: 'topknot_brown', n: '棕' }, { v: 'topknot_silver', n: '银', staff: true }, { v: 'topknot_navy', n: '藏青', staff: true }],
+      tier: [{ v: 2, n: '三九小天劫' }, { v: 3, n: '雷火劫' }]
+    }
   },
 
   onLoad(query) {
@@ -112,6 +142,7 @@ Page({
     const demo = isDevelop() && this.query.demo
     return api.call('xiuDuel', {}, { silent: true }).then(r => {
       const att = r.attempts || { left: 0, total: 0 }
+      this.setData({ canPractice: !!r.canPractice, practiceFull: !!r.practiceFull })
       if (demo) {
         api.call('xiuMe', { lite: true }, { silent: true }).then(m => this.setData({ status: m.status }), () => {})
         this.setData({ info: { duel: true, oppName: '演示分身（演示）', realmName: '筑基初期', elem: '火', myElem: (r.me && r.me.elem) || '火', attempts: att, left: 9, ready: true, crossTier: false, canSwap: true, win: (r.rules || {}).win } })
@@ -137,6 +168,7 @@ Page({
     if (this.DUEL) return this.loadDuel()
     const demo = isDevelop() && Number(this.query.demo)
     return api.call('xiuMe', {}, { silent: true }).then(r => {
+      this.setData({ canPractice: !!r.canPractice, practiceFull: !!r.practiceFull })
       if (demo) {
         const p = this.demoParams(demo === 3 ? 3 : 2)
         this.setData({ status: r.status || null })
@@ -150,6 +182,7 @@ Page({
   loadMijing() {
     const demo = isDevelop() && this.query.demo
     return api.call('xiuMijing', {}, { silent: true }).then(r => {
+      this.setData({ canPractice: !!r.canPractice, practiceFull: !!r.practiceFull })
       const c = (r.chapters || []).find(x => x.n === this.chapter)
       if (!c) { this.setData({ err: '没有这一章' }); return }
       const left = demo ? 9 : r.attempts.left
@@ -166,9 +199,12 @@ Page({
     }, err => this.setData({ err: err.message || '读取失败' }))
   },
 
-  onHide() { if (this.arena) this.arena.pause() },
+  onHide() {
+    if (this.arena) this.arena.pause()
+    if (this.bgm) this.bgm.pause()
+  },
   onShow() {
-    if (this.arena && this.data.stage === 'fight') this.arena.resume()
+    if (this.arena && this.data.stage === 'fight') { this.arena.resume(); if (this.bgm && this.data.sound) this.bgm.play() }
     // 从法术页改完回来：刷新携带的法术
     if (this.data.stage === 'intro' && this._shownOnce) this.loadInfo()
     this._shownOnce = true
@@ -185,6 +221,74 @@ Page({
     }
     if (this.arena) this.arena.destroy()
     this.arena = null
+    this.stopAudio(true)
+  },
+
+  // ---------- 声音 ----------
+  initAudio() {
+    if (this._audioReady) return
+    this._audioReady = true
+    let on = true
+    try { on = wx.getStorageSync('xiuSound') !== 'off' } catch (e) {}
+    this.setData({ sound: on })
+    // 跟随手机静音键；和别的应用的声音混着放，不打断
+    try { wx.setInnerAudioOption && wx.setInnerAudioOption({ obeyMuteSwitch: true, mixWithOther: true }) } catch (e) {}
+    this.sfxPool = {}
+    this.sfxAt = {}
+    // 预加载：每个音效先建一个通道（设了 src 就开始下载解码），第一声不会卡
+    SFX_KEYS.forEach(k => this.sfxCh(k, 0))
+  },
+  sfxCh(k, i) {
+    const pool = this.sfxPool[k] || (this.sfxPool[k] = [])
+    if (!pool[i]) {
+      try {
+        const a = wx.createInnerAudioContext({ useWebAudioImplement: true })
+        a.src = api.base() + '/xiu/audio/' + k + '.mp3?v=' + AUDIO_V
+        a.volume = SFX_VOL[k] || 0.7
+        pool[i] = a
+      } catch (e) { return null }
+    }
+    return pool[i]
+  },
+  playSfx(k) {
+    if (!this.data.sound || !this.sfxPool || SFX_KEYS.indexOf(k) < 0) return
+    const now = Date.now() / 1000
+    if (now - (this.sfxAt[k] || 0) < SFX_GAP) return
+    this.sfxAt[k] = now
+    const n = SFX_CH[k] || 1
+    const i = (this._sfxRR = ((this._sfxRR || 0) + 1)) % n
+    const a = this.sfxCh(k, i)
+    if (!a) return
+    try { a.stop(); a.play() } catch (e) {}
+  },
+  playBgm(name) {
+    if (this.bgmName === name && this.bgm) { if (this.data.sound) this.bgm.play(); return }
+    if (this.bgm) { try { this.bgm.stop(); this.bgm.destroy() } catch (e) {} }
+    this.bgmName = name
+    try {
+      const a = wx.createInnerAudioContext()
+      a.src = api.base() + '/xiu/audio/' + name + '.mp3?v=' + AUDIO_V
+      a.loop = true
+      a.volume = 0.4
+      this.bgm = a
+      if (this.data.sound) a.play()
+    } catch (e) { this.bgm = null }
+  },
+  stopAudio(destroyAll) {
+    if (this.bgm) { try { this.bgm.stop(); if (destroyAll) this.bgm.destroy() } catch (e) {} }
+    if (destroyAll) {
+      this.bgm = null
+      this.bgmName = ''
+      Object.keys(this.sfxPool || {}).forEach(k => (this.sfxPool[k] || []).forEach(a => { try { a.destroy() } catch (e) {} }))
+      this.sfxPool = {}
+      this._audioReady = false
+    }
+  },
+  toggleSound() {
+    const on = !this.data.sound
+    this.setData({ sound: on })
+    try { wx.setStorageSync('xiuSound', on ? 'on' : 'off') } catch (e) {}
+    if (this.bgm) { if (on && this.data.stage === 'fight') this.bgm.play(); else this.bgm.pause() }
   },
 
   back() {
@@ -227,6 +331,11 @@ Page({
   },
 
   boot(params) {
+    // 开发版预览兵器：?weapon=sword&wq=0~4（招式和贴在手上的剑一起换）
+    if (isDevelop() && this.query.weapon && params.player) {
+      params.player.weapon = { type: String(this.query.weapon), q: Number(this.query.wq) || 0 }
+      params.player.look = Object.assign({}, params.player.look, { weapon: params.player.weapon })
+    }
     return new Promise((resolve, reject) => {
       const q = wx.createSelectorQuery()
       q.select('#arena').fields({ node: true, size: true }).exec(res => {
@@ -247,26 +356,36 @@ Page({
           player: abs(params.player && params.player.portrait)
         }
         if (params.opp && params.opp.portrait) want.opp = abs(params.opp.portrait)
+        // 视差分层图（远景 / 中景 / 地面 / 近景），和背景同目录
+        const lay = sceneImages(art.bg)
+        Object.keys(lay).forEach(k => { want[k] = abs(lay[k]) })
         // 秘境各种小怪：m_<种类>
         Object.keys(art.minions || {}).forEach(k => { want['m_' + k] = abs(art.minions[k]) })
-        this.loadImages(canvas, want).then(images => {
+        Promise.all([this.loadImages(canvas, want), this.loadRigs(canvas, params), this.loadFx(canvas), this.loadMon(canvas, params)]).then(([images, rigs, fx, mon]) => {
           const spells = ['dash'].concat(((params.player && params.player.spells) || []).map(x => (typeof x === 'string' ? x : x.key)))
+          const info = this.data.info || {}
           this.setData({
             stage: 'fight',
+            canAuto: !!(this.MJ && info.cleared),
+            auto: false,
             spellBtns: spells.map((k, i) => {
               const def = SPELL_DEF[k] || {}
               return { k, i, label: (SPELL_UI[k] || {}).label || k, name: (SPELL_UI[k] || {}).name || k, cd: 0, color: ELEM_COLOR[def.elem] || '#5fd3c0' }
             })
           })
           this.arena = createArena({
-            canvas, ctx, dpr, width: r.width, height: r.height, params, images,
+            canvas, ctx, dpr, width: r.width, height: r.height, params, images, rigs, fx, mon,
             speedMul: isDevelop() && this.query.fast ? Number(this.query.fast) || 1 : 1,
             onHud: hud => this.onHud(hud),
             onEnd: res2 => this.onEnd(res2),
+            onSfx: k => this.playSfx(k),
             onChoice: c => this.setData({ choice: c })
           })
           if (isDevelop() && this.query.bot) this.arena.setBot(true)
           this.arena.start()
+          this.initAudio()
+          // 斗法一开场就是一对一，直接用紧张的那首
+          this.playBgm(params.mode === 'duel' ? 'bgm_boss' : 'bgm_battle')
           resolve()
         })
       })
@@ -286,7 +405,87 @@ Page({
     return Promise.all(jobs).then(() => out)
   },
 
+  // 服务器上的小 JSON（角色 / 特效的切图说明）：每 10 分钟换一次缓存参数，素材更新后很快生效
+  getJson(path, ok) {
+    return new Promise(done => {
+      wx.request({
+        url: api.base() + path + '?t=' + Math.floor(Date.now() / 600000),
+        success: r => done(r.statusCode === 200 && r.data && ok(r.data) ? r.data : null),
+        fail: () => done(null)
+      })
+    })
+  },
+  // 单张图：失败或 8 秒没回来就当没有
+  oneImage(canvas, url) {
+    return new Promise(done => {
+      const img = canvas.createImage()
+      const timer = setTimeout(() => done(null), 8000)
+      img.onload = () => { clearTimeout(timer); done(img) }
+      img.onerror = () => { clearTimeout(timer); done(null) }
+      img.src = url
+    })
+  },
+
+  // 战斗特效（服务器 /xiu/fx/fx.json + 序列帧图）：缺哪个，引擎就用代码画的替代
+  loadFx(canvas) {
+    const base = api.base()
+    return this.getJson('/xiu/fx/fx.json', d => !!d.fx).then(m => {
+      if (!m) return {}
+      const out = {}
+      return Promise.all(Object.keys(m.fx).map(k => {
+        const F = m.fx[k]
+        return this.oneImage(canvas, base + '/xiu/fx/' + F.src + '?v=' + m.v).then(img => {
+          if (img) out[k] = Object.assign({ img }, F)
+        })
+      })).then(() => out)
+    }).catch(() => ({}))
+  },
+
+  // 怪物动作序列帧（服务器 /xiu/mon）：只加载这一场用得到的；缺了引擎画静态图
+  loadMon(canvas, params) {
+    if (params.mode === 'duel') return Promise.resolve({})
+    const base = api.base()
+    const want = [params.boss]
+    if (params.mode === 'mijing') (params.minionKinds || []).forEach(k => want.push(k === 'lazy' ? 'minion' : k))
+    else want.push('minion')
+    return this.getJson('/xiu/mon/mon.json', d => !!d.mon).then(m => {
+      if (!m) return {}
+      const out = {}
+      return Promise.all(want.filter((k, i) => k && m.mon[k] && want.indexOf(k) === i).map(k => {
+        const M = m.mon[k]
+        return this.oneImage(canvas, base + '/xiu/mon/' + M.src + '?v=' + m.v).then(img => {
+          if (img) out[k] = Object.assign({ img, sil: silhouette(img, offscreen) }, M)
+        })
+      })).then(() => out)
+    }).catch(() => ({}))
+  },
+
+  // 纸娃娃角色素材（服务器 /xiu/char）：拿不到就返回空，战斗退回静态立绘
+  loadRigs(canvas, params) {
+    const base = api.base()
+    const io = { image: url => this.oneImage(canvas, url), offscreen }
+    const meta = this.getJson('/xiu/char/meta.json', d => !!d.bodies)
+    const lookOf = p => {
+      const lk = Object.assign({ body: 'm' }, p && p.look)
+      // 开发版预览外观：?q=0~4（法袍品质换色）&hair=topknot_silver&body=f（女修）
+      if (isDevelop() && (this.query.body === 'f' || this.query.body === 'm')) lk.body = this.query.body
+      if (isDevelop() && this.query.q !== undefined) lk.q = Number(this.query.q) || 0
+      if (isDevelop() && this.query.hair) lk.hair = String(this.query.hair)
+      return lk
+    }
+    return meta.then(m => {
+      if (!m) return {}
+      const jobs = [loadPack(m, lookOf(params.player), base, io)]
+      if (params.opp) jobs.push(loadPack(m, lookOf(params.opp), base, io))
+      return Promise.all(jobs).then(([player, opp]) => ({ player, opp }))
+    }).catch(() => ({}))
+  },
+
   onHud(h) {
+    // 首领登场：换紧张的背景音乐；打完停掉（胜负音效接上）
+    if (h.phase === 'boss' && this.bgmName !== 'bgm_boss') this.playBgm('bgm_boss')
+    if ((h.phase === 'win' || h.phase === 'lose') && this.bgm && !this._bgmStopped) { this._bgmStopped = true; this.bgm.stop() }
+    if (h.phase !== 'win' && h.phase !== 'lose') this._bgmStopped = false
     const btns = this.data.spellBtns.map(b => Object.assign({}, b, { cd: (h.cds && h.cds[b.k]) || 0 }))
     this.setData({ hud: h, spellBtns: btns })
   },
@@ -297,7 +496,7 @@ Page({
     if (this.MJ) return this.endMijing(res)
     if (this.DUEL) return this.endDuel(res)
     if (!this.ticket.id) {
-      this.setData({ stage: 'result', result: { win: !!res.win, name: this.ticket.name, targetName: this.ticket.targetName, reward: 0, note: '演示模式，不结算', strikes: res.strikesTaken } })
+      this.setData({ stage: 'result', result: { win: !!res.win, name: this.ticket.name, targetName: this.ticket.targetName, reward: 0, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, strikes: res.strikesTaken } })
       return
     }
     api.call('xiuTribFinish', { id: this.ticket.id, win: !!res.win, ms: res.ms }, { silent: true }).then(r => {
@@ -310,7 +509,7 @@ Page({
   endMijing(res) {
     const local = () => {
       const stars = res.win ? 1 + (res.hpPct >= 50 ? 1 : 0) + (res.ms <= 180e3 ? 1 : 0) : 0
-      return { mj: true, win: !!res.win, name: this.ticket.name, stars, note: '演示模式，不结算', rewards: { stones: 0, herbs: 0, scrolls: 0 }, story: [], floor: res.floor, loot: res.loot }
+      return { mj: true, win: !!res.win, name: this.ticket.name, stars, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, rewards: { stones: 0, herbs: 0, scrolls: 0 }, story: [], floor: res.floor, loot: res.loot }
     }
     if (!this.ticket.id) { this.setData({ stage: 'result', result: local() }); return }
     api.call('xiuMijingFinish', {
@@ -327,7 +526,7 @@ Page({
   endDuel(res) {
     const name = (this.ticket.opp && this.ticket.opp.name) || '分身'
     if (!this.ticket.id) {
-      this.setData({ stage: 'result', result: { duel: true, win: !!res.win, oppName: name, rewards: { stones: 0 }, note: '演示模式，不结算', hpPct: res.hpPct, oppHpPct: res.oppHpPct } })
+      this.setData({ stage: 'result', result: { duel: true, win: !!res.win, oppName: name, rewards: { stones: 0 }, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, hpPct: res.hpPct, oppHpPct: res.oppHpPct } })
       return
     }
     api.call('xiuDuelFinish', { id: this.ticket.id, win: !!res.win, ms: res.ms }, { silent: true }).then(r => {
@@ -395,9 +594,59 @@ Page({
       }
     }
   },
+  // ---------- 试炼（教练 / 管理员）----------
+  pickPr(e) {
+    const { k, v, staff } = e.currentTarget.dataset
+    if (staff && !this.data.practiceFull) { wx.showToast({ title: '这个只有教练能试', icon: 'none' }); return }
+    this.setData({ ['pr.' + k]: k === 'tier' ? Number(v) : String(v) })
+  },
+  // 试炼结束：回到选装备那一页再来一场（战斗画布清掉重开）
+  practiceAgain() {
+    if (this.arena) { this.arena.destroy(); this.arena = null }
+    this.stopAudio(false)
+    this.ticket = null
+    this.setData({ stage: 'intro', result: null, hud: null, choice: null, auto: false })
+  },
+  tapPractice() {
+    if (this.data.stage !== 'intro' && this.data.stage !== 'result') return
+    const pr = this.data.pr
+    const data = { practice: true }
+    if (pr.weapon !== 'mine') data.weapon = pr.weapon === 'none' ? null : { type: 'sword', q: Number(pr.weapon) }
+    if (pr.q !== 'mine') data.q = Number(pr.q)
+    if (pr.hair !== 'mine') data.hair = pr.hair
+    let fn = 'xiuTribStart'
+    if (this.MJ) { fn = 'xiuMijingStart'; data.chapter = this.chapter } else if (this.DUEL) { fn = 'xiuDuelStart'; data.target = this.target } else data.tier = pr.tier
+    this.settled = false
+    this.setData({ stage: 'loading', result: null })
+    api.call(fn, data, { silent: true }).then(params => {
+      this.ticket = params
+      return this.boot(params)
+    }).catch(err => {
+      this.setData({ stage: 'intro' })
+      wx.showToast({ title: err.message || '开始失败', icon: 'none', duration: 2500 })
+    })
+  },
+
+  // 普攻键：按下出拳，按住连击
+  atkDown() {
+    if (this.arena) this.arena.attack(true)
+  },
+  atkUp() {
+    if (this.arena) this.arena.attack(false)
+  },
+  // 自动战斗开关（重刷已通关秘境）
+  toggleAuto() {
+    if (!this.arena || !this.data.canAuto) return
+    const on = !this.data.auto
+    this.arena.setBot(on)
+    this.setData({ auto: on })
+  },
+  // 法术键用 touchstart 触发：左手按着摇杆时右手点法术是两指同时在屏上，
+  // 真机上这种情况 tap 事件经常不触发（开发者工具只有一个触点，测不出来）
   tapSpell(e) {
     const k = e.currentTarget.dataset.k
-    if (this.arena && k) this.arena.cast(k)
+    if (!this.arena || !k) return
+    if (this.arena.cast(k)) { try { wx.vibrateShort({ type: 'light' }) } catch (er) {} }
   },
 
   noop() {},

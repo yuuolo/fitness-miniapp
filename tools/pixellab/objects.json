@@ -1,0 +1,21 @@
+{
+  "_说明": "PixelLab 上怪物（单方向物件）的 id，fetch_obj.py 用它下载动作帧；首领 4 个另有 walk / cast 动作",
+  "monsters": {
+    "fox": "f2b9d54d-60ff-461a-8d47-a55bdb525a7f",
+    "boar": "7573d9c1-fb4d-4b1c-a37d-2ee38612bca2",
+    "centipede": "6474da0b-15de-4071-93ac-eb0a74f5ba89",
+    "glutton": "958a1e63-0335-4536-8037-b74dd2def2c7",
+    "minion": "f6fd848f-c52d-4462-9bfd-ad10d0cdc116",
+    "zhuwang": "bbe5eb2d-718b-45b2-bb7d-9e536348ff3d",
+    "jiao": "214a5037-2158-4285-b30d-6e197b3eb106",
+    "lanmo": "143919dc-7490-4bf3-b902-1292b728f86b",
+    "changgui": "85a9cfc9-9093-4832-a40e-c2564aeef87f"
+  },
+  "characters": {
+    "male_reference": "42c778ef-b535-4a51-b39a-66176055e266",
+    "male_paperdoll": "ed8e2fd4-8540-41e2-ae93-30da5d1e674e",
+    "male_outfit0": "df7165e3-8191-477b-bc49-a723f5a1d6ae",
+    "female_reference": "33310e44-d803-416e-833e-7585b66643b6",
+    "female_outfit0": "d01ab736-a538-49ba-bd39-9b4d4e3e9d1c"
+  }
+}

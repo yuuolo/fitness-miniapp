@@ -9,7 +9,7 @@
         <view class="s-q" style="color:{{item.item ? item.item.color : '#8f8270'}}">{{item.item ? item.item.qualityName : '空 · ' + item.statName}}</view>
       </view>
     </view>
-    <view class="h-tip">点身上的法宝可以卸下。每个部位穿一件：头冠减法术冷却、法袍加生命、护臂加攻击、腰坠加克制伤害、战靴加移速；玄品起多一条副属性。</view>
+    <view class="h-tip">点身上的法宝可以卸下。每个部位穿一件：头冠减法术冷却、法袍加生命、护臂加攻击、腰坠加克制伤害、战靴加移速、兵器加暴击率（拿剑普攻变剑招）；玄品起多一条副属性。</view>
   </view>
 
   <view class="bar">

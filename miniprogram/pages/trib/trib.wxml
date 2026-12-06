@@ -31,15 +31,21 @@
   <view wx:if="{{joy}}" class="joy" style="left:{{joy.x - 50}}px;top:{{joy.y - 50}}px"></view>
   <view wx:if="{{joy}}" class="joy-k" style="left:{{joy.kx - 20}}px;top:{{joy.ky - 20}}px"></view>
 
-  <!-- 法术键（第一个是身法，大一号） -->
+  <!-- 普攻键（最大）+ 法术键（第一个是身法） -->
   <view wx:if="{{stage === 'fight' && !choice}}" class="spells">
-    <view wx:for="{{spellBtns}}" wx:key="k" class="sp sp-{{item.i}} {{item.cd > 0 ? 'cd' : ''}}" style="border-color:{{item.color}}" data-k="{{item.k}}" catchtap="tapSpell" catchtouchstart="noop">
+    <view class="atk" catchtouchstart="atkDown" catchtouchend="atkUp" catchtouchcancel="atkUp">
+      <text class="atk-l">拳</text>
+      <text class="sp-n">连按三段</text>
+    </view>
+    <view wx:for="{{spellBtns}}" wx:key="k" class="sp sp-{{item.i}} {{item.cd > 0 ? 'cd' : ''}}" style="border-color:{{item.color}}" data-k="{{item.k}}" catchtouchstart="tapSpell">
       <text class="sp-l">{{item.label}}</text>
       <text wx:if="{{item.cd > 0}}" class="sp-cd">{{item.cd}}</text>
       <text class="sp-n">{{item.name}}</text>
     </view>
   </view>
-  <view wx:if="{{stage === 'fight' && !choice}}" class="hint-move">左半屏按住拖动移动 · 靠近敌人自动出手</view>
+  <view wx:if="{{stage === 'fight' && !choice}}" class="hint-move">按住拖动移动 · 点「拳」出手，连点三段连击，按住不放一直打</view>
+  <view wx:if="{{stage === 'fight' && canAuto && !choice}}" class="auto {{auto ? 'on' : ''}}" style="top:{{safeTop + 96}}px" catchtap="toggleAuto">{{auto ? '自动中' : '自动'}}</view>
+  <view wx:if="{{stage === 'fight'}}" class="snd" style="top:{{safeTop + (canAuto ? 140 : 96)}}px" catchtap="toggleSound">{{sound ? '🔊' : '🔇'}}</view>
 
   <!-- 秘境：顿悟 / 奇遇 三选一 -->
   <view wx:if="{{choice}}" class="panel" catchtouchmove="noop">
@@ -61,7 +67,7 @@
   </view>
 
   <!-- 开始前：渡劫条件 / 秘境章节 -->
-  <view wx:if="{{stage === 'intro' || stage === 'loading'}}" class="panel" catchtouchmove="noop">
+  <view wx:if="{{stage === 'intro' || stage === 'loading'}}" class="panel col" catchtouchmove="noop">
     <view wx:if="{{info && info.duel}}" class="card">
       <view class="c-k">斗法台 · 挑战{{info.oppRank ? '第 ' + info.oppRank + ' 名' : '同门'}}</view>
       <view class="c-t">{{info.oppName}}</view>
@@ -101,17 +107,29 @@
       <view wx:if="{{info.elemHint}}" class="elem">{{info.elemHint}}<text class="link" catchtap="goSpells">调整携带的法术 ›</text></view>
       <view class="tips">
         <view>· 地上出现蓝色预警圈 1 秒后落雷，走开或用「遁」闪开</view>
-        <view>· 靠近敌人会自动出手；右下角是你携带的法术，第一个「遁」是闪避</view>
+        <view>· 右下角大键「拳」出手，连点三段连击；旁边是你携带的法术，「遁」是闪避</view>
         <view>· {{info.reductionNote}}<text wx:if="{{info.reduction}}">（合计天雷 -{{info.reduction}}%）</text></view>
         <view wx:if="{{info.fails}}">· 已失败 {{info.fails}} 次<text wx:if="{{info.talisman}}">，获赠护体雷符一道</text></view>
       </view>
       <view class="go {{info.ready ? '' : 'off'}}" catchtap="tapStart">{{stage === 'loading' ? '天劫将至…' : (info.ready ? '开始渡劫' : '条件未满')}}</view>
     </view>
     <view wx:else class="card"><view class="c-sub">{{err || '读取中…'}}</view><view class="go" catchtap="goHome">返回洞府</view></view>
+
+    <!-- 试炼：会员练手、教练测手感，不扣次数、不结算；会员只能选基础款 -->
+    <view wx:if="{{canPractice && stage === 'intro'}}" class="card practice">
+      <view class="c-k">试炼</view>
+      <view class="c-sub">不扣次数、不发奖励、不改名次。可以临时换装备，只在这一场生效。</view>
+      <view wx:if="{{mode === 'trib'}}" class="pr-row"><text class="pr-k">天劫</text><view class="pr-chips"><text wx:for="{{prOpts.tier}}" wx:key="v" class="chip {{pr.tier === item.v ? 'on' : ''}}" data-k="tier" data-v="{{item.v}}" catchtap="pickPr">{{item.n}}</text></view></view>
+      <view class="pr-row"><text class="pr-k">兵器</text><view class="pr-chips"><text wx:for="{{prOpts.weapon}}" wx:key="v" class="chip {{pr.weapon === item.v ? 'on' : ''}} {{item.staff && !practiceFull ? 'off' : ''}}" data-k="weapon" data-v="{{item.v}}" data-staff="{{item.staff}}" catchtap="pickPr">{{item.n}}</text></view></view>
+      <view class="pr-row"><text class="pr-k">袍色</text><view class="pr-chips"><text wx:for="{{prOpts.q}}" wx:key="v" class="chip {{pr.q === item.v ? 'on' : ''}} {{item.staff && !practiceFull ? 'off' : ''}}" data-k="q" data-v="{{item.v}}" data-staff="{{item.staff}}" catchtap="pickPr">{{item.n}}</text></view></view>
+      <view class="pr-row"><text class="pr-k">发色</text><view class="pr-chips"><text wx:for="{{prOpts.hair}}" wx:key="v" class="chip {{pr.hair === item.v ? 'on' : ''}} {{item.staff && !practiceFull ? 'off' : ''}}" data-k="hair" data-v="{{item.v}}" data-staff="{{item.staff}}" catchtap="pickPr">{{item.n}}</text></view></view>
+      <view class="go pr-go" catchtap="tapPractice">开始试炼</view>
+    </view>
   </view>
 
   <!-- 结算 -->
-  <view wx:if="{{stage === 'result' && result}}" class="panel" catchtouchmove="noop">
+  <view wx:if="{{stage === 'result' && result}}" class="panel col" catchtouchmove="noop">
+    <view wx:if="{{result.practice}}" class="go pr-go pr-again" catchtap="practiceAgain">再试炼一次</view>
     <view wx:if="{{result.duel}}" class="card {{result.win ? 'win' : ''}}">
       <view class="c-k">斗法 · {{result.oppName}}</view>
       <view class="c-t">{{result.win ? '胜' : '负'}}</view>

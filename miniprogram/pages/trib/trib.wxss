@@ -27,7 +27,17 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
 .joy { position: absolute; z-index: 3; width: 100px; height: 100px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); pointer-events: none; }
 .joy-k { position: absolute; z-index: 3; width: 40px; height: 40px; border-radius: 50%; background: rgba(242, 193, 78, 0.55); pointer-events: none; }
 
-.spells { position: absolute; z-index: 6; right: 24rpx; bottom: 70rpx; width: 420rpx; height: 300rpx; }
+.spells { position: absolute; z-index: 6; right: 24rpx; bottom: 70rpx; width: 460rpx; height: 330rpx; }
+.atk {
+  position: absolute; right: 0; bottom: 0; width: 168rpx; height: 168rpx; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 40%, rgba(120, 60, 30, 0.9), rgba(60, 24, 14, 0.9));
+  border: 4rpx solid rgba(255, 200, 120, 0.8); color: #ffe9c2; box-shadow: 0 0 24rpx rgba(255, 160, 80, 0.35);
+}
+.atk:active { transform: scale(0.94); background: rgba(150, 80, 40, 0.95); }
+.atk-l { font-size: 56rpx; font-weight: 900; line-height: 1; }
+.auto { position: absolute; z-index: 6; right: 24rpx; padding: 10rpx 24rpx; border-radius: 30rpx; font-size: 24rpx; color: #f4ead8; background: rgba(30, 22, 40, 0.78); border: 2rpx solid rgba(242, 193, 78, 0.5); }
+.auto.on { color: #1a1208; background: #f2c14e; }
 .sp {
   position: absolute; width: 112rpx; height: 112rpx; border-radius: 50%;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -37,11 +47,11 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
 .sp-l { font-size: 40rpx; font-weight: 900; line-height: 1; }
 .sp-n { font-size: 18rpx; margin-top: 4rpx; color: #b5a58c; }
 .sp-cd { position: absolute; font-size: 34rpx; font-weight: 900; color: #fff; text-shadow: 0 0 8rpx #000; }
-.sp-0 { right: 0; bottom: 0; width: 140rpx; height: 140rpx; background: rgba(40, 70, 90, 0.8); }
-.sp-1 { right: 156rpx; bottom: 0; }
-.sp-2 { right: 12rpx; bottom: 156rpx; }
-.sp-3 { right: 148rpx; bottom: 128rpx; }
-.sp-4 { right: 284rpx; bottom: 0; }
+.sp-0 { right: 184rpx; bottom: 0; width: 124rpx; height: 124rpx; background: rgba(40, 70, 90, 0.8); }
+.sp-1 { right: 28rpx; bottom: 184rpx; }
+.sp-2 { right: 164rpx; bottom: 140rpx; }
+.sp-3 { right: 324rpx; bottom: 0; }
+.sp-4 { right: 300rpx; bottom: 128rpx; }
 .hint-move { position: absolute; z-index: 2; left: 24rpx; bottom: 30rpx; font-size: 20rpx; color: rgba(244, 234, 216, 0.45); pointer-events: none; }
 
 .panel { position: absolute; z-index: 10; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: rgba(10, 8, 16, 0.72); }
@@ -86,3 +96,16 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
 .drop-n { font-size: 26rpx; font-weight: 700; }
 .drop-t { font-size: 21rpx; color: #b5a58c; margin-top: 4rpx; }
 .link-row { text-align: right; font-size: 24rpx; color: #f2c14e; margin-top: 6rpx; }
+
+/* 试炼（教练 / 管理员） */
+.panel.col { flex-direction: column; overflow-y: auto; }
+.card.practice { margin-top: 24rpx; border-style: dashed; border-color: rgba(126, 200, 255, 0.4); }
+.pr-row { display: flex; align-items: flex-start; margin-top: 16rpx; }
+.pr-k { flex: none; width: 72rpx; font-size: 24rpx; color: #b5a58c; line-height: 52rpx; }
+.pr-chips { flex: 1; display: flex; flex-wrap: wrap; gap: 10rpx; }
+.chip { padding: 8rpx 18rpx; border-radius: 26rpx; font-size: 24rpx; color: #f4ead8; background: rgba(255, 255, 255, 0.06); border: 2rpx solid rgba(255, 255, 255, 0.12); }
+.chip.on { color: #1a1208; background: #7ec8ff; border-color: #7ec8ff; }
+.chip.off { opacity: 0.35; }
+.pr-go { background: linear-gradient(90deg, #4b84b8, #7ec8ff) !important; }
+.pr-again { width: 620rpx; margin: 0 0 20rpx; }
+.snd { position: absolute; z-index: 6; right: 24rpx; width: 64rpx; height: 64rpx; line-height: 64rpx; text-align: center; border-radius: 50%; font-size: 30rpx; background: rgba(30, 22, 40, 0.7); border: 2rpx solid rgba(242, 193, 78, 0.35); }
