@@ -951,6 +951,8 @@ async function commentChallenge({ me, data }) {
      values ($1, $2, $3, $4, 0, 'normal', $5)`,
     [newId(), c._id, me._id, content, Date.now()]
   )
+  // 在挑战下评论 = 给同门打了一次气（炼体宗奇遇用）
+  require('./xiu-qiyu').internal.noteCheer(me._id, 'challenge:' + c._id, 'comment')
   return commentsOf(c._id, me)
 }
 

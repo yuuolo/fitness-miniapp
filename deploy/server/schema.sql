@@ -620,3 +620,26 @@ create table if not exists xiu_npc (
   updated_at bigint not null default 0,
   primary key (openid, npc)
 );
+
+-- 2026-12 不能锻炼也有得玩：奇遇不只靠训练推动
+--   静修轻打卡（拉伸 / 放松 / 冥想，一天一次，不涨修为，只供奇遇）
+create table if not exists xiu_calm (
+  openid     text not null,
+  date       text not null,
+  kind       text not null,
+  created_at bigint not null default 0,
+  primary key (openid, date)
+);
+--   给同门打气：点赞别人的动态、在挑战下评论（只记哪天打过气，供奇遇用）
+create table if not exists xiu_cheer (
+  openid     text not null,
+  date       text not null,
+  ref        text not null,
+  kind       text not null default '',
+  created_at bigint not null default 0,
+  primary key (openid, date, ref)
+);
+--   养伤：本人或教练开启；期间奇遇链不用等训练、单次奇遇换成养伤池；解除后有一次「伤愈出关」
+alter table xiu_state add column if not exists injured_since text not null default '';
+alter table xiu_state add column if not exists injured_by    text not null default '';
+alter table xiu_state add column if not exists heal_ready    boolean not null default false;

@@ -104,6 +104,8 @@
     <view class="scene-acts">
       <view wx:if="{{trib && trib.xpReady}}" class="sa sa-trib" bindtap="goTrib">⚡ 渡{{trib.name}}</view>
       <view wx:if="{{canPost}}" class="sa" bindtap="goPost">修炼</view>
+      <!-- 练不了的日子：静修打卡、养伤 -->
+      <view wx:if="{{rest}}" class="sa {{rest.injured ? 'sa-inj' : ''}}" bindtap="openCalm">{{rest.injured ? '养伤中' : (rest.calm ? '已静修' : '静修')}}</view>
       <!-- 教练 / 管理员：随时进渡劫页试炼（不扣次数、不结算） -->
       <view wx:if="{{canPractice && !(trib && trib.xpReady)}}" class="sa" bindtap="goTrib">试炼渡劫</view>
       <!-- 秘境、斗法台、渡劫都在地图上 -->
@@ -251,6 +253,29 @@
       <view wx:if="{{levelUp.first}}" class="lu-sub">你以往的训练、体测和打卡已折算为 {{levelUp.total}} 修为</view>
       <view wx:else class="lu-sub">{{levelUp.fromName}} → {{levelUp.toName}}</view>
       <view class="lu-btn" bindtap="closeLevelUp">{{levelUp.first ? '踏入宗门' : '继续修炼'}}</view>
+    </view>
+  </view>
+
+  <!-- 静修：练不了的日子也能修身（不涨修为，推动奇遇）；养伤开关 -->
+  <view wx:if="{{calmOpen && rest}}" class="lk-mask" catchtouchmove="noop" bindtap="closeCalm">
+    <view class="lk-box" catchtap="noop">
+      <view class="lk-t">静修</view>
+      <view class="cm-sub">练不了的日子也能修身。拉伸、放松或冥想一会儿，打个卡——不涨修为，但能推动奇遇。</view>
+      <view wx:if="{{rest.calm}}" class="cm-done">今天已静修：{{rest.calmName}} ✓</view>
+      <view wx:else class="lk-cards">
+        <view wx:for="{{rest.kinds}}" wx:key="key" class="lk-card cm-card" data-k="{{item.key}}" bindtap="doCalm">
+          <text class="cm-ico">{{item.key === 'stretch' ? '🧘' : (item.key === 'relax' ? '🍵' : '🕯️')}}</text>
+          <text class="cm-n">{{item.name}}</text>
+        </view>
+      </view>
+      <view class="cm-note">· 今日奇遇 {{rest.daily}} 次（练过的日子 3 次，没练也有 2 次）</view>
+      <view class="cm-note">· 给同门的动态点赞、在挑战下留言，也算修身{{rest.cheer ? '（今天已打过气 ✓）' : ''}}</view>
+      <view class="cm-inj">
+        <view class="cm-k">身体不适 / 受伤</view>
+        <view wx:if="{{rest.injured}}" class="cm-desc">养伤中（{{rest.injuredSince}} 起）。奇遇链不用等训练，奇遇换成养伤的。</view>
+        <view wx:else class="cm-desc">先养好再练。养伤期间奇遇链不用等训练，伤好出关有一次出关奇遇。</view>
+        <view class="cm-btn {{rest.injured ? 'on' : ''}}" bindtap="toggleInjury">{{rest.injured ? '伤好了，出关' : '我在养伤'}}</view>
+      </view>
     </view>
   </view>
 </view>

@@ -1,8 +1,11 @@
 // 炼体宗 · 奇遇（文字修仙第一期试水）
 //
 // 内容写在 qiyu-data.js；这里是引擎：哪些奇遇现在能玩、选项检定、后果结算、事件链跨天推进、战斗结算。
-//   - 训练是唯一燃料：链要「打过卡」才开始；下一节要隔 gap 天、并且之后又练过一次才解锁；单次奇遇只在打过卡的那天出现
-//   - 每天最多 3 次奇遇（同一幕里「当场接着演」的不算次数）
+//   - 训练是加成，不是门槛（不能锻炼的人也要有得玩）：
+//       每天奇遇次数：练过 3 次，没练 2 次（同一幕里「当场接着演」的不算次数）；
+//       链的下一节隔 gap 天解锁；这期间「修过身」（练过、静修打卡、给同门打气、做体测）到点就续，没有就再多等 1 天；养伤期间不用等；
+//       单次奇遇每天一个，按今天做了什么换池子：伤愈出关 > 体测 > 养伤 > 力量 / 有氧 > 静修 > 打气 > 游历
+//   - 静修打卡、养伤开关也在这里（xiuCalm / xiuInjury）
 //   - 善恶值（-100~100）、五个势力的声望存在 xiu_state；每个 NPC 记得你的好感和做过的事（xiu_npc）
 //   - 战斗后果用斗法台的引擎打一个 NPC：选了「拔剑」先记下 fight，进战斗页领参数，打完凭 key 结算
 //
@@ -17,7 +20,11 @@ const xiu = require('./xiu')
 const Q = require('./qiyu-data')
 
 const X = xiu.internal
-const DAILY = 3
+const DAILY = 3          // 练过的日子
+const DAILY_REST = 2     // 没练的日子
+const EXTRA_WAIT = 1     // 链的下一节：这期间没修过身，多等几天
+const CALM_KINDS = { stretch: '拉伸', relax: '放松', meditate: '冥想' }
+const dailyOf = ctx => (ctx.trainedToday ? DAILY : DAILY_REST)
 const TRAIN_SOURCES = ['checkin', 'strength', 'activity']
 const AEROBIC = ['run', 'cycling', 'walk', 'swim']
 const FIGHT_MIN_WIN_MS = 15e3
@@ -64,7 +71,8 @@ async function ctxOf(me, now, pre) {
     st = await X.stateOf(me._id)
     realm = X.realmCapped(st.total, st.realm_cap, rules.thresholds).realm
   }
-  const [days, acts, log, runs, npcs, wallet, bodyRec] = await Promise.all([
+  const since = addDays(today, -13)
+  const [days, acts, log, runs, npcs, wallet, bodyRec, calm, cheer, tests] = await Promise.all([
     query(
       `select date, array_agg(distinct source) as srcs from xiu_ledger
         where openid = $1 and source = any($2::text[]) and date >= $3 group by date order by date`,
@@ -74,12 +82,21 @@ async function ctxOf(me, now, pre) {
     query('select * from xiu_event_runs where openid = $1', [me._id]),
     query('select npc, rel, marks from xiu_npc where openid = $1', [me._id]),
     X.walletOf(me._id),
-    X.bodyLatest(me._id)
+    X.bodyLatest(me._id),
+    query('select date, kind from xiu_calm where openid = $1 and date >= $2', [me._id, since]),
+    query('select distinct date from xiu_cheer where openid = $1 and date >= $2', [me._id, since]),
+    query('select distinct date from body_records where openid = $1 and date >= $2', [me._id, since])
   ])
   const dates = days.rows.map(r => r.date)
   const todayRow = days.rows.find(r => r.date === today)
   const week = X.mondayOf(today)
   const body = X.bodyStatsOf(bodyRec)
+  const calmDates = calm.rows.map(r => r.date)
+  const cheerDates = cheer.rows.map(r => r.date)
+  const testDates = tests.rows.map(r => String(r.date).slice(0, 10))
+  // 「修过身」的日子：练过、静修、打气、体测都算（推进奇遇链用）
+  const fuel = Array.from(new Set(dates.concat(calmDates, cheerDates, testDates))).sort()
+  const calmRow = calm.rows.find(r => r.date === today)
   return {
     me, now, today, st, realm,
     karma: Number(st.karma) || 0,
@@ -89,6 +106,13 @@ async function ctxOf(me, now, pre) {
     days7: dates.filter(d => d >= addDays(today, -6)).length,
     trainedToday: !!todayRow,
     trainedRecent: dates.some(d => d >= addDays(today, -1)),
+    fuel,
+    calmToday: calmRow ? calmRow.kind : '',
+    cheerToday: cheerDates.includes(today),
+    testToday: testDates.includes(today),
+    injured: !!st.injured_since,
+    injuredSince: st.injured_since || '',
+    healReady: !!st.heal_ready,
     strengthToday: !!(todayRow && (todayRow.srcs || []).includes('strength')),
     aerobicToday: acts.rows.some(r => AEROBIC.includes(r.type)),
     used: log.rows.filter(r => !r.cont).length,
@@ -141,37 +165,64 @@ function linesOf(lines, ctx, npcId) {
   }).filter(Boolean)
 }
 
-// 今天的单次奇遇：练力量的优先「力量池」，练有氧的优先「有氧池」，其余按日期和人随机
+// 今天的单次奇遇（每天一个，不练也有）：按今天做了什么挑池子，池子空了退回「游历」池（pool 为空或 travel）
+function oncePool(ctx) {
+  if (ctx.healReady) return 'heal'
+  if (ctx.testToday) return 'test'
+  if (ctx.injured) return 'injury'
+  if (ctx.strengthToday) return 'strength'
+  if (ctx.aerobicToday) return 'aerobic'
+  if (ctx.trainedToday) return 'travel'
+  if (ctx.calmToday) return 'calm'
+  if (ctx.cheerToday) return 'cheer'
+  return 'travel'
+}
 function onceToday(ctx) {
-  if (!ctx.trainedToday || ctx.onceDone) return null
-  const pool = Object.keys(Q.ONCE).filter(k => regionOpen(ctx, Q.ONCE[k].region))
-  if (!pool.length) return null
-  const pref = pool.filter(k => (ctx.strengthToday && Q.ONCE[k].pool === 'strength') || (ctx.aerobicToday && Q.ONCE[k].pool === 'aerobic'))
-  const list = pref.length ? pref : pool
+  if (ctx.onceDone) return null
+  const open = Object.keys(Q.ONCE).filter(k => regionOpen(ctx, Q.ONCE[k].region))
+  const want = oncePool(ctx)
+  const isTravel = k => !Q.ONCE[k].pool || Q.ONCE[k].pool === 'travel'
+  // 专属池里有（且那个地方去得了）就从专属池抽，没有就退回游历池
+  let list = want === 'travel' ? [] : open.filter(k => Q.ONCE[k].pool === want)
+  if (!list.length) list = open.filter(isTravel)
+  if (!list.length) return null
   const h = crypto.createHash('md5').update(ctx.me._id + ':' + ctx.today).digest()
   return list[h.readUInt32BE(0) % list.length]
 }
 
+// 链的下一节什么时候能续：到点且「修过身」（或养伤中）就续；没有就再多等 EXTRA_WAIT 天
+function chainWait(ctx, run) {
+  const base = run.ready_date || ctx.today
+  const fueled = !run.need_train || ctx.injured || ctx.fuel.some(d => d > run.last_date)
+  const w0 = Math.max(0, daysBetween(ctx.today, base))
+  if (fueled) return { wait: w0, hint: w0 ? w0 + ' 天后继续' : '' }
+  const w1 = Math.max(0, daysBetween(ctx.today, addDays(base, EXTRA_WAIT)))
+  if (!w1) return { wait: 0, hint: '' }
+  return {
+    wait: w1,
+    hint: w0 ? w0 + ' 天后继续（这期间练一次、静修或给同门打个气；都没有就再晚 ' + EXTRA_WAIT + ' 天）'
+      : '今天练一次、静修或给同门打个气就能继续，不然明天继续'
+  }
+}
+
 // 现在所有奇遇的状态：new 可以开始 / ready 下一节到了 / fight 有一场仗没打 / wait 还要等（hint 说等什么）
 function eventsOf(ctx) {
-  const left = Math.max(0, DAILY - ctx.used)
+  const left = Math.max(0, dailyOf(ctx) - ctx.used)
   const out = []
   for (const k of Object.keys(Q.CHAINS)) {
     const C = Q.CHAINS[k]
     if (!regionOpen(ctx, C.region) || ctx.realm < C.realm) continue
     const run = ctx.runs[k]
     if (!run) {
-      if (ctx.trainedRecent) out.push({ key: k, kind: 'chain', title: C.title, region: C.region, scene: C.start, state: 'new', playable: left > 0 })
+      out.push({ key: k, kind: 'chain', title: C.title, region: C.region, scene: C.start, state: 'new', playable: left > 0 })
       continue
     }
     if (run.status === 'done') continue
     const base = { key: k, kind: 'chain', title: C.title, region: C.region, scene: run.scene }
     if (run.status === 'fight') { out.push(Object.assign(base, { state: 'fight', playable: true })); continue }
-    const waitDays = Math.max(0, daysBetween(ctx.today, run.ready_date))
-    const needTrain = run.need_train && !ctx.dates.some(d => d > run.last_date)
-    if (waitDays > 0 || needTrain) {
-      const hint = (needTrain ? '再练一次' : '') + (needTrain && waitDays ? '、' : '') + (waitDays ? waitDays + ' 天后' : '') + '继续'
-      out.push(Object.assign(base, { state: 'wait', playable: false, hint }))
+    const cw = chainWait(ctx, run)
+    if (cw.wait > 0) {
+      out.push(Object.assign(base, { state: 'wait', playable: false, hint: cw.hint }))
       continue
     }
     out.push(Object.assign(base, { state: 'ready', playable: !!run.cont || left > 0, cont: !!run.cont }))
@@ -214,9 +265,11 @@ async function summary(me, now, pre) {
   const ev = eventsOf(ctx)
   return {
     left: ev.left,
+    daily: dailyOf(ctx),
     list: ev.list.map(e => ({ key: e.key, title: e.title, region: e.region, state: e.state, playable: e.playable, hint: e.hint || '' })),
     ready: ev.list.filter(e => e.playable).length,
-    karma: ctx.karma, title: titleOf(ctx.karma)
+    karma: ctx.karma, title: titleOf(ctx.karma),
+    rest: restView(ctx)
   }
 }
 
@@ -317,7 +370,7 @@ async function advance(c, ctx, key, go, last) {
     [ctx.me._id, key, row.scene, row.status, row.ready_date, row.need_train, row.cont, ctx.today, row.ending, JSON.stringify(last || {}), ctx.now])
   if (row.status === 'done') return { state: 'done', ending: { key: row.ending, name: C.endings[row.ending] || '' } }
   if (row.cont) return { state: 'ready' }
-  return { state: 'wait', hint: go && go.scene ? (go.gap > 1 ? go.gap + ' 天后、再练一次就能继续' : '明天、再练一次就能继续') : '明天再来' }
+  return { state: 'wait', hint: go && go.scene ? (go.gap > 1 ? go.gap + ' 天后继续' : '明天继续') + '（这期间练一次、静修或给同门打个气，到点就能续；都没有就再晚 ' + EXTRA_WAIT + ' 天）' : '明天再来' }
 }
 
 // ---------- action ----------
@@ -329,7 +382,7 @@ async function xiuQiyu({ me, data }) {
   const ctx = await ctxOf(me, now)
   const ev = eventsOf(ctx)
   const key = String((data && data.key) || '')
-  if (!key) return Object.assign({ left: ev.left, list: ev.list }, karmaView(ctx))
+  if (!key) return Object.assign({ left: ev.left, daily: dailyOf(ctx), list: ev.list, rest: restView(ctx) }, karmaView(ctx))
   const e = ev.list.find(x => x.key === key)
   const run = ctx.runs[key]
   const out = Object.assign({ key, left: ev.left }, karmaView(ctx))
@@ -401,7 +454,7 @@ async function xiuQiyuChoose({ me, data }) {
   if (!e || e.state === 'wait') fail('这个奇遇现在还不能继续')
   if (e.state === 'fight') fail('先把这一仗打完')
   if (e.scene !== sceneId) fail('奇遇已经往下走了，刷新看看')
-  if (!e.playable) fail('今天的奇遇已经 ' + DAILY + ' 次了，明天再来')
+  if (!e.playable) fail('今天的奇遇已经 ' + dailyOf(ctx) + ' 次了，明天再来')
   const S = sceneOf(key, sceneId)
   const ch = S && S.choices[i]
   if (!ch) fail('没有这个选项')
@@ -413,7 +466,7 @@ async function xiuQiyuChoose({ me, data }) {
     // 同一条链同时只能有一个请求在结算
     await c.query("select pg_advisory_xact_lock(hashtext('xiu_qiyu:' || $1))", [me._id])
     const used = (await c.query('select count(*)::int as n from xiu_event_log where openid = $1 and date = $2 and not cont', [me._id, ctx.today])).rows[0].n
-    if (!e.cont && used >= DAILY) fail('今天的奇遇已经 ' + DAILY + ' 次了，明天再来')
+    if (!e.cont && used >= dailyOf(ctx)) fail('今天的奇遇已经 ' + dailyOf(ctx) + ' 次了，明天再来')
     if (key.indexOf('once:') === 0) {
       const done = (await c.query("select 1 from xiu_event_log where openid = $1 and date = $2 and chain like 'once:%'", [me._id, ctx.today])).rows[0]
       if (done) fail('今天的奇遇已经遇过了')
@@ -433,12 +486,14 @@ async function xiuQiyuChoose({ me, data }) {
          values ($1, $2, $3, 'fight', $4, $4, $5, $6, $6)
          on conflict (openid, chain) do update set status = 'fight', fight = excluded.fight, updated_at = excluded.updated_at`,
         [me._id, key, sceneId, ctx.today, JSON.stringify(fight), now])
-      return { fight: true, key, foe: Q.FOES[ch.fight.foe].name, left: Math.max(0, DAILY - used - (e.cont ? 0 : 1)) }
+      return { fight: true, key, foe: Q.FOES[ch.fight.foe].name, left: Math.max(0, dailyOf(ctx) - used - (e.cont ? 0 : 1)) }
     }
     const gains = await applyEff(c, ctx, ch.eff, ch.cost, npcId, title, 'qiyu:' + logId)
+    // 伤愈出关的奇遇只有一次
+    if (key === 'once:' + HEAL_ONCE) await c.query('update xiu_state set heal_ready = false where openid = $1', [me._id])
     const result = { lines: ch.text || [], gains, choice: ch.label }
     const next = await advance(c, ctx, key, ch.go, result)
-    return Object.assign({ key, result }, next, { karma: ctx.karma, title: titleOf(ctx.karma), left: Math.max(0, DAILY - used - (e.cont ? 0 : 1)) })
+    return Object.assign({ key, result }, next, { karma: ctx.karma, title: titleOf(ctx.karma), left: Math.max(0, dailyOf(ctx) - used - (e.cont ? 0 : 1)) })
   })
 }
 
@@ -482,7 +537,69 @@ async function xiuQiyuFightFinish({ me, data }) {
   })
 }
 
+// ---------- 不锻炼也算数：静修打卡、养伤、打气 ----------
+
+const HEAL_ONCE = 'chuguan'
+
+// 洞府「静修」面板要显示的状态
+function restView(ctx) {
+  return {
+    calm: ctx.calmToday, calmName: CALM_KINDS[ctx.calmToday] || '',
+    cheer: ctx.cheerToday, trained: ctx.trainedToday,
+    injured: ctx.injured, injuredSince: ctx.injuredSince, healReady: ctx.healReady,
+    daily: dailyOf(ctx),
+    kinds: Object.keys(CALM_KINDS).map(k => ({ key: k, name: CALM_KINDS[k] }))
+  }
+}
+
+// 静修轻打卡：拉伸 / 放松 / 冥想，一天一次；不涨修为、不算训练日，只推动奇遇
+async function xiuCalm({ me, data }) {
+  need(me, 'member')
+  await X.needBody(me)
+  const kind = String((data && data.kind) || '')
+  if (!CALM_KINDS[kind]) fail('选一种静修方式')
+  const now = Date.now()
+  const today = cnDate(now)
+  const r = await query('insert into xiu_calm (openid, date, kind, created_at) values ($1, $2, $3, $4) on conflict (openid, date) do nothing', [me._id, today, kind, now])
+  if (!r.rowCount) fail('今天已经静修过了')
+  const sum = await summary(me, now)
+  return { ok: true, kind, name: CALM_KINDS[kind], ready: sum.ready, left: sum.left, rest: sum.rest }
+}
+
+// 养伤开关：本人，或教练给会员开 / 关（data.openid）。解除时养过至少一天，送一次「伤愈出关」奇遇
+async function xiuInjury({ me, data }) {
+  need(me, 'member')
+  const target = String((data && data.openid) || me._id)
+  if (target !== me._id && !X.canVoid(me)) fail('只有教练能替会员设置养伤')
+  const on = !!(data && data.on)
+  const now = Date.now()
+  const today = cnDate(now)
+  const st = await X.stateOf(target)
+  // 只看状态（教练的会员详情页用）
+  if (data && data.get) return { injured: !!st.injured_since, injuredSince: st.injured_since || '' }
+  if (on) {
+    if (st.injured_since) return { injured: true, injuredSince: st.injured_since }
+    await query(
+      `insert into xiu_state (openid, injured_since, injured_by) values ($1, $2, $3)
+       on conflict (openid) do update set injured_since = excluded.injured_since, injured_by = excluded.injured_by`,
+      [target, today, target === me._id ? '' : me._id])
+    return { injured: true, injuredSince: today }
+  }
+  if (!st.injured_since) return { injured: false }
+  const heal = st.injured_since < today
+  await query("update xiu_state set injured_since = '', injured_by = '', heal_ready = (heal_ready or $2) where openid = $1", [target, heal])
+  return { injured: false, healReady: heal }
+}
+
+// 给同门打气：点赞别人的动态、在挑战下评论时记一笔（失败不影响点赞 / 评论本身）
+async function noteCheer(openid, ref, kind, now) {
+  try {
+    await query('insert into xiu_cheer (openid, date, ref, kind, created_at) values ($1, $2, $3, $4, $5) on conflict do nothing',
+      [openid, cnDate(now || Date.now()), String(ref), kind || '', now || Date.now()])
+  } catch (e) {}
+}
+
 module.exports = {
-  xiuQiyu, xiuQiyuChoose, xiuQiyuFightStart, xiuQiyuFightFinish,
-  internal: { summary, titleOf, ctxOf, eventsOf, DAILY }
+  xiuQiyu, xiuQiyuChoose, xiuQiyuFightStart, xiuQiyuFightFinish, xiuCalm, xiuInjury,
+  internal: { summary, titleOf, ctxOf, eventsOf, noteCheer, DAILY, DAILY_REST, HEAL_ONCE }
 }

@@ -1969,6 +1969,7 @@ async function xiuMe({ me, data }) {
     out.duelNews = await duelNews(me._id)
     const qy = await require('./xiu-qiyu').internal.summary(me, now, { st, realm: status.realm })
     out.qiyuReady = qy.ready
+    out.rest = qy.rest
     out.karma = qy.karma
     out.karmaTitle = qy.title
   }

@@ -62,7 +62,7 @@
       <view class="sh-acts"><view class="btn main" bindtap="goMijing">进入秘境</view></view>
     </block>
     <block wx:elif="{{!sel.events || !sel.events.length}}">
-      <view class="sh-note">今天这里没有奇遇。打过卡的日子，各处会冒出奇遇。</view>
+      <view class="sh-note">今天这里没有奇遇。到别处走走，或者明天再来。</view>
     </block>
   </view>
 </view>

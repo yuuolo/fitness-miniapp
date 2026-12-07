@@ -152,7 +152,7 @@ page {
 
 .scene-acts {
   position: absolute; z-index: 5; left: 0; right: 0; bottom: 34rpx;
-  display: flex; justify-content: center; gap: 24rpx;
+  display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 20rpx; padding: 0 20rpx;
 }
 .sa {
   padding: 18rpx 40rpx; border-radius: 999rpx; font-size: 28rpx; font-weight: 700;
@@ -376,3 +376,17 @@ page {
 .rp-title { color: #ffcc66; }
 .sa.sa-map .qy-tag { position: absolute; left: 50%; top: -30rpx; transform: translateX(-50%); padding: 0 12rpx; border-radius: 16rpx; background: #ffcc66; color: #2a1c08; font-size: 18rpx; line-height: 30rpx; white-space: nowrap; animation: qy-bob 1.2s ease-in-out infinite; }
 @keyframes qy-bob { 50% { transform: translate(-50%, -6rpx); } }
+
+/* 静修面板 */
+.sa.sa-inj { border-color: #8fd48a; color: #8fd48a; }
+.cm-sub { margin-top: 14rpx; font-size: 25rpx; line-height: 1.6; color: #d8ccb6; }
+.cm-done { margin-top: 24rpx; padding: 22rpx 0; text-align: center; border-radius: 16rpx; background: rgba(143, 212, 138, 0.12); color: #8fd48a; font-size: 28rpx; }
+.cm-card { padding: 20rpx 0 16rpx; }
+.cm-ico { font-size: 44rpx; }
+.cm-n { margin-top: 6rpx; font-size: 27rpx; color: #f4ead8; }
+.cm-note { margin-top: 14rpx; font-size: 23rpx; line-height: 1.5; color: #b5a58c; }
+.cm-inj { margin-top: 26rpx; padding-top: 22rpx; border-top: 2rpx solid rgba(232, 196, 120, 0.18); }
+.cm-k { font-size: 26rpx; color: #f4ead8; font-weight: 600; }
+.cm-desc { margin-top: 8rpx; font-size: 23rpx; line-height: 1.6; color: #b5a58c; }
+.cm-btn { margin-top: 18rpx; padding: 18rpx 0; text-align: center; border-radius: 999rpx; border: 2rpx solid #8fd48a; color: #8fd48a; font-size: 27rpx; }
+.cm-btn.on { background: #8fd48a; color: #15200f; font-weight: 600; }

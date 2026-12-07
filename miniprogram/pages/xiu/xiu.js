@@ -367,6 +367,7 @@ Page({
         canPractice: !!r.canPractice,
         duelNews: r.duelNews || 0,
         qiyuReady: r.qiyuReady || 0,
+        rest: r.rest || null,
         karmaTitle: r.karmaTitle || '',
         body: r.body ? Object.assign({}, r.body, { atkAll: r.body.atkPct + r.body.gradePct, hpAll: r.body.hpPct + r.body.gradePct }) : null
       })
@@ -539,6 +540,36 @@ Page({
   goDuel() {
     this.ui('ui_tap')
     wx.navigateTo({ url: '/pages/duel/duel' })
+  },
+
+  // ---- 静修：拉伸 / 放松 / 冥想打卡（不涨修为，推动奇遇）、养伤开关 ----
+  openCalm() { this.ui('ui_tap'); this.setData({ calmOpen: true }) },
+  closeCalm() { this.setData({ calmOpen: false }) },
+  doCalm(e) {
+    const kind = e.currentTarget.dataset.k
+    if (this._calmBusy) return
+    this._calmBusy = true
+    api.call('xiuCalm', { kind }).then(r => {
+      this._calmBusy = false
+      this.ui('gain')
+      this.setData({ rest: r.rest, qiyuReady: r.ready || 0 })
+      wx.showToast({ title: r.name + '完成，奇遇有动静了', icon: 'none' })
+    }, () => { this._calmBusy = false })
+  },
+  toggleInjury() {
+    const on = !(this.data.rest && this.data.rest.injured)
+    wx.showModal({
+      title: on ? '开始养伤？' : '伤好了？',
+      content: on ? '养伤期间奇遇链不用等训练，奇遇换成养伤的。伤好了回来点「出关」。' : '出关后有一次「伤愈出关」奇遇。回来练的时候先从轻的开始。',
+      success: res => {
+        if (!res.confirm) return
+        api.call('xiuInjury', { on }).then(r => {
+          this.ui('ui_tap')
+          if (!on && r.healReady) wx.showToast({ title: '出关奇遇在告示栏等你', icon: 'none' })
+          this.load()
+        })
+      }
+    })
   },
 
   goMap() {

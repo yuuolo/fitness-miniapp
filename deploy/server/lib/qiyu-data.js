@@ -10,9 +10,10 @@
 //     cost 选了就扣（灵草、灵石）
 //     eff  后果：xp 修为、stones、herbs、scrolls 法术残卷、karma 善恶、rep { 势力: 增减 }、
 //          npc { id（默认场景的 npc）, rel 好感, mark 记住一件事 }、item { slot, q 品质 0~4, name }
-//     go   下一步：{ scene, gap } gap 天后、且再练一次才继续（gap 0 = 当场接着演）；{ end: 结局 }；{ stay: true } 留在这一幕改日再来
+//     go   下一步：{ scene, gap } gap 天后继续（这期间没修过身再晚一天；gap 0 = 当场接着演）；{ end: 结局 }；{ stay: true } 留在这一幕改日再来
 //   战斗 fight：用斗法台的引擎打一个 NPC（foe 见 FOES），mul 是相对你自己的强度
-// 训练才是燃料：链的下一节要「隔几天 + 再练一次」才解锁；每天最多 3 次奇遇。
+// 训练是加成不是门槛：链的下一节隔 gap 天解锁，这期间修过身（练过 / 静修 / 打气 / 体测）到点就续，没有就再晚一天；
+// 每天奇遇练过 3 次、没练 2 次；每个检定场景至少留一个不靠训练的选项。
 
 const FACTIONS = { lianti: '炼体宗', sanxiu: '散修盟', danding: '丹鼎阁', wanjian: '万剑山', xuesha: '血煞魔门' }
 
@@ -354,7 +355,7 @@ const CHAINS = {
   }
 }
 
-// 单次奇遇：打过卡的那天出一个；今天练力量的多在万剑山，跑步骑车的多在落霞古道
+// 单次奇遇：每天一个，按今天做了什么换池子；练力量的多在万剑山，跑步骑车的多在落霞古道
 const ONCE = {
   jianzhong: {
     title: '剑冢试剑', region: 'wanjian', pool: 'strength',
@@ -439,6 +440,92 @@ const ONCE = {
         text: ['老者也不招呼你，眯着眼晒太阳。'],
         go: { end: 'ok' }
       }
+    ]
+  }
+,
+
+  // ---- 下面这些不靠训练也会遇到（不能锻炼的人也有得玩）----
+  // pool：travel 游历（谁都可能遇到）/ calm 静修打卡那天 / cheer 给同门打过气那天 / test 做了体测那天 / injury 养伤期间 / heal 伤愈出关（只一次）
+  qiju: {
+    title: '石桌残局', region: 'shanmen', pool: 'travel',
+    lines: ['山门外的石桌上摆着一局残棋，四下无人，棋盘边压着一张纸条：「解得开者，可取桌下之物。」'],
+    choices: [
+      { label: '琢磨一番', eff: { stones: 15 }, text: ['你盯着棋盘看了半炷香，落下一子。桌下的木匣「咔」地弹开，里面是十五块灵石。'], go: { end: 'ok' } },
+      { label: '不碰别人的东西', eff: { karma: 1 }, text: ['你摇摇头走了。身后的松林里，似乎有人轻笑了一声。'], go: { end: 'ok' } }
+    ]
+  },
+  tiaofu: {
+    title: '石阶上的挑夫', region: 'wentian', pool: 'travel',
+    lines: ['问天峰的石阶上，一个挑夫歇在半道，担子压得他直不起腰。'],
+    choices: [
+      { label: '递给他一壶水', eff: { karma: 2, xp: 8 }, text: ['他咕咚咕咚喝完，抹抹嘴：「小仙长心善，必有好报。」'], go: { end: 'ok' } },
+      { label: '陪他歇一会儿，听他说说山下的事', eff: { karma: 1, stones: 10 }, text: ['他说坊市最近灵草涨价了，又从怀里摸出几块碎灵石硬塞给你：「谢你陪我说话。」'], go: { end: 'ok' } },
+      { label: '绕过去', text: ['你侧身让过，继续往上走。'], go: { end: 'ok' } }
+    ]
+  },
+  tingsong: {
+    title: '松下听风', region: 'shanmen', pool: 'calm',
+    lines: ['你在山门后的老松下坐定。风过松针，沙沙如潮，心里那些杂念一层层沉了下去。'],
+    choices: [
+      { label: '顺着风声调息', eff: { xp: 15 }, text: ['一呼一吸，渐渐和松涛合在一处。再睁眼时，周身轻了几分。'], go: { end: 'ok' } },
+      { label: '把这些日子的修行理一理', eff: { xp: 12, karma: 1 }, text: ['你想起几处练得太急的地方，暗暗记下：下回慢些，稳些。'], go: { end: 'ok' } },
+      { label: '靠着树干打个盹', eff: { stones: 8 }, text: ['松风太舒服，你睡着了。醒来时一只松鼠蹲在你膝上，留下几块亮晶晶的碎灵石就跑了。'], go: { end: 'ok' } }
+    ]
+  },
+  guanxing: {
+    title: '半山观星', region: 'wentian', pool: 'calm',
+    lines: ['入夜，你登上问天峰半腰。星河低垂，像是伸手就能摸到。'],
+    choices: [
+      { label: '静观星移', eff: { xp: 15 }, text: ['你看了很久。群星各行其道，不急不缓——修行大概也是这样。'], go: { end: 'ok' } },
+      { label: '对着星空许个愿', eff: { karma: 2 }, text: ['「愿同门都练得长久，少些伤病。」说完，你自己也笑了。'], go: { end: 'ok' } }
+    ]
+  },
+  xieli: {
+    title: '同门的谢意', region: 'shanmen', pool: 'cheer',
+    lines: ['一位同门在山门口叫住你：「前几天你给我打气，那天我差点就不想练了。」他往你手里塞了个小布包。'],
+    choices: [
+      { label: '收下', eff: { stones: 20, karma: 2 }, text: ['布包里是二十块灵石，还有一张字条：「下回一起练。」'], go: { end: 'ok' } },
+      { label: '推辞：举手之劳', eff: { karma: 4, xp: 10 }, text: ['他挠挠头，硬是拉着你在山门前走了一圈才肯放你走。'], go: { end: 'ok' } }
+    ]
+  },
+  xiaoshimei: {
+    title: '小师妹的心事', region: 'shanmen', pool: 'cheer',
+    lines: ['新入门的小师妹蹲在斗法台边抹眼泪：怎么练都追不上别人。'],
+    choices: [
+      { label: '陪她说说话', eff: { karma: 3, xp: 10 }, text: ['你说起自己刚入门时的狼狈样，她破涕为笑：「原来你也这样过啊。」'], go: { end: 'ok' } },
+      { label: '教她一个省力的窍门', eff: { karma: 2, xp: 15 }, text: ['你把发力的窍门讲给她听。她试了两遍，眼睛亮了。'], go: { end: 'ok' } }
+    ]
+  },
+  cegu: {
+    title: '测骨台', region: 'shanmen', pool: 'test',
+    lines: ['你刚做完体测，宗门的测骨台上灵光微亮。值守长老捋着胡子打量你。', { if: { grade: 2 }, t: '「根骨上品以上，难得，难得。」' }],
+    choices: [
+      { label: '请长老指点', eff: { xp: 25 }, text: ['长老按了按你的肩背：「哪里弱，就从哪里练起。」他在你的修行簿上添了几笔。'], go: { end: 'ok' } },
+      { label: '把结果记进宗门簿', eff: { stones: 20 }, text: ['你在宗门簿上写下这次的体测，执事按例给了一份灵石。'], go: { end: 'ok' } }
+    ]
+  },
+  yaolu: {
+    title: '药庐', region: 'shanmen', pool: 'injury',
+    lines: ['药庐里飘着苦香。看炉的孙婆婆瞥你一眼：「伤了就好好养，急不得。」'],
+    choices: [
+      { label: '讨一碗药汤', eff: { herbs: 1 }, text: ['药汤苦得你直皱眉。孙婆婆又塞给你一株灵草：「回去泡水喝。」'], go: { end: 'ok' } },
+      { label: '坐着帮她分拣药材', eff: { xp: 15, karma: 2 }, text: ['你坐着拣了一下午药材，手没闲着，伤处也没累着。'], go: { end: 'ok' } }
+    ]
+  },
+  jingguan: {
+    title: '洞府静观', region: 'shanmen', pool: 'injury',
+    lines: ['伤处还隐隐作痛，你干脆在洞府里静坐，什么也不做。'],
+    choices: [
+      { label: '在心里把功法走一遍', eff: { xp: 15 }, text: ['一招一式在心里过了一遍，竟比真练时看得更清楚。'], go: { end: 'ok' } },
+      { label: '听演武场的呼喝声', eff: { xp: 8, karma: 1 }, text: ['同门们练得热闹。你听着，心里痒痒的，又多了几分盼头。'], go: { end: 'ok' } }
+    ]
+  },
+  chuguan: {
+    title: '伤愈出关', region: 'shanmen', pool: 'heal',
+    lines: ['伤好了。你推开洞府的石门，山风扑面，演武场上的同门远远朝你招手。'],
+    choices: [
+      { label: '先从最轻的练起', eff: { xp: 30, herbs: 1 }, text: ['你一点点找回手感。执事远远看着，点了点头：「这就对了，别一回来就猛练。」'], go: { end: 'ok' } },
+      { label: '去斗法台露个面', eff: { stones: 30, karma: 2 }, text: ['同门们围上来问长问短，有人把攒下的灵石分了你一份：「出关贺礼！」'], go: { end: 'ok' } }
     ]
   }
 }

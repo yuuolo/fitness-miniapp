@@ -46,7 +46,7 @@
             <text class="qy-s">{{!item.regionOpen ? '去不了' : (item.state === 'fight' ? '有一仗 ›' : (item.state === 'wait' ? item.hint : (item.playable ? (item.state === 'new' ? '前往 ›' : '继续 ›') : '明天再来')))}}</text>
           </view>
         </view>
-        <view wx:else class="sh-note">告示栏上空空的。打过卡的日子，各处会冒出奇遇。</view>
+        <view wx:else class="sh-note">告示栏上空空的，明天再来看看。</view>
       </block>
 
       <view wx:elif="{{sheet.go === 'trib'}}" class="sh-note">{{info.trib && info.trib.xpReady ? '修为已满，' + (info.trib.ready ? '可以渡' + info.trib.name + '了。' : '还差破境机缘或一次打卡。') : '修为还没满，暂时不用渡劫。'}}</view>

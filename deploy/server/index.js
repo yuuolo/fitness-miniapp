@@ -218,6 +218,8 @@ const ACTION_FEATURE = {
   xiuQiyuChoose: 'xiuxian',
   xiuQiyuFightStart: 'xiuxian',
   xiuQiyuFightFinish: 'xiuxian',
+  xiuCalm: 'xiuxian',
+  xiuInjury: 'xiuxian',
   xiuMijingStart: 'xiuxian',
   xiuMijingFinish: 'xiuxian',
   xiuDuel: 'xiuxian',

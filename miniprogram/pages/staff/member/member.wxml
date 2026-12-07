@@ -73,4 +73,15 @@
       <text class="muted">›</text>
     </view>
   </view>
+
+  <!-- 炼体宗养伤：受伤 / 生病暂时练不了时教练替会员打开（奇遇链不用等训练、换养伤奇遇；解除后有一次出关奇遇） -->
+  <view wx:if="{{inj}}" class="card">
+    <view class="list-item">
+      <view class="grow">
+        <view>炼体宗 · 养伤</view>
+        <view class="muted">{{inj.injured ? '养伤中（' + inj.injuredSince + ' 起）' : '受伤或生病暂时练不了时打开，游戏里不掉队'}}</view>
+      </view>
+      <button class="btn {{inj.injured ? '' : 'ghost'}} sm" bindtap="toggleInjury">{{inj.injured ? '解除' : '设为养伤'}}</button>
+    </view>
+  </view>
 </view>

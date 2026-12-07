@@ -33,6 +33,8 @@ Page({
   },
 
   load() {
+    // 炼体宗养伤状态（功能关着或没权限就不显示）
+    api.call('xiuInjury', { openid: this.id, get: true }, { silent: true }).then(r => this.setData({ inj: r }), () => this.setData({ inj: null }))
     return api.call('memberDetail', { openid: this.id }).then(res => {
       const genderIndex = Math.max(
         this.data.genderOptions.findIndex(g => g.value === (res.member.gender || '')),
@@ -137,6 +139,21 @@ Page({
         api.call('setRole', { openid: this.id, role: role.value }, { loading: '保存中' }).then(() => {
           wx.showToast({ title: '已修改' })
           this.load()
+        })
+      }
+    })
+  },
+
+  // 炼体宗：替会员开 / 关养伤
+  toggleInjury() {
+    const on = !(this.data.inj && this.data.inj.injured)
+    wx.showModal({
+      title: on ? '设为养伤？' : '解除养伤？',
+      content: on ? '养伤期间奇遇链不用等训练、奇遇换成养伤的，会员在游戏里不会掉队。' : '解除后会员有一次「伤愈出关」奇遇。',
+      success: res => {
+        if (!res.confirm) return
+        api.call('xiuInjury', { openid: this.id, on }, { loading: '保存中' }).then(() => {
+          api.call('xiuInjury', { openid: this.id, get: true }, { silent: true }).then(r => this.setData({ inj: r }))
         })
       }
     })

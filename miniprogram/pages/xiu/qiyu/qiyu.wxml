@@ -53,7 +53,7 @@
 
     <!-- 等下一节 -->
     <view wx:if="{{!v.scene && !result}}" class="result">
-      <view class="note">{{v.state === 'done' ? '这段奇遇已经结束了。' : '下一节还没到：隔几天、再练一次就能继续。'}}</view>
+      <view class="note">{{v.state === 'done' ? '这段奇遇已经结束了。' : (v.hint || '下一节还没到，过几天再来。')}}</view>
       <view class="acts"><view class="btn main" catchtap="goMap">回地图</view></view>
     </view>
 

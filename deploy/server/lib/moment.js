@@ -266,6 +266,8 @@ async function likeMoment({ me, data }) {
     if (want && idx < 0) likedBy.push(me._id)
     if (!want && idx >= 0) likedBy.splice(idx, 1)
     await client.query('update moments set liked_by = $2 where id = $1', [m._id, JSON.stringify(likedBy)])
+    // 给同门的动态点赞 = 打了一次气（炼体宗奇遇用；用的时候再加载，避免循环 require）
+    if (want && idx < 0 && m.openid !== me._id) require('./xiu-qiyu').internal.noteCheer(me._id, 'moment:' + m._id, 'like')
     return { liked: want, likeCount: likedBy.length }
   })
 }

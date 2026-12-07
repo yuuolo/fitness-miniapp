@@ -1,7 +1,7 @@
 // 炼体宗 · 奇遇（lib/xiu-qiyu.js）
-// 覆盖：打卡才出奇遇、选项检定（灵草 / 根骨 / 本周练几天）、后果（善恶、声望、NPC 记忆、灵石、法宝、修为入账）、
-//       事件链隔天 + 再练一次才继续、每天 3 次上限、当场接着演不占次数、战斗结算（胜 / 负 / 用时异常）、
-//       单次奇遇一天一个、地图和洞府带奇遇、没体测进不来
+// 覆盖：不练也有奇遇（练过 3 次、没练 2 次）、选项检定（灵草 / 根骨 / 本周练几天）、后果（善恶、声望、NPC 记忆、灵石、法宝、修为入账）、
+//       事件链隔天续（修过身到点就续，没有再晚一天；静修 / 打气 / 养伤）、当场接着演不占次数、战斗结算（胜 / 负 / 用时异常）、
+//       单次奇遇一天一个且按今天做了什么换池子（游历 / 打气 / 养伤 / 伤愈出关）、地图和洞府带奇遇、没体测进不来
 // 用法：DATABASE_URL=postgres://.../gym_txiu node test/xiu-qiyu.js（会清空相关表，只能跑测试库）
 require('./_guard')
 const assert = require('assert')
@@ -10,6 +10,8 @@ const { query, pool, ensureSchema } = require('../lib/db')
 const { getMember, BizError, cnDate } = require('../lib/common')
 const xiu = require('../lib/xiu')
 const qy = require('../lib/xiu-qiyu')
+const moment = require('../lib/moment')
+const Q = require('../lib/qiyu-data')
 const X = xiu.internal
 
 let passed = 0
@@ -58,7 +60,7 @@ const find = (r, key) => r.list.find(e => e.key === key)
 
 async function main() {
   await ensureSchema()
-  for (const t of ['xiu_ledger', 'xiu_state', 'xiu_claims', 'xiu_items', 'xiu_event_runs', 'xiu_event_log', 'xiu_npc',
+  for (const t of ['xiu_ledger', 'xiu_state', 'xiu_claims', 'xiu_items', 'xiu_event_runs', 'xiu_event_log', 'xiu_npc', 'xiu_calm', 'xiu_cheer',
     'moments', 'strength_records', 'body_records', 'activity_records', 'members']) {
     await query('delete from ' + t)
   }
@@ -69,7 +71,10 @@ async function main() {
   const R = 'qy-r'      // 根骨上品
   const N = 'qy-n'      // 没体测
   const L = 'qy-lazy'   // 体测了，但最近没练
+  const S = 'qy-still'  // 体测了，从来没练过（练不了）
   await member(P, '甲')
+  await member(S, '戊')
+  await body(S, 50)
   await member(R, '乙')
   await member(N, '丙')
   await member(L, '丁')
@@ -82,8 +87,9 @@ async function main() {
   const mr = await getMember(R)
   const mn = await getMember(N)
   const ml = await getMember(L)
+  const ms = await getMember(S)
 
-  // ---------- 1. 列表：打过卡才出奇遇 ----------
+  // ---------- 1. 列表：练过的 3 次，没练的也有（2 次） ----------
   const l0 = await qy.xiuQiyu({ me: mp, data: {} })
   assert.strictEqual(l0.left, 3)
   assert.ok(find(l0, 'canjian') && find(l0, 'canjian').state === 'new' && find(l0, 'canjian').region === 'wanjian', JSON.stringify(l0.list))
@@ -92,8 +98,9 @@ async function main() {
   assert.ok(once && once.playable, '今天打过卡：有一个单次奇遇')
   assert.ok(l0.karma === 0 && l0.title === '' && l0.rep.length === 5)
   const ll = await qy.xiuQiyu({ me: ml, data: {} })
-  assert.strictEqual(ll.list.length, 0, '近两天没练：没有奇遇')
-  ok('打过卡的人有两条链 + 一个单次奇遇；最近没练的没有')
+  assert.ok(ll.left === 2 && ll.daily === 2, '没练：每天 2 次 ' + JSON.stringify([ll.left, ll.daily]))
+  assert.ok(find(ll, 'canjian') && find(ll, 'canjian').playable && ll.list.some(e => e.kind === 'once'), '没练也有链和单次奇遇：' + JSON.stringify(ll.list))
+  ok('练过的人 3 次、两条链 + 一个单次奇遇；最近没练的也有，每天 2 次')
   await expectReject(() => qy.xiuQiyu({ me: mn, data: {} }), '无缘仙门', '没体测进不了奇遇')
 
   // ---------- 2. 残剑客第一节：检定、后果、NPC 记忆 ----------
@@ -111,11 +118,59 @@ async function main() {
   await expectReject(() => qy.xiuQiyuChoose({ me: mp, data: { key: 'canjian', scene: 'n2', i: 0 } }), '还不能继续', '没到日子不能往下走')
   ok('第一节：灰掉的选项说明差什么；选完记住善恶和 NPC 好感，下一节要等')
 
-  // 隔了几天但之后没再练：还是等
+  // 日子到了但之后没修过身：再晚一天
   await query('update xiu_event_runs set ready_date = $3, last_date = $4 where openid = $1 and chain = $2', [P, 'canjian', TODAY, TODAY])
   const l1b = await qy.xiuQiyu({ me: mp, data: {} })
-  assert.ok(find(l1b, 'canjian').state === 'wait' && find(l1b, 'canjian').hint.includes('再练一次'), JSON.stringify(find(l1b, 'canjian')))
-  ok('日子到了但没再练：提示「再练一次」')
+  assert.ok(find(l1b, 'canjian').state === 'wait' && find(l1b, 'canjian').hint.includes('不然明天继续'), JSON.stringify(find(l1b, 'canjian')))
+  ok('日子到了但没修过身：提示练一次 / 静修 / 打气，不然明天继续')
+
+  // ---------- 1b. 练不了的人：链照样能走，静修能让它到点就续 ----------
+  const lc = await qy.xiuQiyuChoose({ me: ml, data: { key: 'canjian', scene: 'n1', i: 0 } })
+  assert.ok(lc.state === 'wait' && lc.hint.includes('静修'), JSON.stringify(lc))
+  await query('update xiu_event_runs set ready_date = $3, last_date = $4 where openid = $1 and chain = $2', [L, 'canjian', TODAY, addDays(TODAY, -3)])
+  const lw = find(await qy.xiuQiyu({ me: ml, data: {} }), 'canjian')
+  assert.ok(lw.state === 'wait' && lw.hint.includes('今天练一次、静修'), JSON.stringify(lw))
+  await query('update xiu_event_runs set ready_date = $3 where openid = $1 and chain = $2', [L, 'canjian', addDays(TODAY, -1)])
+  assert.strictEqual(find(await qy.xiuQiyu({ me: ml, data: {} }), 'canjian').state, 'ready', '没修过身：多等一天也能续')
+  await query('update xiu_event_runs set ready_date = $3 where openid = $1 and chain = $2', [L, 'canjian', TODAY])
+  await expectReject(() => qy.xiuCalm({ me: ml, data: { kind: 'yoga' } }), '静修方式', '静修方式不对')
+  const xpOf = async o => { await X.syncMembers([o]); return (await query('select coalesce(sum(amount), 0)::int as n from xiu_ledger where openid = $1', [o])).rows[0].n }
+  const xp0 = await xpOf(L)
+  const calm = await qy.xiuCalm({ me: ml, data: { kind: 'meditate' } })
+  assert.ok(calm.name === '冥想' && calm.rest.calm === 'meditate' && calm.rest.daily === 2, JSON.stringify(calm))
+  const lcalm = await qy.xiuQiyu({ me: ml, data: {} })
+  assert.strictEqual(find(lcalm, 'canjian').state, 'ready', '静修过：到点就续')
+  const lonce = lcalm.list.find(e => e.kind === 'once')
+  assert.ok(lonce && Q.ONCE[lonce.key.slice(5)].pool === 'calm', '静修那天遇到静修池的奇遇：' + (lonce && lonce.key))
+  await expectReject(() => qy.xiuCalm({ me: ml, data: { kind: 'stretch' } }), '已经静修过', '一天只能静修一次')
+  assert.strictEqual(await xpOf(L), xp0, '静修不涨修为')
+  ok('练不了：链照样走，没修过身多等一天；静修打卡到点就续、换静修池、不涨修为')
+
+  // ---------- 1c. 从没练过：游历池；打气 → 打气池；养伤 → 养伤池；伤愈出关一次 ----------
+  const s0 = await qy.xiuQiyu({ me: ms, data: {} })
+  const sonce = s0.list.find(e => e.kind === 'once')
+  assert.ok(s0.left === 2 && sonce && ['', 'travel'].includes(Q.ONCE[sonce.key.slice(5)].pool || ''), '没练过也有游历奇遇：' + JSON.stringify(s0.list))
+  const pm = (await query('select id from moments where openid = $1 limit 1', [P])).rows[0].id
+  await moment.likeMoment({ me: ms, data: { id: pm, like: true } })
+  const s1c = (await qy.xiuQiyu({ me: ms, data: {} })).list.find(e => e.kind === 'once')
+  assert.strictEqual(Q.ONCE[s1c.key.slice(5)].pool, 'cheer', '给同门点赞后：打气池 ' + s1c.key)
+  await expectReject(() => qy.xiuInjury({ me: ms, data: { on: true, openid: P } }), '只有教练', '会员不能替别人设养伤')
+  const inj = await qy.xiuInjury({ me: ms, data: { on: true } })
+  assert.ok(inj.injured && inj.injuredSince === TODAY)
+  const s2i = await qy.xiuQiyu({ me: ms, data: {} })
+  assert.ok(Q.ONCE[s2i.list.find(e => e.kind === 'once').key.slice(5)].pool === 'injury' && s2i.rest.injured, '养伤：养伤池')
+  // 当天开当天关：不给出关奇遇
+  const off0 = await qy.xiuInjury({ me: ms, data: { on: false } })
+  assert.ok(!off0.injured && !off0.healReady)
+  await qy.xiuInjury({ me: ms, data: { on: true } })
+  await query('update xiu_state set injured_since = $2 where openid = $1', [S, addDays(TODAY, -5)])
+  const off = await qy.xiuInjury({ me: ms, data: { on: false } })
+  assert.ok(off.healReady, '养过几天再解除：有伤愈出关')
+  const s3h = await qy.xiuQiyu({ me: ms, data: {} })
+  assert.ok(s3h.list.some(e => e.key === 'once:chuguan'), JSON.stringify(s3h.list))
+  await qy.xiuQiyuChoose({ me: ms, data: { key: 'once:chuguan', scene: 'once', i: 0 } })
+  assert.strictEqual((await X.stateOf(S)).heal_ready, false, '出关奇遇只一次')
+  ok('从没练过：游历池；点赞同门换打气池；养伤换养伤池（只有教练能替别人开）；养过几天解除有一次伤愈出关')
 
   // ---------- 3. 第二节：估价得灵石，第三节记得你估过价 ----------
   await passDays(P, 'canjian')
@@ -134,7 +189,7 @@ async function main() {
   assert.ok(c3.karma === -12 && c3.result.gains.includes('万剑山声望 -10') && c3.result.gains.includes('沈青崖好感 -60'), JSON.stringify(c3))
   const l3 = await qy.xiuQiyu({ me: mp, data: {} })
   assert.ok(l3.left === 0 && !find(l3, 'jiexiu').playable)
-  await expectReject(() => qy.xiuQiyuChoose({ me: mp, data: { key: 'jiexiu', scene: 'n1', i: 0 } }), '已经 3 次', '一天最多 3 次奇遇')
+  await expectReject(() => qy.xiuQiyuChoose({ me: mp, data: { key: 'jiexiu', scene: 'n1', i: 0 } }), '已经 3 次', '练过的日子最多 3 次奇遇')
 
   // ---------- 5. 战斗：仇家上门 ----------
   await resetToday(P)
