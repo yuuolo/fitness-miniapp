@@ -32,6 +32,22 @@ LAYOUT = (
 )
 
 
+# 山门场景（可走动）：竖图，中间大片空地给人走，建筑都靠边，位置固定好方便放标记
+SHANMEN = (
+    'A walkable courtyard scene of a martial arts sect in a xianxia world for a vertical mobile game, seen from a high three-quarter top-down angle, '
+    'detailed pixel art, warm daylight. Layout: '
+    'TOP-CENTER a grand main hall with grey tiled roofs, red pillars and a wide stone stairway in front of it; '
+    'TOP-LEFT a narrow stone stairway climbing up a cliff toward a distant peak; '
+    'TOP-RIGHT a two-storey wooden library pavilion; '
+    'MIDDLE-LEFT a round raised stone duel platform with four short pillars and banners; '
+    'MIDDLE-RIGHT a wooden notice board with paper notices under a small roof; '
+    'LOWER-RIGHT a cave entrance in a mossy rock wall with a small wooden door and a lantern; '
+    'BOTTOM-CENTER a large stone archway gate with stone steps leading down out of the picture; '
+    'the WHOLE CENTER is a big empty open grey flagstone plaza with nothing on it; '
+    'pine trees, rocks and stone lanterns only along the outer edges, no characters, no text'
+)
+
+
 def main():
     mode, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
@@ -46,6 +62,16 @@ def main():
         for i, job in enumerate(jobs):
             fetch(job, os.path.join(out, 'draft_%d.png' % i))
             print('saved draft_%d.png' % i)
+    elif mode == 'shanmen':
+        n = int(sys.argv[3]) if len(sys.argv) > 3 else 3
+        jobs = []
+        for i in range(n):
+            job, r = submit('create_image_pixen', {'description': SHANMEN, 'width': 384, 'height': 680,
+                                                   'view': 'high top-down', 'detail': 'highly detailed', 'seed': int(os.environ.get('SEED0', 3000)) + i})
+            print('submitted', job)
+            jobs.append(job)
+        for i, job in enumerate(jobs):
+            fetch(job, os.path.join(out, 'shanmen_%d.png' % i))
     else:
         raise SystemExit('unknown mode')
 

@@ -1378,7 +1378,7 @@ async function mijingProgress(openid) {
 // 上北下南，按五行方位排布：中土山门、东木灵谷、西金万剑山、南火炎狱、北水北冥。设定见草案「世界地图方案」。
 // kind：home 回洞府 / trib 渡劫 / mijing 秘境（chapter）/ soon 还没有玩法（奇遇等后续开放）
 const MAP_REGIONS = [
-  { key: 'shanmen', name: '炼体宗山门', dir: '中 · 土', realm: 0, kind: 'home', desc: '宗门所在。洞府闭关、斗法台都在山门；宗门任务榜和藏经阁日后开放。' },
+  { key: 'shanmen', name: '炼体宗山门', dir: '中 · 土', realm: 0, kind: 'home', desc: '宗门所在。洞府、斗法台、藏经阁、告示栏都在山门里，回去走走。' },
   { key: 'wentian', name: '问天峰', dir: '山门主峰', realm: 0, kind: 'trib', desc: '峰顶天劫台。修为圆满、备好破境机缘，便来此渡劫。' },
   { key: 'lingu', name: '后山灵谷', dir: '东 · 木', realm: MIJING[1].realm, kind: 'mijing', chapter: 1, desc: '灵草遍地，木气最盛。秘境「后山灵谷」：赤鬃猪王。' },
   { key: 'beiming', name: '北冥寒潭', dir: '北 · 水', realm: MIJING[2].realm, kind: 'mijing', chapter: 2, desc: '潭底沉着北海龙宫的残殿。秘境「寒潭水府」：玄冰蛟。' },
@@ -1416,8 +1416,8 @@ async function xiuMap({ me }) {
   const rules = await rulesGet()
   const st = await stateOf(me._id)
   const status = realmCapped(st.total, st.realm_cap, rules.thresholds)
-  const [chances, prog, att, news] = await Promise.all([
-    chancesOf(me._id, now, st.cap_at), mijingProgress(me._id), mijingAttempts(me._id, rules, now), duelNews(me._id)
+  const [chances, prog, att, news, gear] = await Promise.all([
+    chancesOf(me._id, now, st.cap_at), mijingProgress(me._id), mijingAttempts(me._id, rules, now), duelNews(me._id), gearTotals(me._id)
   ])
   const trib = await tribInfo(me._id, st, status, rules, now, chances)
   // 奇遇（模块在调用时再加载，避免和 xiu-qiyu.js 互相 require）
@@ -1426,6 +1426,8 @@ async function xiuMap({ me }) {
     realm: status.realm, realmName: status.fullName,
     karma: qy.karma, title: qy.title, qiyuLeft: qy.left,
     art: Object.assign({}, MAP_ART, { url: MAP_ART.url + '?v=' + MAP_ART.v }),
+    // 山门场景里走动的小人：和洞府、战斗里同一个纸娃娃
+    look: lookOf(figureOf(st, me.gender), { outfitQ: Math.max(0, gear.bodyQ), weapon: gear.weaponQ >= 0 ? { type: 'sword', q: gear.weaponQ } : null }, st),
     regions: MAP_REGIONS.map(r => {
       const open = status.realm >= r.realm
       const out = { key: r.key, name: r.name, dir: r.dir, kind: r.kind, desc: r.desc, open, unlockName: REALMS[r.realm] }

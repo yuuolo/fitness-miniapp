@@ -49,7 +49,7 @@
     </block>
     <block wx:elif="{{sel.kind === 'home'}}">
       <view class="sh-acts">
-        <view class="btn" bindtap="goHome">回洞府</view>
+        <view class="btn main" bindtap="goHome">回山门</view>
         <view class="btn" bindtap="goDuel">斗法台<text wx:if="{{sel.duelNews}}" class="badge">{{sel.duelNews}}</text></view>
       </view>
     </block>

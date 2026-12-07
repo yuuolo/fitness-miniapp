@@ -1,0 +1,38 @@
+page { background: #15110d; height: 100%; overflow: hidden; }
+.wrap { position: fixed; left: 0; top: 0; right: 0; bottom: 0; }
+.scene { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.msg { position: absolute; z-index: 5; left: 0; right: 0; top: 40%; text-align: center; color: #b5a58c; font-size: 28rpx; }
+.hint { position: absolute; z-index: 5; left: 50%; top: 24rpx; transform: translateX(-50%); padding: 10rpx 26rpx; border-radius: 30rpx;
+  background: rgba(21, 17, 13, 0.78); color: #f4ead8; font-size: 24rpx; white-space: nowrap; pointer-events: none; }
+.near { position: absolute; z-index: 5; left: 50%; bottom: calc(60rpx + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  padding: 20rpx 44rpx; border: 2rpx solid #f2cf7a; border-radius: 40rpx; background: rgba(31, 26, 20, 0.92);
+  color: #ffe7a8; font-size: 30rpx; font-weight: bold; letter-spacing: 2rpx; white-space: nowrap;
+  box-shadow: 0 0 18rpx 2rpx rgba(242, 207, 122, 0.45); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 30rpx 6rpx rgba(242, 207, 122, 0.7); } }
+
+/* 面板（和地图页一个样子） */
+.mask { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 20; background: rgba(0, 0, 0, 0.35); display: flex; align-items: flex-end; }
+.sheet { width: 100%; box-sizing: border-box; padding: 32rpx 36rpx calc(40rpx + env(safe-area-inset-bottom)); background: #1f1a14;
+  border-top: 2rpx solid #c9a35a; border-radius: 20rpx 20rpx 0 0; color: #f4ead8; max-height: 75vh; overflow-y: auto; }
+.sh-top { display: flex; align-items: baseline; justify-content: space-between; }
+.sh-n { font-size: 36rpx; font-weight: bold; letter-spacing: 4rpx; }
+.sh-d { font-size: 24rpx; color: #b5a58c; }
+.sh-desc { margin-top: 16rpx; font-size: 27rpx; line-height: 1.7; color: #e8dcc6; }
+.sh-note { margin-top: 16rpx; font-size: 25rpx; line-height: 1.6; color: #b5a58c; }
+.sh-acts { display: flex; gap: 20rpx; margin-top: 28rpx; }
+.btn { flex: 1; padding: 20rpx 0; text-align: center; border: 2rpx solid #5fd3c0; border-radius: 8rpx; color: #5fd3c0; font-size: 28rpx; }
+.btn.main { background: #5fd3c0; color: #15110d; font-weight: bold; }
+.say { margin-top: 18rpx; font-size: 29rpx; line-height: 1.8; color: #e8dcc6; }
+.book { margin-top: 20rpx; border-top: 2rpx solid #3a3128; }
+.bk-row { display: flex; justify-content: space-between; padding: 16rpx 0; border-bottom: 2rpx solid #3a3128; font-size: 27rpx; }
+.bk-k { color: #b5a58c; }
+.bk-v { color: #f4ead8; }
+.bk-s { color: #8a8070; font-size: 23rpx; }
+.qy-list { margin-top: 20rpx; }
+.qy-row { display: flex; align-items: center; margin-bottom: 14rpx; padding: 20rpx 22rpx; border: 2rpx solid #ffcc66; border-radius: 8rpx; background: rgba(255, 204, 102, 0.08); }
+.qy-row.off { border-color: #4a443c; background: transparent; }
+.qy-k { padding: 2rpx 10rpx; border-radius: 6rpx; background: #ffcc66; color: #2a1c08; font-size: 20rpx; font-weight: bold; white-space: nowrap; }
+.qy-row.off .qy-k { background: #4a443c; color: #b5a58c; }
+.qy-n { flex: 1; margin-left: 16rpx; font-size: 28rpx; color: #f4ead8; }
+.qy-s { font-size: 23rpx; color: #ffcc66; }
+.qy-row.off .qy-s { color: #8a8070; }

@@ -101,7 +101,14 @@ Page({
   noop() {},
 
   // 面板里的按钮
-  goHome() { this.tapSound(); wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/xiu/xiu' }) }) },
+  // 回山门：从山门出来的就退回去（小人还站在山门口），不是的话换成山门页
+  goHome() {
+    this.tapSound()
+    const pages = getCurrentPages()
+    const prev = pages.length > 1 ? pages[pages.length - 2].route : ''
+    if (prev === 'pages/xiu/shanmen/shanmen') wx.navigateBack()
+    else wx.redirectTo({ url: '/pages/xiu/shanmen/shanmen?from=map' })
+  },
   goDuel() { this.tapSound(); this.setData({ sel: null }); wx.navigateTo({ url: '/pages/duel/duel' }) },
   goTrib() { this.tapSound(); this.setData({ sel: null }); wx.navigateTo({ url: '/pages/trib/trib' }) },
   goQiyu(e) {

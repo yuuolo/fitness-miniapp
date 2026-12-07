@@ -543,7 +543,7 @@ Page({
 
   goMap() {
     this.ui('ui_tap')
-    wx.navigateTo({ url: '/pages/xiu/map/map' })
+    wx.navigateTo({ url: '/pages/xiu/shanmen/shanmen' })
   },
 
   goMijing() {
