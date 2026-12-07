@@ -2,6 +2,9 @@
 // 洞府场景（像素风立绘 + 竖版背景，图片都放服务器）+ 境界进度 + 宗门周榜 / 修为明细 / 境界墙
 // 修为全部由服务端从训练和友圈打卡推导（lib/xiu.js），这里只展示。
 const api = require('../../utils/api')
+// 洞府声音：环境声（v=2 去掉了风声）和界面音都在 /xiu/audio/，由 scripts/gen-xiu-audio.js 合成
+const AMB_V = 2
+const UI_VOL = { ui_tap: 0.35, gain: 0.6, levelup: 0.7, look_pick: 0.4, look_save: 0.55, eyes: 0.28, mote: 0.12 }
 const features = require('../../utils/features')
 
 // 立绘、背景都是按同一像素比例画的：背景 288×512，人物 128×192，法相 256×256（单位：美术像素）
@@ -214,7 +217,7 @@ Page({
     try {
       try { wx.setInnerAudioOption && wx.setInnerAudioOption({ obeyMuteSwitch: true, mixWithOther: true }) } catch (e) {}
       const a = wx.createInnerAudioContext()
-      a.src = api.base() + '/xiu/audio/' + name + '.mp3?v=1'
+      a.src = api.base() + '/xiu/audio/' + name + '.mp3?v=' + AMB_V
       a.loop = true
       a.volume = 0.32
       a.play()
@@ -231,13 +234,50 @@ Page({
     const on = !this.ambOn()
     try { wx.setStorageSync('xiuSound', on ? 'on' : 'off') } catch (e) {}
     this.setData({ sndOn: on })
-    if (on) this.playAmb(); else this.stopAmb(true)
+    if (on) { this.playAmb(); this.ui('ui_tap') } else this.stopAmb(true)
+  },
+  // ---- 洞府界面音：点按钮、领灵石、突破、换形象、打坐睁眼、灵光点（声音开关关了就不响）----
+  ui(k) {
+    if (!this.ambOn()) return
+    const pool = this._ui || (this._ui = {})
+    let a = pool[k]
+    if (!a) {
+      try {
+        a = wx.createInnerAudioContext()
+        a.src = api.base() + '/xiu/audio/' + k + '.mp3?v=' + AMB_V
+        a.volume = UI_VOL[k] || 0.5
+        pool[k] = a
+      } catch (e) { return }
+    }
+    try { a.stop(); a.play() } catch (e) {}
+  },
+  uiDestroy() {
+    Object.keys(this._ui || {}).forEach(k => { try { this._ui[k].destroy() } catch (e) {} })
+    this._ui = {}
+  },
+  // 打坐：每 11 秒睁一次眼（停 1.3 秒），睁眼时一声轻磬；灵光点偶尔闪一声。由这里的定时器驱动，画面和声音对得上
+  startSeatLife() {
+    this.stopSeatLife()
+    const blink = () => {
+      this._eyeT = setTimeout(() => {
+        if (this.data.seat) { this.setData({ eyesOpen: true }); this.ui('eyes') }
+        this._eyeT = setTimeout(() => { this.setData({ eyesOpen: false }); blink() }, 1320)
+      }, 9680)
+    }
+    blink()
+    const mote = () => { this._moteT = setTimeout(() => { if (this.data.seat) this.ui('mote'); mote() }, 7000 + Math.random() * 6000) }
+    mote()
+  },
+  stopSeatLife() {
+    if (this._eyeT) { clearTimeout(this._eyeT); this._eyeT = null }
+    if (this._moteT) { clearTimeout(this._moteT); this._moteT = null }
   },
 
   onShow() {
     this.syncTabBar()
     this.setData({ sndOn: this.ambOn() })
     this.playAmb()
+    this.startSeatLife()
     this.load()
     // 闭关所得随时间涨：页面开着时每 2 分钟刷新一次
     if (this._idleTimer) clearInterval(this._idleTimer)
@@ -248,11 +288,14 @@ Page({
   onHide() {
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
     this.stopAmb(false)
+    this.stopSeatLife()
   },
 
   onUnload() {
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
     this.stopAmb(true)
+    this.stopSeatLife()
+    this.uiDestroy()
   },
 
   refreshIdle() {
@@ -269,8 +312,10 @@ Page({
       wx.showToast({ title: '闭关时间还短，过一会儿再来收', icon: 'none' })
       return
     }
+    this.ui('ui_tap')
     this.setData({ claiming: true })
     api.call('xiuIdleClaim', {}, { silent: true }).then(r => {
+      this.ui('gain')
       const parts = []
       if (r.xp) parts.push('修为 +' + r.xp)
       if (r.stones) parts.push('灵石 +' + r.stones)
@@ -340,6 +385,7 @@ Page({
   },
 
   tapTab(e) {
+    this.ui('ui_tap')
     const tab = e.currentTarget.dataset.t
     if (tab === this.data.tab) return
     this.setData({ tab })
@@ -347,6 +393,7 @@ Page({
   },
 
   moreLedger() {
+    this.ui('ui_tap')
     if (this.data.ledgerLoading || !this.data.ledgerMore) return
     const last = this.data.ledger[this.data.ledger.length - 1]
     if (!last) return
@@ -371,12 +418,13 @@ Page({
       luSeat: this.data.seat ? { url: this.data.seat.url, n: this.data.seat.n, w: Math.round(this.data.seat.w * 1.5), h: Math.round(this.data.seat.h * 1.5) } : null,
       luShow: false
     })
-    setTimeout(() => this.setData({ luShow: true }), 30)
+    setTimeout(() => { this.setData({ luShow: true }); this.ui('levelup') }, 30)
   },
 
   closeLevelUp() {
     const lu = this.data.levelUp
     if (!lu) return
+    this.ui('ui_tap')
     this.setData({ luShow: false })
     setTimeout(() => this.setData({ levelUp: null }), 260)
     api.call('xiuSeen', { level: lu.to }, { silent: true }).catch(() => {})
@@ -388,6 +436,7 @@ Page({
   // 前 3 次免费，之后每次收灵石（服务端算）；预览小图在 /xiu/char/preview/<体型>_<发型>.png
   pickFigure() {
     const lk = this.data.look || { figure: this.data.figure, hair: 'topknot', freeLeft: 3, cost: 0, hairs: [] }
+    this.ui('ui_tap')
     this.setLk(lk.figure, lk.hair)
   },
   setLk(figure, hair) {
@@ -402,15 +451,16 @@ Page({
       }
     })
   },
-  lkFig(e) { this.setLk(e.currentTarget.dataset.v, this.data.lk.hair) },
-  lkHair(e) { this.setLk(this.data.lk.figure, e.currentTarget.dataset.v) },
-  lkClose() { this.setData({ lk: null }) },
+  lkFig(e) { this.ui('look_pick'); this.setLk(e.currentTarget.dataset.v, this.data.lk.hair) },
+  lkHair(e) { this.ui('look_pick'); this.setLk(this.data.lk.figure, e.currentTarget.dataset.v) },
+  lkClose() { this.ui('ui_tap'); this.setData({ lk: null }) },
   lkSave() {
     const lk = this.data.lk
     const look = this.data.look || {}
     if (!lk || !lk.changed) { this.setData({ lk: null }); return }
     const go = () => api.call('xiuFigure', { figure: lk.figure, hair: lk.hair }, { loading: '换装中' }).then(r => {
       this.setData({ lk: null })
+      this.ui('look_save')
       if (r && r.charged) wx.showToast({ title: '灵石 -' + r.charged, icon: 'none' })
       this.load()
     })
@@ -423,26 +473,32 @@ Page({
 
   // ---------- 跳转 ----------
   goPost() {
+    this.ui('ui_tap')
     wx.navigateTo({ url: '/pages/moments/post/post' })
   },
 
   goBag() {
+    this.ui('ui_tap')
     wx.navigateTo({ url: '/pages/bag/bag' })
   },
 
   goDuel() {
+    this.ui('ui_tap')
     wx.navigateTo({ url: '/pages/duel/duel' })
   },
 
   goMijing() {
+    this.ui('ui_tap')
     wx.navigateTo({ url: '/pages/mijing/mijing' })
   },
 
   goSpells() {
+    this.ui('ui_tap')
     wx.navigateTo({ url: '/pages/spells/spells' })
   },
 
   goTrib() {
+    this.ui('ui_tap')
     wx.navigateTo({ url: '/pages/trib/trib' })
   },
 

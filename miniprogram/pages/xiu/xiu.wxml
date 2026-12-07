@@ -38,7 +38,7 @@
     <view wx:if="{{seat}}" class="seat-shadow" style="left:{{seat.shadow.left}}rpx;top:{{seat.shadow.top}}rpx;width:{{seat.shadow.w}}rpx;height:{{seat.shadow.h}}rpx"></view>
     <view wx:if="{{seat}}" class="hero seat-float" style="left:{{seat.left}}rpx;top:{{seat.top}}rpx;width:{{seat.w}}rpx;height:{{seat.h}}rpx">
       <view class="seat-box" style="width:{{seat.w}}rpx;height:{{seat.h}}rpx">
-        <view class="eyes">
+        <view class="eyes-js {{eyesOpen ? 'open' : ''}}">
           <image class="spr-img seat-img px" src="{{seat.url}}" style="width:{{seat.w * seat.n}}rpx;height:{{seat.h * 2}}rpx" />
         </view>
       </view>
