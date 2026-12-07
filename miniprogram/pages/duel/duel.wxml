@@ -29,7 +29,7 @@
       <image wx:if="{{item.avatar}}" class="av" src="{{item.avatar}}" mode="aspectFill" />
       <view wx:else class="av av-t">{{item.initial}}</view>
       <view class="who">
-        <view class="nm">{{item.name}}</view>
+        <view class="nm">{{item.name}}<text wx:if="{{item.title}}" class="ttl">{{item.title}}</text></view>
         <view class="sub">{{item.realmName}} · <text class="el" style="background:{{item.color}}">{{item.elem || '无'}}</text>
           <text wx:if="{{item.edge === 'good'}}" class="tag good">你克它</text>
           <text wx:if="{{item.edge === 'bad'}}" class="tag bad">它克你</text>
@@ -47,7 +47,7 @@
       <image wx:if="{{item.avatar}}" class="av" src="{{item.avatar}}" mode="aspectFill" />
       <view wx:else class="av av-t">{{item.initial}}</view>
       <view class="who">
-        <view class="nm">{{item.name}}<text wx:if="{{item.isMe}}" class="me-tag">我</text></view>
+        <view class="nm">{{item.name}}<text wx:if="{{item.title}}" class="ttl">{{item.title}}</text><text wx:if="{{item.isMe}}" class="me-tag">我</text></view>
         <view class="sub">{{item.realmName}} · <text class="el" style="background:{{item.color}}">{{item.elem || '无'}}</text> · 胜 {{item.wins}} · 守住 {{item.defends}}</view>
       </view>
     </view>

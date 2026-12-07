@@ -6,7 +6,8 @@
 const url = process.env.DATABASE_URL || ''
 const dbName = (url.match(/\/([^/?]+)(\?|$)/) || [])[1] || ''
 
-const PRODUCTION_NAMES = ['gym', 'postgres', '']
+// gym_staging：体验服的库（2026-12-07 曾有测试少带了库地址，跑到它上面把会员清掉了）
+const PRODUCTION_NAMES = ['gym', 'gym_staging', 'postgres', '']
 
 if (PRODUCTION_NAMES.includes(dbName)) {
   console.error('')

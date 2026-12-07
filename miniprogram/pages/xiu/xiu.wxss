@@ -372,3 +372,7 @@ page {
 /* 出关游历：洞府去世界地图的主入口 */
 .sa.sa-map { border-color: #ffcc66; color: #ffcc66; font-weight: bold; position: relative; }
 .sa.sa-map .news { position: absolute; right: -10rpx; top: -12rpx; min-width: 30rpx; padding: 0 8rpx; border-radius: 16rpx; background: #e5533d; color: #fff; font-size: 18rpx; line-height: 30rpx; text-align: center; }
+
+.rp-title { color: #ffcc66; }
+.sa.sa-map .qy-tag { position: absolute; left: 50%; top: -30rpx; transform: translateX(-50%); padding: 0 12rpx; border-radius: 16rpx; background: #ffcc66; color: #2a1c08; font-size: 18rpx; line-height: 30rpx; white-space: nowrap; animation: qy-bob 1.2s ease-in-out infinite; }
+@keyframes qy-bob { 50% { transform: translate(-50%, -6rpx); } }

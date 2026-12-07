@@ -366,6 +366,8 @@ Page({
         trib: r.trib || null,
         canPractice: !!r.canPractice,
         duelNews: r.duelNews || 0,
+        qiyuReady: r.qiyuReady || 0,
+        karmaTitle: r.karmaTitle || '',
         body: r.body ? Object.assign({}, r.body, { atkAll: r.body.atkPct + r.body.gradePct, hpAll: r.body.hpPct + r.body.gradePct }) : null
       })
       this.seatLook = r.seat || null

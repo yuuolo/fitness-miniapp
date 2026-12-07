@@ -59,7 +59,7 @@
     <view wx:if="{{status}}" class="realm-panel">
       <view class="rp-top">
         <view>
-          <view class="rp-sect">炼体宗 · 我的境界</view>
+          <view class="rp-sect">炼体宗 · 我的境界<text wx:if="{{karmaTitle}}" class="rp-title"> · {{karmaTitle}}</text></view>
           <view class="rp-name">{{status.name}}<text wx:if="{{status.layerName}}" class="rp-layer">{{status.layerName}}</text></view>
         </view>
         <view class="rp-xp">
@@ -107,7 +107,7 @@
       <!-- 教练 / 管理员：随时进渡劫页试炼（不扣次数、不结算） -->
       <view wx:if="{{canPractice && !(trib && trib.xpReady)}}" class="sa" bindtap="goTrib">试炼渡劫</view>
       <!-- 秘境、斗法台、渡劫都在地图上 -->
-      <view class="sa sa-map" bindtap="goMap">出关游历<text wx:if="{{duelNews}}" class="news">{{duelNews}}</text></view>
+      <view class="sa sa-map" bindtap="goMap">出关游历<text wx:if="{{duelNews}}" class="news">{{duelNews}}</text><text wx:if="{{qiyuReady}}" class="qy-tag">奇遇 {{qiyuReady}}</text></view>
     </view>
   </view>
 

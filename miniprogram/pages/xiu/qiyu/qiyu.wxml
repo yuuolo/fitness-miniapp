@@ -1,0 +1,65 @@
+<!-- 炼体宗 · 奇遇 -->
+<view class="page-qy" bindtap="showAll">
+  <view wx:if="{{crop}}" class="hero" style="height:{{crop.boxH}}rpx">
+    <image class="hero-img px" src="{{crop.url}}" style="width:{{crop.w}}rpx;height:{{crop.h}}rpx;left:{{crop.left}}rpx;top:{{crop.top}}rpx" />
+    <view class="hero-fade"></view>
+    <view class="hero-t">
+      <text class="h-region">{{v.regionName}}</text>
+      <text class="h-title">{{v.title}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{err}}" class="msg">{{err}}</view>
+  <view wx:elif="{{!loaded}}" class="msg">……</view>
+  <block wx:else>
+    <!-- 这一幕 -->
+    <view wx:if="{{v.scene}}" class="scene">
+      <view class="sc-t">{{v.scene.title}}</view>
+      <view wx:if="{{v.npc}}" class="npc">{{v.npc.name}} · {{v.npc.title}}<text class="rel r-{{v.npc.rel >= 20 ? 'good' : (v.npc.rel <= -20 ? 'bad' : 'mid')}}">{{v.npc.relName}}</text></view>
+      <view wx:for="{{v.scene.lines}}" wx:key="index" wx:if="{{index < shown}}" class="line">{{item}}</view>
+    </view>
+
+    <!-- 有一仗没打 -->
+    <view wx:if="{{v.fight && !result}}" class="fight">
+      <view class="f-t">{{v.fight.title}} · {{v.fight.foe}}</view>
+      <view class="f-s">本命五行「{{v.fight.elem}}」。打赢打输，故事都会往下走。</view>
+      <view class="btn main" catchtap="goFight">去迎战</view>
+    </view>
+
+    <!-- 选项 -->
+    <view wx:if="{{!result && v.choices && v.choices.length && shown >= v.scene.lines.length}}" class="choices">
+      <view wx:for="{{v.choices}}" wx:key="i" class="ch {{item.ok ? '' : 'off'}} {{picked === item.i ? 'busy' : ''}}" data-i="{{item.i}}" catchtap="choose">
+        <view class="ch-l">{{item.fight ? '⚔ ' : ''}}{{item.label}}</view>
+        <view wx:if="{{!item.ok}}" class="ch-why">{{item.why}}</view>
+      </view>
+      <view wx:if="{{!v.playable}}" class="note">今天的 3 次奇遇用完了，明天再来。</view>
+    </view>
+
+    <!-- 结果 -->
+    <view wx:if="{{result}}" class="result">
+      <view wx:if="{{result.choice}}" class="r-choice">「{{result.choice}}」<text wx:if="{{result.win === true}}" class="win">胜</text><text wx:elif="{{result.win === false}}" class="lose">负</text></view>
+      <view wx:for="{{result.lines}}" wx:key="index" class="line r-line">{{item}}</view>
+      <view wx:if="{{result.gains && result.gains.length}}" class="gains">
+        <text wx:for="{{result.gains}}" wx:key="index" class="gain {{item.neg ? 'neg' : ''}}">{{item.t}}</text>
+      </view>
+      <view wx:if="{{result.ending}}" class="ending">结局 · {{result.ending.name}}</view>
+      <view wx:elif="{{result.state === 'wait'}}" class="note">{{result.hint}}</view>
+      <view class="acts">
+        <view wx:if="{{result.cont}}" class="btn main" catchtap="goOn">继续</view>
+        <view wx:if="{{result.hasItem}}" class="btn" catchtap="goBag">去储物袋</view>
+        <view class="btn {{result.cont ? '' : 'main'}}" catchtap="goMap">回地图</view>
+      </view>
+    </view>
+
+    <!-- 等下一节 -->
+    <view wx:if="{{!v.scene && !result}}" class="result">
+      <view class="note">{{v.state === 'done' ? '这段奇遇已经结束了。' : '下一节还没到：隔几天、再练一次就能继续。'}}</view>
+      <view class="acts"><view class="btn main" catchtap="goMap">回地图</view></view>
+    </view>
+
+    <view class="foot">
+      <text>善恶 {{v.karma > 0 ? '+' : ''}}{{v.karma}}<text wx:if="{{v.title}}"> · {{v.title}}</text></text>
+      <text>今日奇遇还剩 {{v.left}} 次</text>
+    </view>
+  </block>
+</view>

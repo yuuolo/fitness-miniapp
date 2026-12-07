@@ -3,6 +3,7 @@
 // 秘境（?mode=mijing&chapter=1）：看章节与今日次数 → 领票（xiuMijingStart）→ 首通剧情 → 5 层（顿悟 / 奇遇三选一由页面弹卡）
 //   → 结算三星与奖励（xiuMijingFinish）
 // 斗法（?mode=duel&target=<pid>）：看对手 → 领票（xiuDuelStart）→ 打分身 → 结算换位与灵石（xiuDuelFinish）
+// 奇遇里的一仗（?mode=qiyu&key=<链>）：和斗法同一套打法，对手是 NPC；领参数 xiuQiyuFightStart，结算 xiuQiyuFightFinish，回奇遇页看结果
 // 战斗由 arena.js 在 canvas 上跑。中途退出按失败结算。
 const api = require('../../utils/api')
 const { createArena, SPELL_DEF, sceneImages } = require('./arena')
@@ -88,7 +89,9 @@ Page({
   onLoad(query) {
     this.query = query || {}
     this.MJ = this.query.mode === 'mijing'
-    this.DUEL = this.query.mode === 'duel'
+    this.QIYU = this.query.mode === 'qiyu'
+    this.DUEL = this.query.mode === 'duel' || this.QIYU
+    this.qkey = String(this.query.key || '')
     this.chapter = Number(this.query.chapter) || 1
     this.target = String(this.query.target || '')
     this.setData({ mode: this.MJ ? 'mijing' : (this.DUEL ? 'duel' : 'trib') })
@@ -172,7 +175,16 @@ Page({
     }, err => this.setData({ err: err.message || '读取失败' }))
   },
 
+  // 奇遇：看看要打谁
+  loadQiyu() {
+    return api.call('xiuQiyu', { key: this.qkey }, { silent: true }).then(r => {
+      if (!r.fight) { this.setData({ err: '这一仗已经打完了' }); return }
+      this.setData({ info: { duel: true, qiyu: true, oppName: r.fight.foe, realmName: r.fight.title, elem: r.fight.elem, title: r.title, ready: true } })
+    }, err => this.setData({ err: err.message || '读取失败' }))
+  },
+
   loadInfo() {
+    if (this.QIYU) return this.loadQiyu()
     if (this.MJ) return this.loadMijing()
     if (this.DUEL) return this.loadDuel()
     const demo = isDevelop() && Number(this.query.demo)
@@ -227,6 +239,7 @@ Page({
       this.settled = true
       const hud = this.data.hud || {}
       if (this.MJ) api.call('xiuMijingFinish', { id: this.ticket.id, win: false, ms: 0, floor: hud.floor || 0, loot: hud.loot || 0, chest: !!hud.chest }, { silent: true }).catch(() => {})
+      else if (this.QIYU) api.call('xiuQiyuFightFinish', { key: this.qkey, win: false, ms: 0 }, { silent: true }).catch(() => {})
       else if (this.DUEL) api.call('xiuDuelFinish', { id: this.ticket.id, win: false, ms: 0 }, { silent: true }).catch(() => {})
       else api.call('xiuTribFinish', { id: this.ticket.id, win: false, ms: 0 }, { silent: true }).catch(() => {})
     }
@@ -368,7 +381,7 @@ Page({
     if (this.data.stage === 'fight') {
       wx.showModal({
         title: this.MJ ? '离开秘境？' : (this.DUEL ? '认输离开？' : '放弃渡劫？'),
-        content: this.MJ || this.DUEL ? '中途离开按失败结算，这次的次数不退，确定吗？' : '中途离开按渡劫失败处理（不掉修为），确定吗？',
+        content: this.QIYU ? '中途离开按输了算，故事会照输了往下走，确定吗？' : (this.MJ || this.DUEL ? '中途离开按失败结算，这次的次数不退，确定吗？' : '中途离开按渡劫失败处理（不掉修为），确定吗？'),
         confirmText: '放弃',
         confirmColor: '#E05A4E',
         success: r => { if (r.confirm) wx.navigateBack() }
@@ -385,7 +398,8 @@ Page({
     this.setData({ stage: 'loading' })
     const demo = isDevelop() && (this.MJ || this.DUEL ? !!this.query.demo : Number(this.query.demo))
     let ticket
-    if (this.DUEL) ticket = demo ? Promise.resolve(this.duelDemoParams()) : api.call('xiuDuelStart', { target: this.target }, { silent: true })
+    if (this.QIYU) ticket = api.call('xiuQiyuFightStart', { key: this.qkey }, { silent: true })
+    else if (this.DUEL) ticket = demo ? Promise.resolve(this.duelDemoParams()) : api.call('xiuDuelStart', { target: this.target }, { silent: true })
     else if (this.MJ) ticket = demo ? Promise.resolve(this.mjDemoParams(this.chapter)) : api.call('xiuMijingStart', { chapter: this.chapter }, { silent: true })
     else ticket = demo ? Promise.resolve(this.demoParams(demo === 3 ? 3 : 2)) : api.call('xiuTribStart', {}, { silent: true })
     ticket.then(params => {
@@ -607,6 +621,14 @@ Page({
 
   endDuel(res) {
     const name = (this.ticket.opp && this.ticket.opp.name) || '分身'
+    if (this.QIYU) {
+      api.call('xiuQiyuFightFinish', { key: this.qkey, win: !!res.win, ms: res.ms }, { silent: true }).then(r => {
+        this.setData({ stage: 'result', result: { qiyu: true, win: !!r.win, oppName: name, note: r.note || '', lines: (r.result && r.result.lines) || [], gains: (r.result && r.result.gains) || [], ending: r.ending || null, hpPct: res.hpPct, oppHpPct: res.oppHpPct } })
+      }, err => {
+        this.setData({ stage: 'result', result: { qiyu: true, win: false, oppName: name, note: err.message || '结算失败', lines: [], gains: [] } })
+      })
+      return
+    }
     if (!this.ticket.id) {
       this.setData({ stage: 'result', result: { duel: true, win: !!res.win, oppName: name, rewards: { stones: 0 }, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, hpPct: res.hpPct, oppHpPct: res.oppHpPct } })
       return

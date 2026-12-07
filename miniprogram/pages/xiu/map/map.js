@@ -45,7 +45,9 @@ Page({
           spot: { left: px(s.x), top: px(s.y), w: px(s.w), h: px(s.h) },
           cloud: { left: px(s.x + s.w / 2 - cw / 2), top: px(s.y + s.h / 2 - ch / 2), w: px(cw), h: px(ch) },
           label: { left: px(s.lx), top: px(s.ly) },
-          hot: (g.kind === 'trib' && g.trib && g.trib.xpReady) || (g.key === 'shanmen' && g.duelNews > 0)
+          hot: (g.kind === 'trib' && g.trib && g.trib.xpReady) || (g.key === 'shanmen' && g.duelNews > 0),
+          // 这里有能玩的奇遇：名字牌上冒一个「奇」
+          qiyu: (g.events || []).some(x => x.playable)
         })
       })
       this.setData({
@@ -53,8 +55,13 @@ Page({
         map: { w: 750, h: px(art.h), url: abs(art.url) },
         regions,
         realmName: r.realmName || '',
-        mijingLeft: r.mijingLeft || 0
+        mijingLeft: r.mijingLeft || 0,
+        karma: r.karma || 0,
+        karmaTitle: r.title || '',
+        qiyuLeft: r.qiyuLeft || 0
       })
+      // 面板开着时（从奇遇回来）刷新里面的奇遇
+      if (this.data.sel) this.setData({ sel: regions.find(g => g.key === this.data.sel.key) || null })
       // 第一次进来：把山门滚到屏幕中间
       if (this._first) {
         this._first = false
@@ -97,6 +104,15 @@ Page({
   goHome() { this.tapSound(); wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/xiu/xiu' }) }) },
   goDuel() { this.tapSound(); this.setData({ sel: null }); wx.navigateTo({ url: '/pages/duel/duel' }) },
   goTrib() { this.tapSound(); this.setData({ sel: null }); wx.navigateTo({ url: '/pages/trib/trib' }) },
+  goQiyu(e) {
+    const k = e.currentTarget.dataset.k
+    const ev = (this.data.sel && this.data.sel.events || []).find(x => x.key === k)
+    if (!ev) return
+    if (!ev.playable) { wx.showToast({ title: ev.hint || '今天的奇遇用完了，明天再来', icon: 'none' }); return }
+    this.tapSound()
+    wx.navigateTo({ url: '/pages/xiu/qiyu/qiyu?key=' + encodeURIComponent(k) })
+  },
+
   goMijing() {
     const g = this.data.sel
     if (!g || !g.chapter) return

@@ -51,7 +51,8 @@ const SOURCE_NAMES = {
   competition: '参加竞赛',
   like_give: '给同门点赞',
   like_get: '打卡被点赞',
-  idle: '洞府闭关'
+  idle: '洞府闭关',
+  qiyu: '奇遇'
 }
 
 // 数值草案（2026-12 设定与数值草案「修为来源与换算」「境界划分」），全部可在管理页调整
@@ -1381,8 +1382,8 @@ const MAP_REGIONS = [
   { key: 'wentian', name: '问天峰', dir: '山门主峰', realm: 0, kind: 'trib', desc: '峰顶天劫台。修为圆满、备好破境机缘，便来此渡劫。' },
   { key: 'lingu', name: '后山灵谷', dir: '东 · 木', realm: MIJING[1].realm, kind: 'mijing', chapter: 1, desc: '灵草遍地，木气最盛。秘境「后山灵谷」：赤鬃猪王。' },
   { key: 'beiming', name: '北冥寒潭', dir: '北 · 水', realm: MIJING[2].realm, kind: 'mijing', chapter: 2, desc: '潭底沉着北海龙宫的残殿。秘境「寒潭水府」：玄冰蛟。' },
-  { key: 'wanjian', name: '万剑山', dir: '西 · 金', realm: 1, kind: 'soon', desc: '古剑插满山岩，剑修由此入门。日后练力量、练腿，这里会冒出奇遇。' },
-  { key: 'luoxia', name: '落霞古道', dir: '西南', realm: 1, kind: 'soon', desc: '散修往来的古道，常有劫修拦路。日后跑步、骑车、走路，这里会冒出奇遇。' },
+  { key: 'wanjian', name: '万剑山', dir: '西 · 金', realm: 1, kind: 'soon', desc: '古剑插满山岩，剑修由此入门。练力量的日子，这里多半会冒出奇遇。' },
+  { key: 'luoxia', name: '落霞古道', dir: '西南', realm: 1, kind: 'soon', desc: '散修往来的古道，常有劫修拦路。跑步、骑车、走路的日子，这里多半会冒出奇遇。' },
   { key: 'zixiao', name: '紫霄峰', dir: '东北', realm: 2, kind: 'soon', desc: '云海之上的静修之地。日后拉伸、练瑜伽，这里会有顿悟与心魔。' },
   { key: 'fangshi', name: '青石坊市', dir: '南 · 山脚', realm: 1, kind: 'soon', desc: '山脚下的坊市。日后可在这里和商人、同门交易。' },
   { key: 'yanyu', name: '炎狱火山', dir: '南疆 · 火', realm: 3, kind: 'soon', desc: '第三处秘境将在这里开启；丹鼎阁也在火山脚下。' },
@@ -1419,8 +1420,11 @@ async function xiuMap({ me }) {
     chancesOf(me._id, now, st.cap_at), mijingProgress(me._id), mijingAttempts(me._id, rules, now), duelNews(me._id)
   ])
   const trib = await tribInfo(me._id, st, status, rules, now, chances)
+  // 奇遇（模块在调用时再加载，避免和 xiu-qiyu.js 互相 require）
+  const qy = await require('./xiu-qiyu').internal.summary(me, now, { st, realm: status.realm })
   return {
     realm: status.realm, realmName: status.fullName,
+    karma: qy.karma, title: qy.title, qiyuLeft: qy.left,
     art: Object.assign({}, MAP_ART, { url: MAP_ART.url + '?v=' + MAP_ART.v }),
     regions: MAP_REGIONS.map(r => {
       const open = status.realm >= r.realm
@@ -1433,6 +1437,7 @@ async function xiuMap({ me }) {
       }
       if (r.key === 'shanmen') out.duelNews = news || 0
       if (r.kind === 'trib') out.trib = trib ? { name: trib.name, xpReady: !!trib.xpReady, ready: !!trib.ready } : null
+      out.events = qy.list.filter(e => e.region === r.key)
       return out
     }),
     mijingLeft: att.left
@@ -1696,7 +1701,7 @@ async function duelAttempts(openid, rules, now) {
 
 async function ladderRows(rules) {
   const rows = (await query(
-    `select l.*, s.total, s.realm_cap, s.loadout, s.figure, m.nick_name, m.phone, m.avatar, m.gender
+    `select l.*, s.total, s.realm_cap, s.loadout, s.figure, s.karma, m.nick_name, m.phone, m.avatar, m.gender
        from xiu_ladder l join xiu_state s on s.openid = l.openid join members m on m.openid = l.openid
       order by l.rank asc`)).rows
   return rows.map(r => {
@@ -1708,6 +1713,7 @@ async function ladderRows(rules) {
       daohao: r.daohao, realm: realm.realm, realmName: realm.fullName,
       avatar: /^https:\/\//.test(r.avatar || '') ? r.avatar : '',
       elem: mainElem(loadout), wins: r.wins, losses: r.losses, defends: r.defends,
+      title: require('./xiu-qiyu').internal.titleOf(r.karma),
       defSeenAt: Number(r.def_seen_at) || 0,
       raw: r
     }
@@ -1715,7 +1721,7 @@ async function ladderRows(rules) {
 }
 
 function publicRow(x, meId) {
-  return { pid: x.pid, rank: x.rank, name: x.name, realmName: x.realmName, avatar: x.avatar, elem: x.elem, wins: x.wins, defends: x.defends, isMe: x.openid === meId }
+  return { pid: x.pid, rank: x.rank, name: x.name, title: x.title || '', realmName: x.realmName, avatar: x.avatar, elem: x.elem, wins: x.wins, defends: x.defends, isMe: x.openid === meId }
 }
 
 async function defenseLog(openid, limit) {
@@ -1959,6 +1965,10 @@ async function xiuMe({ me, data }) {
     out.canPractice = true
     out.practiceFull = isStaff(me)
     out.duelNews = await duelNews(me._id)
+    const qy = await require('./xiu-qiyu').internal.summary(me, now, { st, realm: status.realm })
+    out.qiyuReady = qy.ready
+    out.karma = qy.karma
+    out.karmaTitle = qy.title
   }
   return out
 }
@@ -2130,6 +2140,6 @@ module.exports = {
   internal: {
     REALMS, LAYERS, MAX_LEVEL, DEFAULT_RULES, SOURCE_NAMES,
     rulesGet, rulesSet, rulesDescribe, normalizeRules, checkinValue, checkinNote, realmOf, levelName, mondayOf,
-    computeEntries, syncMembers, bodyStatsOf, BODY_STD, MAP_REGIONS, MAP_ART, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
+    computeEntries, syncMembers, bodyStatsOf, bodyLatest, needBody, stateOf, artOf, lookOf, figureOf, grantItem, itemView, ART_VERSION, BODY_STD, MAP_REGIONS, MAP_ART, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
   }
 }

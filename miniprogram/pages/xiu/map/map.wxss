@@ -40,3 +40,19 @@ page { background: #15110d; }
 .btn { flex: 1; padding: 20rpx 0; text-align: center; border: 2rpx solid #5fd3c0; border-radius: 8rpx; color: #5fd3c0; font-size: 28rpx; }
 .btn.main { background: #5fd3c0; color: #15110d; font-weight: bold; }
 .btn .badge { vertical-align: middle; }
+
+/* 奇遇 */
+.qy-dot { position: absolute; right: -18rpx; top: -18rpx; width: 34rpx; height: 34rpx; line-height: 34rpx; text-align: center; border-radius: 50%;
+  background: #ffcc66; color: #2a1c08; font-size: 20rpx; font-weight: bold; box-shadow: 0 0 12rpx 2rpx rgba(255, 204, 102, 0.8); animation: bob 1.2s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-6rpx); } }
+.strip { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: space-between; padding: 16rpx 30rpx calc(16rpx + env(safe-area-inset-bottom));
+  background: rgba(21, 17, 13, 0.9); border-top: 2rpx solid #3a3128; font-size: 23rpx; color: #b5a58c; }
+.page-map { padding-bottom: calc(80rpx + env(safe-area-inset-bottom)); }
+.qy-list { margin-top: 20rpx; }
+.qy-row { display: flex; align-items: center; margin-bottom: 14rpx; padding: 20rpx 22rpx; border: 2rpx solid #ffcc66; border-radius: 8rpx; background: rgba(255, 204, 102, 0.08); }
+.qy-row.off { border-color: #4a443c; background: transparent; }
+.qy-k { padding: 2rpx 10rpx; border-radius: 6rpx; background: #ffcc66; color: #2a1c08; font-size: 20rpx; font-weight: bold; }
+.qy-row.off .qy-k { background: #4a443c; color: #b5a58c; }
+.qy-n { flex: 1; margin-left: 16rpx; font-size: 28rpx; color: #f4ead8; }
+.qy-s { font-size: 23rpx; color: #ffcc66; }
+.qy-row.off .qy-s { color: #8a8070; }

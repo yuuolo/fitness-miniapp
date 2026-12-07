@@ -581,3 +581,42 @@ create index if not exists idx_media_prints_moment on media_prints (moment_id) w
 alter table moments add column if not exists visibility text not null default 'all';
 -- 2026-12 兵器改名：寒霜剑 → 青霜剑（和紫电剑凑成《滕王阁序》「紫电青霜」）；幂等，只动兵器栏
 update xiu_items set name = '青霜剑' where slot = 'weapon' and name = '寒霜剑';
+
+-- 奇遇（文字修仙第一期试水）：善恶值、五个势力声望；事件链进度；每次奇遇的记录；NPC 记忆
+alter table xiu_state add column if not exists karma int not null default 0;
+alter table xiu_state add column if not exists rep jsonb not null default '{}'::jsonb;
+create table if not exists xiu_event_runs (
+  openid     text not null,
+  chain      text not null,
+  scene      text not null default '',
+  status     text not null default 'active',     -- active 进行中 / fight 有一仗没打 / done 已结局
+  ready_date text not null default '',           -- 这天起下一节可以继续
+  need_train boolean not null default false,     -- 还要在 last_date 之后再练一次
+  cont       boolean not null default false,     -- 当场接着演的下一幕（不占当天次数）
+  last_date  text not null default '',
+  ending     text not null default '',
+  last       jsonb not null default '{}'::jsonb, -- 上一步的结果文字，页面回来时接着展示
+  fight      jsonb not null default '{}'::jsonb, -- 待打的仗：场景、选项、对手、战斗参数、开打时间
+  started_at bigint not null default 0,
+  updated_at bigint not null default 0,
+  primary key (openid, chain)
+);
+create table if not exists xiu_event_log (
+  id         text primary key,
+  openid     text not null,
+  chain      text not null,
+  scene      text not null default '',
+  choice     int  not null default 0,
+  cont       boolean not null default false,
+  date       text not null,
+  created_at bigint not null default 0
+);
+create index if not exists idx_xiu_event_log_member on xiu_event_log (openid, date);
+create table if not exists xiu_npc (
+  openid     text not null,
+  npc        text not null,
+  rel        int  not null default 0,             -- 好感 -100~100
+  marks      jsonb not null default '[]'::jsonb,  -- 记住的事：救过他、抢过他……
+  updated_at bigint not null default 0,
+  primary key (openid, npc)
+);

@@ -13,11 +13,16 @@
     <view wx:for="{{regions}}" wx:key="key" class="lbl {{item.open ? '' : 'locked'}} {{item.hot ? 'hot' : ''}} k-{{item.kind}}" data-k="{{item.key}}" bindtap="tapRegion"
       style="left:{{item.label.left}}rpx;top:{{item.label.top}}rpx">
       <text class="lbl-n">{{item.name}}</text>
+      <text wx:if="{{item.qiyu}}" class="qy-dot">奇</text>
       <text wx:if="{{!item.open}}" class="lbl-s">{{item.unlockName}}开放</text>
       <text wx:elif="{{item.kind === 'trib' && item.trib && item.trib.xpReady}}" class="lbl-s">⚡ 可渡劫</text>
       <text wx:elif="{{item.kind === 'mijing'}}" class="lbl-s">秘境{{item.cleared ? ' · 已通关' : ''}}</text>
       <text wx:elif="{{item.key === 'shanmen'}}" class="lbl-s">洞府 · 斗法台<text wx:if="{{item.duelNews}}" class="badge">{{item.duelNews}}</text></text>
     </view>
+  </view>
+  <view wx:if="{{map}}" class="strip">
+    <text>善恶 {{karma > 0 ? '+' : ''}}{{karma}}<text wx:if="{{karmaTitle}}"> · {{karmaTitle}}</text></text>
+    <text>今日奇遇还剩 {{qiyuLeft}} 次</text>
   </view>
   <view wx:elif="{{err}}" class="msg">{{err}}</view>
   <view wx:else class="msg">展开地图…</view>
@@ -31,6 +36,14 @@
       <text class="sh-d">{{sel.dir}}</text>
     </view>
     <view class="sh-desc">{{sel.desc}}</view>
+    <!-- 这里的奇遇 -->
+    <view wx:if="{{sel.open && sel.events && sel.events.length}}" class="qy-list">
+      <view wx:for="{{sel.events}}" wx:key="key" class="qy-row {{item.playable ? '' : 'off'}}" data-k="{{item.key}}" bindtap="goQiyu">
+        <text class="qy-k">奇遇</text>
+        <text class="qy-n">{{item.title}}</text>
+        <text class="qy-s">{{item.state === 'fight' ? '有一仗要打 ›' : (item.state === 'wait' ? item.hint : (item.playable ? (item.state === 'new' ? '前往 ›' : '继续 ›') : '明天再来'))}}</text>
+      </view>
+    </view>
     <block wx:if="{{!sel.open}}">
       <view class="sh-note">云雾遮山，到{{sel.unlockName}}才能前往。</view>
     </block>
@@ -48,8 +61,8 @@
       <view class="sh-note">今天还能进 {{mijingLeft}} 次秘境{{sel.cleared ? '；已通关，再打可得法宝' : ''}}。</view>
       <view class="sh-acts"><view class="btn main" bindtap="goMijing">进入秘境</view></view>
     </block>
-    <block wx:else>
-      <view class="sh-note">这里的奇遇即将开放。</view>
+    <block wx:elif="{{!sel.events || !sel.events.length}}">
+      <view class="sh-note">今天这里没有奇遇。打过卡的日子，各处会冒出奇遇。</view>
     </block>
   </view>
 </view>

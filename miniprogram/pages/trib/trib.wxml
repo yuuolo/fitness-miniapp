@@ -68,7 +68,17 @@
 
   <!-- 开始前：渡劫条件 / 秘境章节 -->
   <view wx:if="{{stage === 'intro' || stage === 'loading'}}" class="panel col" catchtouchmove="noop">
-    <view wx:if="{{info && info.duel}}" class="card">
+    <view wx:if="{{info && info.qiyu}}" class="card">
+      <view class="c-k">奇遇 · {{info.title}}</view>
+      <view class="c-t">{{info.oppName}}</view>
+      <view class="c-sub">{{info.realmName}} · 本命五行「{{info.elem || '无'}}」。一对一，限时 90 秒，到时比剩余生命。</view>
+      <view class="tips">
+        <view>· 打赢打输，故事都会往下走，结果不一样</view>
+        <view>· 中途离开按输了算</view>
+      </view>
+      <view class="go" catchtap="tapStart">{{stage === 'loading' ? '出手中…' : '迎战'}}</view>
+    </view>
+    <view wx:elif="{{info && info.duel}}" class="card">
       <view class="c-k">斗法台 · 挑战{{info.oppRank ? '第 ' + info.oppRank + ' 名' : '同门'}}</view>
       <view class="c-t">{{info.oppName}}</view>
       <view class="c-sub">{{info.realmName}} · 本命五行「{{info.elem || '无'}}」。对面是 TA 的分身，由 AI 用 TA 携带的法术来打。限时 90 秒，到时比剩余生命。</view>
@@ -130,7 +140,18 @@
   <!-- 结算 -->
   <view wx:if="{{stage === 'result' && result}}" class="panel col" catchtouchmove="noop">
     <view wx:if="{{result.practice}}" class="go pr-go pr-again" catchtap="practiceAgain">再试炼一次</view>
-    <view wx:if="{{result.duel}}" class="card {{result.win ? 'win' : ''}}">
+    <view wx:if="{{result.qiyu}}" class="card {{result.win ? 'win' : ''}}">
+      <view class="c-k">奇遇 · {{result.oppName}}</view>
+      <view class="c-t">{{result.win ? '胜' : '负'}}</view>
+      <view wx:for="{{result.lines}}" wx:key="index" class="story-line">{{item}}</view>
+      <view class="tips">
+        <view wx:for="{{result.gains}}" wx:key="index">· {{item}}</view>
+        <view wx:if="{{result.ending}}">· 结局：{{result.ending.name}}</view>
+        <view wx:if="{{result.note}}">· {{result.note}}</view>
+      </view>
+      <view class="go" catchtap="goHome">回到奇遇</view>
+    </view>
+    <view wx:elif="{{result.duel}}" class="card {{result.win ? 'win' : ''}}">
       <view class="c-k">斗法 · {{result.oppName}}</view>
       <view class="c-t">{{result.win ? '胜' : '负'}}</view>
       <view class="c-sub" wx:if="{{result.win}}">{{result.swapped ? '名次互换，你现在是第 ' + result.myRank + ' 名！' : '你本来就在 TA 前面，名次不变。'}}灵石 +{{result.rewards.stones}}{{result.crossTier ? '（越阶 ×2）' : ''}}</view>

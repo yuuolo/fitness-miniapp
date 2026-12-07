@@ -39,3 +39,6 @@ page { background: #15110d; color: #f4ead8; }
 .lg-d { font-size: 20rpx; color: #8f8270; }
 .lg-t { font-size: 26rpx; margin-top: 4rpx; color: #ff8a7a; }
 .log.held .lg-t { color: #5fd3c0; }
+
+/* 善恶称号（奇遇里攒的名声，同门可见） */
+.ttl { margin-left: 10rpx; padding: 0 8rpx; border-radius: 6rpx; border: 1rpx solid #ffcc66; color: #ffcc66; font-size: 18rpx; font-weight: normal; vertical-align: middle; }
