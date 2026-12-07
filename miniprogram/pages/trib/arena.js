@@ -496,6 +496,7 @@ function createArena (opt) {
     if (e.hp <= 0) return
     // 斗法：分身和你一样，挨一下法术有 0.4 秒无敌（公平）；普攻连击不受这个限制，也不触发它
     if (e.kind === 'clone' && !basic) { if (e.invul > 0) return; e.invul = 0.4 }
+    if (e.kind === 'clone') { e.hitAt = (e.hitAt || []).filter(t => total - t < 1.2); e.hitAt.push(total) }
     if (e.shielded) { e.wardHit = 0.3; if (counterTipT <= 0) { counterTipT = 1.2; text(e.x, e.y - e.size * 0.9, '护体中！先打阵眼', '#9fd4ff', 13) } return }
     let m = elemMul(elem, e.elem)
     if (m > 1) m += MOD.elem
@@ -2638,6 +2639,10 @@ function createArena (opt) {
     E.push(clone)
     P.x = A.cx; P.y = A.cy + A.ry * 0.45
   }
+  // 分身：闪避把握、各招起手时间（秒）、缚灵藤预警圈半径
+  const CLONE_DODGE = 0.4
+  const CLONE_WIND = { fireball: 0.45, ice: 0.4, vine: 0.6, sword: 0.4, heal: 0.5, guard: 0.2, shield: 0.3, spike: 0.45, palm: 0.5 }
+  const CLONE_VINE_R = 26
   function cpw (e, k) { const s2 = e.spells.find(x => x.key === k); return 1 + 0.15 * (((s2 && s2.lv) || 1) - 1) }
 
   // 分身 AI：保持距离风筝、普攻、按情况放法术、看到你的法球飞来会闪
@@ -2653,22 +2658,55 @@ function createArena (opt) {
     if (e.shieldT > 0) { e.shieldT -= dt; if (e.shieldT <= 0) e.eshield = 0 }
     const d = dist(e, P)
     e.face = P.x < e.x ? -1 : 1
-    if (e.stunT > 0) return { x: e.x, y: e.y, k: 0 }
-    // 闪避：你的法球朝它飞来
-    if (e.cd.dash <= 0) {
+    if (e.stunT > 0) { e.cast = null; return { x: e.x, y: e.y, k: 0 } }
+    // ---- 节奏：游斗（拉开距离放法术）→ 突进（扑上来连击）→ 收势（往后撤、喘口气，这时追上去打最划算）----
+    if (!e.mode) setMode(e, 'kite')
+    e.modeT -= dt
+    const st = e.st || (e.st = { kite: 0, press: 0, recover: 0, seen: 0, dodged: 0, casts: {}, swings: 0 })
+    st[e.mode] += dt
+    if (e.modeT <= 0) setMode(e, e.mode === 'kite' ? 'press' : (e.mode === 'press' ? 'recover' : 'kite'))
+    // ---- 闪避：看到你的法球飞来，反应 0.3 秒、四成把握，冲刺过去；吟唱 / 出拳 / 收势时躲不了 ----
+    if (e.cd.dash <= 0 && !e.cast && !e.pend && e.mode !== 'recover' && !(e.dodgeIn > 0) && !(e.dodgeT > 0)) {
       for (const b of B) {
-        if (!b.mine || !(b.fire || b.ice)) continue
+        if (!b.mine || !(b.fire || b.ice) || b.cloneSeen) continue
         const bd = Math.hypot(b.x - e.x, b.y - e.y)
-        if (bd < 80 * S && (b.vx * (e.x - b.x) + b.vy * (e.y - b.y)) > 0) {
-          const l = Math.hypot(b.vx, b.vy) || 1
-          e.x += -b.vy / l * 60 * S * e.strafe
-          e.y += b.vx / l * 60 * S * e.strafe * 0.85
-          clampToArena(e, e.r)
-          e.cd.dash = 3.5
-          FX.push({ k: 'ring', x: e.x, y: e.y, r: 16 * S, c: 'rgba(95,211,192,', t: 0, life: 0.3 })
+        if (bd < 150 * S && (b.vx * (e.x - b.x) + b.vy * (e.y - b.y)) > 0) {
+          b.cloneSeen = true
+          st.seen++
+          if (rnd() < CLONE_DODGE) {
+            st.dodged++
+            const l = Math.hypot(b.vx, b.vy) || 1
+            e.dodgeV = { x: -b.vy / l * e.strafe, y: b.vx / l * e.strafe }
+            e.dodgeIn = 0.3
+          }
           break
         }
       }
+    }
+    if (e.mode === 'kite' && d < 60 * S && e.cd.dash <= 0 && !e.cast && !e.pend && !(e.dodgeIn > 0) && !(e.dodgeT > 0)) {
+      e.backT = (e.backT || 0) - dt
+      if (e.backT <= 0) {
+        e.backT = 0.5
+        if (rnd() < 0.5) {
+          const l = d || 1
+          e.dodgeV = { x: (e.x - P.x) / l, y: (e.y - P.y) / l }
+          e.dodgeIn = 0.12
+          st.back = (st.back || 0) + 1
+        }
+      }
+    }
+    if (e.dodgeIn > 0) {
+      e.dodgeIn -= dt
+      if (e.dodgeIn <= 0) {
+        e.dodgeT = 0.17
+        e.cd.dash = 5
+        FX.push({ k: 'ring', x: e.x, y: e.y, r: 16 * S, c: 'rgba(95,211,192,', t: 0, life: 0.3 })
+        if (e.rig) FX.push({ k: 'after', x: e.x, y: e.y, t: 0, life: 0.3, snap: Object.assign(e.rig.snap(), { dir: e.dir }), opp: true })
+      }
+    }
+    if (e.dodgeT > 0) {
+      e.dodgeT -= dt
+      return { x: e.x + e.dodgeV.x * 300 * S, y: e.y + e.dodgeV.y * 300 * S, k: 4.2 }
     }
     // 普攻：和你一样的三段连击 —— 贴身拳拳到肉，够不着打拳劲
     // 出拳和你一样有起手：挥到位（约 45%）才算伤害，那时还在够得着的距离里才打中
@@ -2685,12 +2723,14 @@ function createArena (opt) {
     if (e.comboT > 0) { e.comboT -= dt; if (e.comboT <= 0) e.combo = 0 }
     // 普攻只打身前：扑上来以后才出拳（够得着的距离里）
     const H0 = (OPP.weapon && WEAPONS[OPP.weapon.type] ? WEAPONS[OPP.weapon.type] : HITS)[(e.combo || 0) % 3]
-    if (e.atkCd <= 0 && !e.pend && d < H0.reach * S + P.r + 30 * S) {
+    const reachNow = H0.reach * S + P.r + (e.mode === 'press' ? 14 * S : 0)
+    if (e.atkCd <= 0 && !e.pend && !e.cast && e.mode !== 'recover' && d < reachNow) {
       const i = (e.combo || 0) % 3
       const H = (OPP.weapon && WEAPONS[OPP.weapon.type] ? WEAPONS[OPP.weapon.type] : HITS)[i]
       const ux = (P.x - e.x) / (d || 1)
       const uy = (P.y - e.y) / (d || 1)
       e.pend = { t: H.dur * 0.45, H }
+      if (e.st) e.st.swings++
       // 和你一样：差一点够不着就往前垫一步
       const want2 = H.reach * S + P.r
       if (d > want2) {
@@ -2702,58 +2742,39 @@ function createArena (opt) {
       e.combo = i + 1
       e.atkCd = H.dur
       e.comboT = i === 2 ? 0 : COMBO_WIN
-      if (i === 2) e.combo = 0
+      if (i === 2) { e.combo = 0; if (e.mode === 'press') setMode(e, 'recover') }
       if (e.rig) { e.act = H.dur; e.rig.play(H.anim, { dur: H.dur, restart: true }) }
     }
-    // 法术（稍微慢半拍，给真人反应空间）
+    // ---- 法术：每一招都有起手（站住吟唱、身上起光；落地的招式先出预警圈），看准了走位就躲得开 ----
+    if (e.cast) {
+      e.cast.t += dt
+      if (e.cast.t >= e.cast.wind) { cloneRelease(e, e.cast); e.cast = null }
+      else return { x: e.x, y: e.y, k: 0 }
+    }
     e.think -= dt
-    if (e.think <= 0) {
-      e.think = 0.2
+    if (e.think <= 0 && !e.pend && !e.cast) {
+      e.think = 0.25
+      const hpk = e.hp / e.maxHp
+      const pressed = (e.hitAt || []).filter(t => total - t < 1.2).length >= 2
       for (const s2 of e.spells) {
         const k = s2.key
         if ((e.cd[k] || 0) > 0) continue
-        const pwk = cpw(e, k)
-        const elem = SPELL_DEF[k].elem
-        let used = false
-        if ((k === 'fireball' || k === 'ice') && d < 380 * S) {
-          const ice = k === 'ice'
-          B.push({ x: e.x, y: e.y - 22 * S, vx: (P.x - e.x) / d * (ice ? 240 : 200) * S, vy: (P.y - e.y) / d * (ice ? 240 : 200) * S, r: (ice ? 6 : 8) * S, dmg: e.atk * (ice ? 2.2 : 3.2) * pwk, mine: false, spell: true, elem, slow: ice, life: 2.4, c2: ice ? 'ice' : 'fire', crit: !ice, freeze: ice })
-          used = true
-        } else if (k === 'heal' && e.hp < e.maxHp * 0.55) {
-          e.healT = 5; e.healPer = e.maxHp * 0.30 * 0.7 * pwk / 5; used = true
-          for (let i = 0; i < 10; i++) healMote(e.x, e.y, 54 * S)
-        } else if (k === 'guard' && d < 110 * S) {
-          e.guardT = 3 * pwk; used = true
-          FX.push({ k: 'ring', x: e.x, y: e.y, r: 26 * S, c: 'rgba(255,214,107,', t: 0, life: 0.6 })
-        } else if (k === 'shield' && e.hp < e.maxHp * 0.75) {
-          e.eshield = e.maxHp * 0.25 * pwk; e.shieldT = 6; used = true
-        } else if (k === 'spike' && d < 100 * S) {
-          const sa = Math.atan2(P.y - e.y, P.x - e.x)
-          if (hasFx('spike')) for (let i = 1; i <= 3; i++) playFx('spike', e.x + Math.cos(sa) * 30 * i * S, e.y + Math.sin(sa) * 30 * i * S * 0.85 + 4 * S, { scale: 0.45 + 0.1 * i })
-          else FX.push({ k: 'spike', x: e.x, y: e.y, ang: sa, t: 0, life: 0.45 })
-          hurtPlayer(e.atk * 2.6 * pwk, 'spell', '土')
-          const l = d || 1
-          P.x += (P.x - e.x) / l * 30 * S; P.y += (P.y - e.y) / l * 25 * S; clampToArena(P, P.r)
-          used = true
-        } else if (k === 'vine' && d < 280 * S) {
-          P.rootT = Math.max(P.rootT, 1.0 * pwk)
-          hurtPlayer(e.atk * 1.0 * pwk, 'spell', '木')
-          FX.push({ k: 'vine', x: e.x, y: e.y - 20 * S, tx: P.x, ty: P.y - 20 * S, t: 0, life: 0.5 })
-          playFx('vine', P.x, P.y + 2 * S)
-          used = true
-        } else if (k === 'palm' && d < 62 * S) {
-          if (!playFx('zap', e.x, e.y - 20 * S, { scale: 1.1 })) FX.push({ k: 'ring', x: e.x, y: e.y, r: 60 * S, c: 'rgba(255,230,120,', t: 0, life: 0.45 })
-          hurtPlayer(e.atk * 3.0 * pwk, 'spell', '木')
-          P.stunT = Math.max(P.stunT, 0.6)
-          used = true
-        } else if (k === 'sword' && d < 250 * S) {
-          e.swordsT = 8; e.swordCd = 0; used = true
-        }
-        if (used) {
-          e.cd[k] = SPELL_DEF[k].cd * 1.05
-          if (e.rig) { e.act = 0.36; e.rig.play('cast', { dur: 0.36, restart: true }) }
-          break
-        }
+        let ok = false
+        if (k === 'fireball' || k === 'ice') ok = e.mode !== 'recover' && d < 360 * S
+        else if (k === 'vine') ok = e.mode === 'kite' && d > 80 * S && d < 260 * S
+        else if (k === 'sword') ok = e.mode === 'kite' && d < 240 * S
+        else if (k === 'heal') ok = hpk < 0.45 && e.mode !== 'press'
+        else if (k === 'guard') ok = pressed && d < 110 * S          // 被你连着打中才开金刚护体
+        else if (k === 'shield') ok = hpk < 0.5                     // 血量过半才开玄水罩
+        else if (k === 'spike') ok = e.mode === 'press' && d < 95 * S
+        else if (k === 'palm') ok = e.mode === 'press' && d < 60 * S
+        if (!ok) continue
+        const wind = CLONE_WIND[k] || 0.4
+        e.cast = { k, t: 0, wind, x: P.x, y: P.y, ang: Math.atan2(P.y - e.y, P.x - e.x) }
+        st.casts[k] = (st.casts[k] || 0) + 1
+        e.cd[k] = SPELL_DEF[k].cd * 1.15
+        if (e.rig) { e.act = wind + 0.15; e.rig.play('cast', { dur: wind + 0.15, restart: true }) }
+        return { x: e.x, y: e.y, k: 0 }
       }
     }
     if (e.swordsT > 0) {
@@ -2766,19 +2787,100 @@ function createArena (opt) {
       }
     }
     if (e.rootT > 0) return { x: e.x, y: e.y, k: 0 }
-    // 走位：平时保持约 100 的距离左右横移、找机会放法术；隔一阵扑上来近身连击
     e.strafeT -= dt
     if (e.strafeT <= 0) { e.strafeT = 1.5 + rnd() * 1.5; e.strafe *= -1 }
-    e.pressT = (e.pressT === undefined ? 2 : e.pressT) - dt
-    if (e.pressT < -2.5) e.pressT = 0.3 + rnd() * 0.4   // 扑 2.5 秒，换口气 0.3~0.7 秒
-    if (e.pressT < 0) return { x: P.x, y: P.y, k: d > 30 * S ? 1 : 0 }
-    const want = Math.min(100 * S, A.ry * 0.9)
-    if (d > want * 1.25) return { x: P.x, y: P.y, k: 1 }
-    if (d < want * 0.75) return { x: e.x + (e.x - P.x), y: e.y + (e.y - P.y), k: 1 }
+    if (e.mode === 'press') return { x: P.x, y: P.y, k: d > 26 * S ? 1.08 : 0 }
+    if (e.mode === 'recover') return { x: e.x + (e.x - P.x), y: e.y + (e.y - P.y), k: 0.45 }
+    // 游斗：保持约 150 的距离左右横移
+    const want = Math.min(150 * S, A.ry * 1.1)
+    if (d > want * 1.3) return { x: P.x, y: P.y, k: 0.85 }
+    if (d < want * 0.7) return { x: e.x + (e.x - P.x), y: e.y + (e.y - P.y), k: 0.95 }
     return { x: e.x - (P.y - e.y) * e.strafe, y: e.y + (P.x - e.x) * e.strafe, k: 0.6 }
+  }
+  // 切换节奏；进入突进前头顶冒个「!」
+  function setMode (e, m) {
+    const ranged = e.spells.some(x => ['fireball', 'ice', 'vine', 'sword'].indexOf(x.key) >= 0)
+    e.mode = m
+    if (m === 'kite') e.modeT = ranged ? 3.2 + rnd() * 1.6 : 1.6 + rnd() * 0.8
+    else if (m === 'press') { e.modeT = 1.6 + rnd() * 0.8; text(e.x, e.y - 62 * S, '!', '#ff8a6a', 18) }
+    else e.modeT = 0.9 + rnd() * 0.3
+  }
+  // 吟唱完，招式落下（落地的按起手时锁定的位置 / 方向判定，走开了就打空）
+  function cloneRelease (e, c) {
+    const k = c.k
+    const pwk = cpw(e, k)
+    const elem = SPELL_DEF[k].elem
+    const d = dist(e, P)
+    if (k === 'fireball' || k === 'ice') {
+      const ice = k === 'ice'
+      const l = d || 1
+      B.push({ x: e.x, y: e.y - 22 * S, vx: (P.x - e.x) / l * (ice ? 240 : 200) * S, vy: (P.y - e.y) / l * (ice ? 240 : 200) * S, r: (ice ? 6 : 8) * S, dmg: e.atk * (ice ? 2.2 : 3.2) * pwk, mine: false, spell: true, elem, slow: ice, life: 2.4, c2: ice ? 'ice' : 'fire', crit: !ice, freeze: ice })
+    } else if (k === 'heal') {
+      e.healT = 5; e.healPer = e.maxHp * 0.30 * 0.7 * pwk / 5
+      for (let i = 0; i < 10; i++) healMote(e.x, e.y, 54 * S)
+    } else if (k === 'guard') {
+      e.guardT = 3 * pwk
+      FX.push({ k: 'ring', x: e.x, y: e.y, r: 26 * S, c: 'rgba(255,214,107,', t: 0, life: 0.6 })
+    } else if (k === 'shield') {
+      e.eshield = e.maxHp * 0.25 * pwk; e.shieldT = 6
+    } else if (k === 'spike') {
+      const sa = c.ang
+      if (hasFx('spike')) for (let i = 1; i <= 3; i++) playFx('spike', e.x + Math.cos(sa) * 30 * i * S, e.y + Math.sin(sa) * 30 * i * S * 0.85 + 4 * S, { scale: 0.45 + 0.1 * i })
+      else FX.push({ k: 'spike', x: e.x, y: e.y, ang: sa, t: 0, life: 0.45 })
+      // 起手时朝的那条线：还站在线上（100 以内、偏不到 20°）才挨打
+      let da = Math.abs(Math.atan2(P.y - e.y, P.x - e.x) - sa)
+      if (da > Math.PI) da = Math.PI * 2 - da
+      if (d < 105 * S && da < 0.36) {
+        hurtPlayer(e.atk * 2.6 * pwk, 'spell', '土')
+        const l = d || 1
+        P.x += (P.x - e.x) / l * 30 * S; P.y += (P.y - e.y) / l * 25 * S; clampToArena(P, P.r)
+      }
+    } else if (k === 'vine') {
+      // 起手时在你脚下画的圈：吟唱完还在圈里才被缠住
+      FX.push({ k: 'vine', x: e.x, y: e.y - 20 * S, tx: c.x, ty: c.y - 20 * S, t: 0, life: 0.5 })
+      playFx('vine', c.x, c.y + 2 * S)
+      if (Math.hypot(P.x - c.x, (P.y - c.y) / 0.7) < CLONE_VINE_R * S + P.r) {
+        P.rootT = Math.max(P.rootT, 1.0 * pwk)
+        hurtPlayer(e.atk * 1.0 * pwk, 'spell', '木')
+      }
+    } else if (k === 'palm') {
+      if (!playFx('zap', e.x, e.y - 20 * S, { scale: 1.1 })) FX.push({ k: 'ring', x: e.x, y: e.y, r: 60 * S, c: 'rgba(255,230,120,', t: 0, life: 0.45 })
+      if (d < 64 * S) { hurtPlayer(e.atk * 3.0 * pwk, 'spell', '木'); P.stunT = Math.max(P.stunT, 0.6) }
+    } else if (k === 'sword') {
+      e.swordsT = 8; e.swordCd = 0
+    }
+  }
+  // 分身吟唱的预警：身上起光；缚灵藤在你脚下画圈、掌心雷画自身范围、戊土锥画一条线
+  function drawCloneCast (e) {
+    const c = e.cast
+    if (!c) return
+    const p = Math.min(1, c.t / c.wind)
+    const col = ELEM_COLOR[SPELL_DEF[c.k].elem] || '#c9b8ff'
+    const rgb = col.length === 7 ? [1, 3, 5].map(i => parseInt(col.slice(i, i + 2), 16)).join(',') : '201,184,255'
+    if (c.k === 'vine') {
+      const r = CLONE_VINE_R * S
+      ellipse(c.x, c.y, r, r * 0.7, 'rgba(' + rgb + ',' + (0.12 + 0.2 * p).toFixed(3) + ')', 'rgba(' + rgb + ',0.9)', 1.6)
+      ellipse(c.x, c.y, r * p, r * 0.7 * p, 'rgba(' + rgb + ',0.3)')
+    } else if (c.k === 'palm') {
+      ellipse(e.x, e.y, 64 * S, 64 * S * 0.7, 'rgba(' + rgb + ',' + (0.08 + 0.16 * p).toFixed(3) + ')', 'rgba(' + rgb + ',0.85)', 1.6)
+    } else if (c.k === 'spike') {
+      ctx.save()
+      ctx.translate(e.x, e.y)
+      ctx.scale(1, 0.85)
+      ctx.rotate(c.ang)
+      ctx.fillStyle = 'rgba(' + rgb + ',' + (0.12 + 0.22 * p).toFixed(3) + ')'
+      ctx.strokeStyle = 'rgba(' + rgb + ',0.85)'
+      ctx.lineWidth = 1.4
+      ctx.fillRect(0, -14 * S, 105 * S, 28 * S)
+      ctx.strokeRect(0, -14 * S, 105 * S, 28 * S)
+      ctx.restore()
+    }
+    // 身上的起手光（所有法术都有）
+    ellipse(e.x, e.y - 28 * S, (14 + 10 * p) * S, (18 + 12 * p) * S, 'rgba(' + rgb + ',' + (0.10 + 0.25 * p).toFixed(3) + ')', 'rgba(' + rgb + ',' + (0.5 + 0.4 * p).toFixed(3) + ')', 1.4)
   }
 
   function drawClone (e) {
+    drawCloneCast(e)
     const w = 36 * S
     const h = 54 * S
     const bob = Math.sin(total * 4 + 1) * 1.2 * S
@@ -3029,6 +3131,9 @@ function createArena (opt) {
       } else if (f.k === 'slash') {
         ctx.save(); ctx.globalAlpha = Math.max(0, 1 - p); ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 2.5 * S
         ctx.beginPath(); ctx.moveTo(f.x - 14 * S, f.y - 10 * S); ctx.lineTo(f.x + 14 * S, f.y + 10 * S); ctx.stroke(); ctx.restore()
+      } else if (f.k === 'after' && f.opp) {
+        // 分身闪避的残影
+        if (f.snap && clone && clone.rig) clone.rig.draw(ctx, f.x, f.y + 2 * S, rigK(RIGS.opp), { snap: f.snap, alpha: 0.35 * (1 - p) })
       } else if (f.k === 'after' && !f.mon) {
         if (f.snap && P.rig) P.rig.draw(ctx, f.x, f.y + 2 * S, rigK(RIGS.player), { snap: f.snap, alpha: 0.4 * (1 - p), noWeapon: flyOn() })
         else drawImg(IMG.player, f.x - 18 * S, f.y - 54 * S, 36 * S, 54 * S, P.face < 0, 0.35 * (1 - p))
@@ -3688,6 +3793,7 @@ function createArena (opt) {
       }
       if (cmd === 'cast') { CD[arg] = 0; cast(arg) }
       if (cmd === 'cut') return SW.mode === 'strike' && SW.cut ? { k: SW.cut.k, n: SW.cut.n, p: SW.cut.t / SW.cut.dur, combo: P.combo } : null
+      if (cmd === 'clone') return clone ? Object.assign({ mode: clone.mode, hp: Math.round(clone.hp * 100 / clone.maxHp), php: Math.round(P.hp * 100 / P.maxHp) }, clone.st, clone.st ? { kite: +clone.st.kite.toFixed(1), press: +clone.st.press.toFixed(1), recover: +clone.st.recover.toFixed(1) } : {}) : null
       if (cmd === 'frozen') return E.filter(o => !o.dead && o.frozenT > 0).length
       if (cmd === 'clear') { for (const o of E) o.dead = true; E.length = 0 }
       if (cmd === 'push') { for (const o of E) { if (o.dead) continue; const l = dist(P, o) || 1; o.x = P.x + (o.x - P.x) / l * arg * S; o.y = P.y + (o.y - P.y) / l * arg * S; o.spd = 0; o.stunT = 99 } }
