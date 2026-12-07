@@ -1391,6 +1391,11 @@ function createArena (opt) {
 
   // ---------- 更新 ----------
   function update (dt) {
+    // 兜底：受伤 / 击杀的代码中途出错时，死亡判定可能没跑到，这里每帧再查一次，保证一定会结束
+    if (!ended) {
+      if (P.hp <= 0) { P.hp = 0; finish(false); return }
+      if (boss && boss.hp <= 0 && (boss.kind === 'clone' || phase === 'boss')) { boss.dead = true; finish(true); return }
+    }
     // 顿帧：打中的一瞬间整个画面停住几十毫秒
     if (hitStop > 0) { hitStop -= dt; return }
     total += dt

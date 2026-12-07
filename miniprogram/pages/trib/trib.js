@@ -234,6 +234,7 @@ Page({
 
   onUnload() {
     this._dead = true
+    clearTimeout(this._endWatch)
     // 战斗中途离开：按失败结算（一张票只结算一次）
     if (this.ticket && this.ticket.id && !this.settled) {
       this.settled = true
@@ -378,7 +379,8 @@ Page({
   },
 
   back() {
-    if (this.data.stage === 'fight') {
+    const ph = this.data.hud && this.data.hud.phase
+    if (this.data.stage === 'fight' && ph !== 'win' && ph !== 'lose') {
       wx.showModal({
         title: this.MJ ? '离开秘境？' : (this.DUEL ? '认输离开？' : '放弃渡劫？'),
         content: this.QIYU ? '中途离开按输了算，故事会照输了往下走，确定吗？' : (this.MJ || this.DUEL ? '中途离开按失败结算，这次的次数不退，确定吗？' : '中途离开按渡劫失败处理（不掉修为），确定吗？'),
@@ -579,14 +581,29 @@ Page({
     // 首领登场：换紧张的背景音乐；打完停掉（胜负音效接上）
     if (h.phase === 'boss' && this.bgmName !== 'bgm_boss' && this.bgmName !== 'bgm_boss2') this.playBgm('bgm_boss')
     if ((h.phase === 'win' || h.phase === 'lose') && this.bgm && !this._bgmStopped) { this._bgmStopped = true; this.fadeBgm(0, 0.5) }
+    if ((h.phase === 'win' || h.phase === 'lose') && !this._endWatch) {
+      this._endWatch = setTimeout(() => {
+        if (this._dead || this.settled) return
+        this.onEnd({ win: h.phase === 'win', ms: 0, hpPct: h.hpPct || 0, oppHpPct: 0, floor: h.floor || 0, loot: h.loot || 0 })
+      }, 6000)
+    }
     if (h.phase !== 'win' && h.phase !== 'lose') this._bgmStopped = false
     const btns = this.data.spellBtns.map(b => Object.assign({}, b, { cd: (h.cds && h.cds[b.k]) || 0 }))
     this.setData({ hud: h, spellBtns: btns })
   },
 
+  // 结算请求 10 秒没回来：先给结果页（能返回），服务端收到后照常结算
+  finishCall(action, data) {
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('网络不太好，结果稍后会同步')), 10000)
+      api.call(action, data, { silent: true }).then(r => { clearTimeout(t); resolve(r) }, e => { clearTimeout(t); reject(e) })
+    })
+  },
+
   onEnd(res) {
     if (this._dead || this.settled || !this.ticket) return
     this.settled = true
+    clearTimeout(this._endWatch)
     // 出结果了：战斗画面停住（结果页盖在上面，不用再每秒画 60 帧）
     if (this.arena) this.arena.pause()
     if (this.MJ) return this.endMijing(res)
@@ -595,7 +612,7 @@ Page({
       this.setData({ stage: 'result', result: { win: !!res.win, name: this.ticket.name, targetName: this.ticket.targetName, reward: 0, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, strikes: res.strikesTaken } })
       return
     }
-    api.call('xiuTribFinish', { id: this.ticket.id, win: !!res.win, ms: res.ms }, { silent: true }).then(r => {
+    this.finishCall('xiuTribFinish', { id: this.ticket.id, win: !!res.win, ms: res.ms }).then(r => {
       this.setData({ stage: 'result', result: Object.assign({}, r, { hits: res.hits, strikes: res.strikesTaken }) })
     }, err => {
       this.setData({ stage: 'result', result: { win: false, note: err.message || '结算失败', name: this.ticket.name } })
@@ -608,9 +625,9 @@ Page({
       return { mj: true, win: !!res.win, name: this.ticket.name, stars, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, rewards: { stones: 0, herbs: 0, scrolls: 0 }, story: [], floor: res.floor, loot: res.loot }
     }
     if (!this.ticket.id) { this.setData({ stage: 'result', result: local() }); return }
-    api.call('xiuMijingFinish', {
+    this.finishCall('xiuMijingFinish', {
       id: this.ticket.id, win: !!res.win, ms: res.ms, hpPct: res.hpPct, floor: res.floor, loot: res.loot, doubled: !!res.doubled, chest: !!res.chest
-    }, { silent: true }).then(r => {
+    }).then(r => {
       const base = api.base()
       r.drops = (r.drops || []).map(d => Object.assign(d, { iconUrl: base + d.icon }))
       this.setData({ stage: 'result', result: Object.assign({ mj: true, floor: res.floor, loot: res.loot, doubled: res.doubled, ms: res.ms, hpPct: res.hpPct }, r) })
@@ -622,7 +639,7 @@ Page({
   endDuel(res) {
     const name = (this.ticket.opp && this.ticket.opp.name) || '分身'
     if (this.QIYU) {
-      api.call('xiuQiyuFightFinish', { key: this.qkey, win: !!res.win, ms: res.ms }, { silent: true }).then(r => {
+      this.finishCall('xiuQiyuFightFinish', { key: this.qkey, win: !!res.win, ms: res.ms }).then(r => {
         this.setData({ stage: 'result', result: { qiyu: true, win: !!r.win, oppName: name, note: r.note || '', lines: (r.result && r.result.lines) || [], gains: (r.result && r.result.gains) || [], ending: r.ending || null, hpPct: res.hpPct, oppHpPct: res.oppHpPct } })
       }, err => {
         this.setData({ stage: 'result', result: { qiyu: true, win: false, oppName: name, note: err.message || '结算失败', lines: [], gains: [] } })
@@ -633,7 +650,7 @@ Page({
       this.setData({ stage: 'result', result: { duel: true, win: !!res.win, oppName: name, rewards: { stones: 0 }, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, hpPct: res.hpPct, oppHpPct: res.oppHpPct } })
       return
     }
-    api.call('xiuDuelFinish', { id: this.ticket.id, win: !!res.win, ms: res.ms }, { silent: true }).then(r => {
+    this.finishCall('xiuDuelFinish', { id: this.ticket.id, win: !!res.win, ms: res.ms }).then(r => {
       this.setData({ stage: 'result', result: Object.assign({ duel: true, oppName: name, hpPct: res.hpPct, oppHpPct: res.oppHpPct }, r) })
     }, err => {
       this.setData({ stage: 'result', result: { duel: true, win: false, oppName: name, rewards: { stones: 0 }, note: err.message || '结算失败' } })
@@ -721,6 +738,8 @@ Page({
     let fn = 'xiuTribStart'
     if (this.MJ) { fn = 'xiuMijingStart'; data.chapter = this.chapter } else if (this.DUEL) { fn = 'xiuDuelStart'; data.target = this.target } else data.tier = pr.tier
     this.settled = false
+    clearTimeout(this._endWatch)
+    this._endWatch = null
     this.setData({ stage: 'loading', result: null })
     api.call(fn, data, { silent: true }).then(params => {
       this.ticket = params
