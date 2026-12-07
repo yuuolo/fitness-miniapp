@@ -1373,6 +1373,72 @@ async function mijingProgress(openid) {
   return out
 }
 
+// ---------- 世界地图（出关游历）----------
+// 上北下南，按五行方位排布：中土山门、东木灵谷、西金万剑山、南火炎狱、北水北冥。设定见草案「世界地图方案」。
+// kind：home 回洞府 / trib 渡劫 / mijing 秘境（chapter）/ soon 还没有玩法（奇遇等后续开放）
+const MAP_REGIONS = [
+  { key: 'shanmen', name: '炼体宗山门', dir: '中 · 土', realm: 0, kind: 'home', desc: '宗门所在。洞府闭关、斗法台都在山门；宗门任务榜和藏经阁日后开放。' },
+  { key: 'wentian', name: '问天峰', dir: '山门主峰', realm: 0, kind: 'trib', desc: '峰顶天劫台。修为圆满、备好破境机缘，便来此渡劫。' },
+  { key: 'lingu', name: '后山灵谷', dir: '东 · 木', realm: MIJING[1].realm, kind: 'mijing', chapter: 1, desc: '灵草遍地，木气最盛。秘境「后山灵谷」：赤鬃猪王。' },
+  { key: 'beiming', name: '北冥寒潭', dir: '北 · 水', realm: MIJING[2].realm, kind: 'mijing', chapter: 2, desc: '潭底沉着北海龙宫的残殿。秘境「寒潭水府」：玄冰蛟。' },
+  { key: 'wanjian', name: '万剑山', dir: '西 · 金', realm: 1, kind: 'soon', desc: '古剑插满山岩，剑修由此入门。日后练力量、练腿，这里会冒出奇遇。' },
+  { key: 'luoxia', name: '落霞古道', dir: '西南', realm: 1, kind: 'soon', desc: '散修往来的古道，常有劫修拦路。日后跑步、骑车、走路，这里会冒出奇遇。' },
+  { key: 'zixiao', name: '紫霄峰', dir: '东北', realm: 2, kind: 'soon', desc: '云海之上的静修之地。日后拉伸、练瑜伽，这里会有顿悟与心魔。' },
+  { key: 'fangshi', name: '青石坊市', dir: '南 · 山脚', realm: 1, kind: 'soon', desc: '山脚下的坊市。日后可在这里和商人、同门交易。' },
+  { key: 'yanyu', name: '炎狱火山', dir: '南疆 · 火', realm: 3, kind: 'soon', desc: '第三处秘境将在这里开启；丹鼎阁也在火山脚下。' },
+  { key: 'xuesha', name: '血煞谷', dir: '西北', realm: 4, kind: 'soon', desc: '血煞魔门盘踞之地，恶名在外者的去处。' },
+  { key: 'penglai', name: '蓬莱遗府', dir: '东南 · 海外', realm: 4, kind: 'soon', desc: '海外仙山，前辈留下的洞府。有同门留下道统后才会现世。' }
+]
+// 地图图片的像素坐标（384x680）：spot 是可点的范围，label 是名字牌的位置。换图时只改这里和 v
+const MAP_ART = {
+  url: '/xiu/map/world.png', v: 1, w: 384, h: 680,
+  spots: {
+    xuesha: { x: 0, y: 0, w: 135, h: 290, lx: 64, ly: 150 },
+    beiming: { x: 135, y: 0, w: 170, h: 112, lx: 222, ly: 52 },
+    zixiao: { x: 300, y: 0, w: 84, h: 200, lx: 343, ly: 62 },
+    wentian: { x: 150, y: 118, w: 140, h: 172, lx: 186, ly: 196 },
+    shanmen: { x: 150, y: 296, w: 150, h: 200, lx: 225, ly: 462 },
+    wanjian: { x: 0, y: 296, w: 122, h: 180, lx: 52, ly: 300 },
+    lingu: { x: 300, y: 220, w: 84, h: 260, lx: 343, ly: 268 },
+    luoxia: { x: 0, y: 478, w: 145, h: 180, lx: 64, ly: 586 },
+    fangshi: { x: 150, y: 530, w: 140, h: 100, lx: 222, ly: 532 },
+    penglai: { x: 290, y: 520, w: 94, h: 140, lx: 346, ly: 646 },
+    yanyu: { x: 150, y: 632, w: 140, h: 48, lx: 222, ly: 648 }
+  }
+}
+
+async function xiuMap({ me }) {
+  need(me, 'member')
+  await needBody(me)
+  const now = Date.now()
+  await syncMembers([me._id], now)
+  const rules = await rulesGet()
+  const st = await stateOf(me._id)
+  const status = realmCapped(st.total, st.realm_cap, rules.thresholds)
+  const [chances, prog, att, news] = await Promise.all([
+    chancesOf(me._id, now, st.cap_at), mijingProgress(me._id), mijingAttempts(me._id, rules, now), duelNews(me._id)
+  ])
+  const trib = await tribInfo(me._id, st, status, rules, now, chances)
+  return {
+    realm: status.realm, realmName: status.fullName,
+    art: Object.assign({}, MAP_ART, { url: MAP_ART.url + '?v=' + MAP_ART.v }),
+    regions: MAP_REGIONS.map(r => {
+      const open = status.realm >= r.realm
+      const out = { key: r.key, name: r.name, dir: r.dir, kind: r.kind, desc: r.desc, open, unlockName: REALMS[r.realm] }
+      if (r.kind === 'mijing') {
+        const p = prog[r.chapter] || { stars: 0, wins: 0 }
+        out.chapter = r.chapter
+        out.stars = p.stars
+        out.cleared = p.wins > 0
+      }
+      if (r.key === 'shanmen') out.duelNews = news || 0
+      if (r.kind === 'trib') out.trib = trib ? { name: trib.name, xpReady: !!trib.xpReady, ready: !!trib.ready } : null
+      return out
+    }),
+    mijingLeft: att.left
+  }
+}
+
 async function xiuMijing({ me }) {
   need(me, 'member')
   const now = Date.now()
@@ -2057,13 +2123,13 @@ async function xiuVoid({ me, data }) {
 module.exports = {
   xiuMe, xiuSeen, xiuLedger, xiuBoard, xiuVoid, xiuFigure, xiuIdleClaim, xiuTribStart, xiuTribFinish,
   xiuSpells, xiuSpellEquip, xiuSpellUpgrade,
-  xiuMijing, xiuMijingStart, xiuMijingFinish,
+  xiuMijing, xiuMijingStart, xiuMijingFinish, xiuMap,
   xiuDuel, xiuDuelStart, xiuDuelFinish, xiuDaohao,
   xiuBag, xiuItemEquip, xiuItemUnequip, xiuItemSalvage,
   // 内部工具：放在对象里，index.js 只注册函数，不会把它们暴露成 action
   internal: {
     REALMS, LAYERS, MAX_LEVEL, DEFAULT_RULES, SOURCE_NAMES,
     rulesGet, rulesSet, rulesDescribe, normalizeRules, checkinValue, checkinNote, realmOf, levelName, mondayOf,
-    computeEntries, syncMembers, bodyStatsOf, BODY_STD, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
+    computeEntries, syncMembers, bodyStatsOf, BODY_STD, MAP_REGIONS, MAP_ART, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
   }
 }

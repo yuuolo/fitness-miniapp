@@ -368,3 +368,7 @@ page {
 .nb-sub { margin-top: 16rpx; font-size: 28rpx; color: var(--jade); }
 .nb-p { margin-top: 28rpx; font-size: 26rpx; line-height: 1.8; color: var(--dim); }
 .nb-btn { margin-top: 48rpx; padding: 20rpx 56rpx; border: 2rpx solid var(--jade); border-radius: 8rpx; color: var(--jade); font-size: 28rpx; }
+
+/* 出关游历：洞府去世界地图的主入口 */
+.sa.sa-map { border-color: #ffcc66; color: #ffcc66; font-weight: bold; position: relative; }
+.sa.sa-map .news { position: absolute; right: -10rpx; top: -12rpx; min-width: 30rpx; padding: 0 8rpx; border-radius: 16rpx; background: #e5533d; color: #fff; font-size: 18rpx; line-height: 30rpx; text-align: center; }

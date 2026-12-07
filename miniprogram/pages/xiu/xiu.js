@@ -539,6 +539,11 @@ Page({
     wx.navigateTo({ url: '/pages/duel/duel' })
   },
 
+  goMap() {
+    this.ui('ui_tap')
+    wx.navigateTo({ url: '/pages/xiu/map/map' })
+  },
+
   goMijing() {
     this.ui('ui_tap')
     wx.navigateTo({ url: '/pages/mijing/mijing' })

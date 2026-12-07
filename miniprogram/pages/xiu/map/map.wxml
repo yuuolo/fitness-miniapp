@@ -1,0 +1,55 @@
+<!-- 炼体宗 · 世界地图：上北下南，五行方位 -->
+<view class="page-map">
+  <view wx:if="{{map}}" class="map" style="width:{{map.w}}rpx;height:{{map.h}}rpx">
+    <image class="map-img px" src="{{map.url}}" style="width:{{map.w}}rpx;height:{{map.h}}rpx" />
+    <!-- 没到境界：盖云雾 -->
+    <block wx:for="{{regions}}" wx:key="key">
+      <view wx:if="{{!item.open}}" class="cloud" style="left:{{item.cloud.left}}rpx;top:{{item.cloud.top}}rpx;width:{{item.cloud.w}}rpx;height:{{item.cloud.h}}rpx"></view>
+    </block>
+    <!-- 可点范围 -->
+    <view wx:for="{{regions}}" wx:key="key" class="spot" data-k="{{item.key}}" bindtap="tapRegion"
+      style="left:{{item.spot.left}}rpx;top:{{item.spot.top}}rpx;width:{{item.spot.w}}rpx;height:{{item.spot.h}}rpx"></view>
+    <!-- 名字牌 -->
+    <view wx:for="{{regions}}" wx:key="key" class="lbl {{item.open ? '' : 'locked'}} {{item.hot ? 'hot' : ''}} k-{{item.kind}}" data-k="{{item.key}}" bindtap="tapRegion"
+      style="left:{{item.label.left}}rpx;top:{{item.label.top}}rpx">
+      <text class="lbl-n">{{item.name}}</text>
+      <text wx:if="{{!item.open}}" class="lbl-s">{{item.unlockName}}开放</text>
+      <text wx:elif="{{item.kind === 'trib' && item.trib && item.trib.xpReady}}" class="lbl-s">⚡ 可渡劫</text>
+      <text wx:elif="{{item.kind === 'mijing'}}" class="lbl-s">秘境{{item.cleared ? ' · 已通关' : ''}}</text>
+      <text wx:elif="{{item.key === 'shanmen'}}" class="lbl-s">洞府 · 斗法台<text wx:if="{{item.duelNews}}" class="badge">{{item.duelNews}}</text></text>
+    </view>
+  </view>
+  <view wx:elif="{{err}}" class="msg">{{err}}</view>
+  <view wx:else class="msg">展开地图…</view>
+</view>
+
+<!-- 区域面板 -->
+<view wx:if="{{sel}}" class="mask" bindtap="closeSel" catchtouchmove="noop">
+  <view class="sheet" catchtap="noop">
+    <view class="sh-top">
+      <text class="sh-n">{{sel.name}}</text>
+      <text class="sh-d">{{sel.dir}}</text>
+    </view>
+    <view class="sh-desc">{{sel.desc}}</view>
+    <block wx:if="{{!sel.open}}">
+      <view class="sh-note">云雾遮山，到{{sel.unlockName}}才能前往。</view>
+    </block>
+    <block wx:elif="{{sel.kind === 'home'}}">
+      <view class="sh-acts">
+        <view class="btn" bindtap="goHome">回洞府</view>
+        <view class="btn" bindtap="goDuel">斗法台<text wx:if="{{sel.duelNews}}" class="badge">{{sel.duelNews}}</text></view>
+      </view>
+    </block>
+    <block wx:elif="{{sel.kind === 'trib'}}">
+      <view class="sh-note">{{sel.trib && sel.trib.xpReady ? '修为已满，' + (sel.trib.ready ? '可以渡' + sel.trib.name + '了。' : '还差破境机缘或一次打卡。') : '修为还没满，暂时不用渡劫。'}}</view>
+      <view class="sh-acts"><view class="btn {{sel.trib && sel.trib.xpReady ? 'main' : ''}}" bindtap="goTrib">登天劫台</view></view>
+    </block>
+    <block wx:elif="{{sel.kind === 'mijing'}}">
+      <view class="sh-note">今天还能进 {{mijingLeft}} 次秘境{{sel.cleared ? '；已通关，再打可得法宝' : ''}}。</view>
+      <view class="sh-acts"><view class="btn main" bindtap="goMijing">进入秘境</view></view>
+    </block>
+    <block wx:else>
+      <view class="sh-note">这里的奇遇即将开放。</view>
+    </block>
+  </view>
+</view>

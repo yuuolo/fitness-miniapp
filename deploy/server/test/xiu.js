@@ -675,6 +675,22 @@ async function main() {
   assert.ok(bs3.atk === 20 && bs3.maxHp === 300, JSON.stringify([bs3.atk, bs3.maxHp]))
   ok('没体测无缘仙门（教练不拦）；属性按最新一次体测：骨骼肌率 → 攻击、体脂率 → 气血、评分 → 根骨，再测跟着涨跌')
 
+  // 世界地图：11 个区域，按境界开放；山门、问天峰淬体就能去；没体测的进不来
+  const mapD = await xiu.xiuMap({ me: memberD })
+  assert.strictEqual(mapD.regions.length, 11)
+  assert.ok(mapD.art.url.indexOf('/xiu/map/world.png?v=') === 0 && mapD.art.spots.shanmen, JSON.stringify(mapD.art).slice(0, 200))
+  const reg = k => mapD.regions.find(r => r.key === k)
+  assert.ok(reg('shanmen').open && reg('wentian').open && reg('wentian').kind === 'trib')
+  assert.strictEqual(reg('lingu').open, mapD.realm >= 1)
+  assert.ok(!reg('xuesha').open && reg('xuesha').unlockName === '元婴', '元婴才开放血煞谷')
+  assert.ok(reg('lingu').chapter === 1 && reg('beiming').chapter === 2)
+  assert.ok(mapD.regions.every(r => mapD.art.spots[r.key]), '每个区域都有可点范围')
+  const E2 = 'xiu-f-nobody'
+  await member(E2, '己', 'member')
+  const memberE2 = await getMember(E2)
+  await expectReject(() => xiu.xiuMap({ me: memberE2 }), '无缘仙门', '没体测不能出关游历')
+  ok('世界地图：11 个区域按境界开放，问天峰带渡劫状态，每个区域都有可点范围')
+
   // 功能关掉时发帖照常、不带修为
   await query(`insert into config (key, value) values ('features', $1)
     on conflict (key) do update set value = excluded.value`, [JSON.stringify({ xiuxian: false })])

@@ -99,7 +99,6 @@
     <view wx:if="{{status}}" class="fig-btn" bindtap="pickFigure">换形象 · {{figure === 'f' ? '女修' : '男修'}}</view>
     <view wx:if="{{status}}" class="fig-btn spell-btn" bindtap="goSpells">法术 ›</view>
     <view wx:if="{{status}}" class="fig-btn bag-btn" bindtap="goBag">储物袋 ›</view>
-    <view wx:if="{{status}}" class="fig-btn duel-btn" bindtap="goDuel">斗法台 ›<text wx:if="{{duelNews}}" class="news">{{duelNews}}</text></view>
 
     <!-- 场景底部的两个入口 -->
     <view class="scene-acts">
@@ -107,7 +106,8 @@
       <view wx:if="{{canPost}}" class="sa" bindtap="goPost">修炼</view>
       <!-- 教练 / 管理员：随时进渡劫页试炼（不扣次数、不结算） -->
       <view wx:if="{{canPractice && !(trib && trib.xpReady)}}" class="sa" bindtap="goTrib">试炼渡劫</view>
-      <view class="sa" bindtap="goMijing">秘境</view>
+      <!-- 秘境、斗法台、渡劫都在地图上 -->
+      <view class="sa sa-map" bindtap="goMap">出关游历<text wx:if="{{duelNews}}" class="news">{{duelNews}}</text></view>
     </view>
   </view>
 

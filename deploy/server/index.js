@@ -213,6 +213,7 @@ const ACTION_FEATURE = {
   xiuSpellEquip: 'xiuxian',
   xiuSpellUpgrade: 'xiuxian',
   xiuMijing: 'xiuxian',
+  xiuMap: 'xiuxian',
   xiuMijingStart: 'xiuxian',
   xiuMijingFinish: 'xiuxian',
   xiuDuel: 'xiuxian',
