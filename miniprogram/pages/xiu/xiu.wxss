@@ -353,3 +353,18 @@ page {
 .lk-btn { flex: 1; height: 80rpx; line-height: 80rpx; text-align: center; border-radius: 40rpx; font-size: 28rpx; color: #1a1208; background: linear-gradient(90deg, #c99a4a, #e8c478); }
 .lk-btn.ghost { color: #f4ead8; background: rgba(255, 255, 255, 0.08); }
 .lk-btn.dim { opacity: 0.5; }
+
+/* 体魄（按最新体测） */
+.rp-body { display: flex; justify-content: space-between; align-items: center; margin-top: 10rpx; padding-top: 10rpx; border-top: 1rpx dashed rgba(255, 255, 255, 0.15); font-size: 23rpx; color: var(--dim); }
+.rp-grade { margin-left: 6rpx; color: var(--paper); font-weight: bold; }
+.rp-grade.g3 { color: #8fd18f; }
+.rp-grade.g6 { color: #7fb8ff; }
+.rp-grade.g10 { color: #ffcc66; }
+/* 无缘仙门 */
+.nobody { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 0 64rpx calc(160rpx + env(safe-area-inset-bottom)); background: radial-gradient(ellipse at 50% 30%, #2a3346 0%, #12151d 70%); color: var(--paper); text-align: center; }
+.nb-gate { font-size: 120rpx; opacity: 0.55; filter: grayscale(0.6); }
+.nb-t { margin-top: 20rpx; font-size: 56rpx; font-weight: bold; letter-spacing: 16rpx; }
+.nb-sub { margin-top: 16rpx; font-size: 28rpx; color: var(--jade); }
+.nb-p { margin-top: 28rpx; font-size: 26rpx; line-height: 1.8; color: var(--dim); }
+.nb-btn { margin-top: 48rpx; padding: 20rpx 56rpx; border: 2rpx solid var(--jade); border-radius: 8rpx; color: var(--jade); font-size: 28rpx; }

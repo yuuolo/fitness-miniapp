@@ -844,6 +844,7 @@ async function ensureIdleStart(openid, now) {
 
 async function xiuIdleClaim({ me }) {
   need(me, 'member')
+  await needBody(me)
   const now = Date.now()
   await syncMembers([me._id], now)
   await ensureIdleStart(me._id, now)
@@ -976,7 +977,67 @@ async function reductionOf(openid, st, now) {
   return { total, steady, talisman, note: parts.join('；') || '近 4 周练得越勤，天雷越弱（每周多练 1 天 -5%，最多 -30%）' }
 }
 
-// 战斗属性：境界基础 + 法宝（衣柜评分）+ 根骨（体测进步次数，最多 +20%）。不看体重、力量的绝对值
+// ---------- 体魄：最新一次体测的数值 → 战斗属性 ----------
+// 攻击看骨骼肌率（骨骼肌 / 体重），气血看体脂率，根骨看体测仪的评分（报告上的那个分）。
+// 只看最新一次体测：再测一次属性就跟着变，练好了涨，练退了也会掉。
+// 区间按本店体测仪的读数定（男女的骨骼肌率读数差不多）；体脂率的理想区间和「我的身体数据」一致（男 15–20、女 22–27）
+const BODY_STD = {
+  male: { smr: [34, 42], mr: [65, 77], bf: [15, 25] },
+  female: { smr: [32, 40], mr: [62, 74], bf: [22, 32] }
+}
+const BODY_ATK_MAX = 15
+const BODY_HP_MAX = 10
+const GRADES = [
+  { name: '下品', min: 0, pct: 0 }, { name: '中品', min: 60, pct: 3 },
+  { name: '上品', min: 75, pct: 6 }, { name: '天品', min: 85, pct: 10 }
+]
+async function bodyLatest(openid) {
+  return (await query(
+    `select b.id, b.date, b.measured_at, b.gender, m.gender as member_gender, b.weight, b.skeletal_muscle, b.muscle_rate, b.body_fat, b.device_score
+       from body_records b join members m on m.openid = b.openid
+      where b.openid = $1 order by b.date desc, b.measured_at desc, b.created_at desc limit 1`, [openid]
+  )).rows[0] || null
+}
+async function hasBody(openid) {
+  return !!(await query('select 1 from body_records where openid = $1 limit 1', [openid])).rows.length
+}
+// 没体测过的会员进不了宗门（教练 / 管理员不拦，方便试玩）
+async function needBody(me) {
+  if (isStaff(me)) return
+  if (!(await hasBody(me._id))) fail('无缘仙门：先去做一次体测，再来拜入炼体宗')
+}
+function bodyStatsOf(rec) {
+  if (!rec) return { atkPct: 0, hpPct: 0, grade: 0, gradeName: GRADES[0].name, gradePct: 0, has: false }
+  const num = v => (v === null || v === undefined || v === '' ? null : Number(v))
+  const g = (rec.gender || rec.member_gender) === 'female' ? 'female' : 'male'
+  const std = BODY_STD[g]
+  const lin = (v, lo, hi) => Math.max(0, Math.min(1, (v - lo) / (hi - lo)))
+  const w = num(rec.weight)
+  const sm = num(rec.skeletal_muscle)
+  const smr = w > 0 && sm > 0 ? Math.round(sm / w * 1000) / 10 : null
+  const mr = num(rec.muscle_rate)
+  const bf = num(rec.body_fat)
+  let atkPct = 0
+  if (smr !== null) atkPct = BODY_ATK_MAX * lin(smr, std.smr[0], std.smr[1])
+  else if (mr) atkPct = BODY_ATK_MAX * lin(mr, std.mr[0], std.mr[1])
+  // 体脂率：到理想区间下限就满了，再低不多给；高过上限 5 个点就没有了
+  const hpPct = bf ? BODY_HP_MAX * (1 - lin(bf, std.bf[0], std.bf[1])) : 0
+  atkPct = Math.round(atkPct)
+  const hp = Math.round(hpPct)
+  // 根骨：有体测仪评分按评分；没有就按前两项推（满分 25 折成百分）
+  const ds = num(rec.device_score)
+  const score = ds > 0 ? ds : (atkPct + hp) / (BODY_ATK_MAX + BODY_HP_MAX) * 100
+  let grade = 0
+  GRADES.forEach((x, i) => { if (score >= x.min) grade = i })
+  return {
+    has: true, atkPct, hpPct: hp, grade, gradeName: GRADES[grade].name, gradePct: GRADES[grade].pct,
+    byScore: ds > 0,
+    // 下面这些是会员自己的体测数值，只在自己的洞府里给（斗法时对手拿不到）
+    raw: { id: rec.id, date: rec.date, gender: g, smr, muscleRate: mr, bodyFat: bf, deviceScore: ds > 0 ? ds : null }
+  }
+}
+
+// 战斗属性：境界基础 + 法宝（衣柜评分）+ 体魄（最新体测：骨骼肌率 → 攻击、体脂率 → 气血、根骨 → 两样都加）
 async function spellLevels(openid) {
   const rows = (await query('select key, level from xiu_spells where openid = $1', [openid])).rows
   const out = {}
@@ -995,14 +1056,13 @@ function loadoutOf(st, realm) {
 }
 
 async function fighterStats(openid, realm, chances, st) {
-  const g = await gearTotals(openid)
-  const bodyEvents = chances ? chances.latest.filter(e => e.path === 'body').length : 0
-  const gengu = Math.min(0.2, bodyEvents * 0.05)
+  const [g, rec] = await Promise.all([gearTotals(openid), bodyLatest(openid)])
+  const body = bodyStatsOf(rec)
   const hp = 300 + 60 * realm
   const atk = 20 + 5 * realm
   return {
-    maxHp: Math.round(hp * (1 + g.hp / 100 + gengu)),
-    atk: Math.round(atk * (1 + g.atk / 100 + gengu)),
+    maxHp: Math.round(hp * (1 + g.hp / 100 + (body.hpPct + body.gradePct) / 100)),
+    atk: Math.round(atk * (1 + g.atk / 100 + (body.atkPct + body.gradePct) / 100)),
     // 法宝的其它属性交给战斗引擎：冷却、移速、克制伤害；最好的一件决定战斗里的灵光颜色
     cdMul: Math.round((1 - g.cd / 100) * 100) / 100,
     spdMul: Math.round((1 + g.spd / 100) * 100) / 100,
@@ -1015,7 +1075,8 @@ async function fighterStats(openid, realm, chances, st) {
     outfit: g.bodyQ >= 4 ? 2 : (g.bodyQ >= 2 ? 1 : 0),
     outfitQ: Math.max(0, g.bodyQ),
     gear: { atk: g.atk, hp: g.hp, cd: g.cd, elem: g.elem, spd: g.spd, crit: g.crit },
-    genguPct: Math.round(gengu * 100),
+    // 体魄加成（不带体测原始数值）
+    body: { atkPct: body.atkPct, hpPct: body.hpPct, gradeName: body.gradeName, gradePct: body.gradePct },
     // 携带的法术 + 等级（引擎按等级放大效果）
     spells: await (async () => {
       const lv = await spellLevels(openid)
@@ -1100,6 +1161,7 @@ function applyPractice(player, pr) {
 
 async function xiuTribStart({ me, data }) {
   need(me, 'member')
+  await needBody(me)
   const now = Date.now()
   const pr = practiceOf(me, data)
   await syncMembers([me._id], now)
@@ -1346,6 +1408,7 @@ async function xiuMijing({ me }) {
 
 async function xiuMijingStart({ me, data }) {
   need(me, 'member')
+  await needBody(me)
   const now = Date.now()
   const n = Math.floor(Number(data && data.chapter) || 0)
   const C = MIJING[n]
@@ -1663,6 +1726,7 @@ function capAdvantage(a, b) {
 
 async function xiuDuelStart({ me, data }) {
   need(me, 'member')
+  await needBody(me)
   const now = Date.now()
   const pr = practiceOf(me, data)
   await syncMembers([me._id], now)
@@ -1783,13 +1847,15 @@ async function duelNews(openid) {
 async function xiuMe({ me, data }) {
   need(me, 'member')
   const now = Date.now()
+  // 没体测过：直接告知无缘仙门，不建修炼档
+  if (!isStaff(me) && !(await hasBody(me._id))) return { noBody: true, name: memberLabel(me) }
   await syncMembers([me._id], now)
   await ensureIdleStart(me._id, now)
   const rules = await rulesGet()
   const today = cnDate(now)
   const week = mondayOf(today)
-  const [st, sessionXp, wk, wallet, gear] = await Promise.all([
-    stateOf(me._id), perSession(me._id, today, rules), weekGainAndRank(me._id, week), walletOf(me._id), gearTotals(me._id)
+  const [st, sessionXp, wk, wallet, gear, bodyRec] = await Promise.all([
+    stateOf(me._id), perSession(me._id, today, rules), weekGainAndRank(me._id, week), walletOf(me._id), gearTotals(me._id), bodyLatest(me._id)
   ])
   const figure = figureOf(st, me.gender)
   const status = statusView(st, rules, figure === 'f' ? 'female' : 'male', sessionXp)
@@ -1806,6 +1872,7 @@ async function xiuMe({ me, data }) {
     week: { start: week, gain: wk.gain, rank: wk.rank, players: wk.players },
     wallet,
     idle: idleView(Number(st.idle_from) || 0, status.realm, rules, now),
+    body: (() => { const b = bodyStatsOf(bodyRec); return b.has ? Object.assign({ atkPct: b.atkPct, hpPct: b.hpPct, gradeName: b.gradeName, gradePct: b.gradePct, byScore: b.byScore }, b.raw) : null })(),
     // 有没突破动画要播：首次进入（补算历史修为）或境界 / 层提升了
     levelUp: (!st.welcomed || status.level > seen) ? {
       from: seen, fromName: levelName(seen), to: status.level, toName: status.fullName,
@@ -1997,6 +2064,6 @@ module.exports = {
   internal: {
     REALMS, LAYERS, MAX_LEVEL, DEFAULT_RULES, SOURCE_NAMES,
     rulesGet, rulesSet, rulesDescribe, normalizeRules, checkinValue, checkinNote, realmOf, levelName, mondayOf,
-    computeEntries, syncMembers, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
+    computeEntries, syncMembers, bodyStatsOf, BODY_STD, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
   }
 }

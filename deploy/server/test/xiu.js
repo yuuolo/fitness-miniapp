@@ -248,6 +248,9 @@ async function main() {
   assert.strictEqual(post2.xiuGain, 0, '同一天第二条不再加')
   const post3 = await moment.postMoment({ me: memberD, data: { content: '纯文字' } })
   assert.strictEqual(post3.xiuGain, 0)
+  // 进宗门要先体测过（体测本身也记修为，放在发帖断言之后）
+  await query(`insert into body_records (id, openid, date, measured_at, weight, height, bmi, created_at)
+    values ($1, $2, '2026-01-05', $3, 55, 165, 20.2, $3)`, [id(), D, Date.parse('2026-01-05T08:00:00+08:00')])
   const meD = await xiu.xiuMe({ me: memberD, data: { lite: true } })
   assert.strictEqual(meD.status.fullName, '练气初期')
   assert.ok(meD.status.art.portrait.indexOf('/xiu/realms/f/2.png') === 0, '女会员用女修立绘：' + meD.status.art.portrait)
@@ -639,6 +642,38 @@ async function main() {
   await query(`insert into xiu_claims (id, openid, kind, stones, created_at) values ($1, $2, 'test', $3, $4)`, [id(), D, -(sL0 - 50) + 10, Date.now()])
   await expectReject(() => xiu.xiuFigure({ me: memberD, data: { hair: 'topknot_navy' } }), '灵石不够', '灵石不够不能改形象')
   ok('形象定制：体型 + 发色，前 3 次免费、之后 50 灵石，一样的不算一次，战斗外观跟着变')
+
+  // 没体测过：无缘仙门；体测后属性按最新一次体测的数值走，再测就跟着变
+  const E = 'xiu-e-nobody'
+  await member(E, '戊', 'member', 'female')
+  const memberE = await getMember(E)
+  const meE = await xiu.xiuMe({ me: memberE, data: {} })
+  assert.ok(meE.noBody === true && !meE.status, JSON.stringify(meE))
+  await expectReject(() => xiu.xiuTribStart({ me: memberE, data: { practice: true, tier: 2 } }), '无缘仙门', '没体测不能渡劫（试炼也不行）')
+  await expectReject(() => xiu.xiuMijingStart({ me: memberE, data: { chapter: 1, practice: true } }), '无缘仙门', '没体测不能进秘境')
+  await expectReject(() => xiu.xiuIdleClaim({ me: memberE }), '无缘仙门', '没体测不能收闭关')
+  const coachNoBody = await xiu.xiuMe({ me: await getMember(C), data: { lite: true } })
+  assert.ok(!coachNoBody.noBody && coachNoBody.status, '教练不拦')
+  const addBody = async (date, sm, bf, ds) => query(
+    `insert into body_records (id, openid, date, measured_at, weight, height, bmi, gender, skeletal_muscle, body_fat, device_score, created_at)
+     values ($1, $2, $3, $4, 60, 165, 22, 'female', $5, $6, $7, $4)`, [id(), E, date, Date.parse(date + 'T08:00:00+08:00'), sm, bf, ds])
+  await addBody('2026-02-01', 21, 30, 70)        // 骨骼肌率 35%、体脂 30%、评分 70（中品）
+  const meE1 = await xiu.xiuMe({ me: memberE, data: { lite: true } })
+  assert.ok(!meE1.noBody && meE1.body, JSON.stringify(meE1.body))
+  assert.ok(meE1.body.smr === 35 && meE1.body.atkPct === 6 && meE1.body.hpPct === 2 && meE1.body.gradeName === '中品', JSON.stringify(meE1.body))
+  const stE = (await query('select * from xiu_state where openid = $1', [E])).rows[0]
+  const bs1 = await X.fighterStats(E, 0, null, stE)
+  assert.strictEqual(bs1.atk, Math.round(20 * (1 + (6 + 3) / 100)))
+  assert.strictEqual(bs1.maxHp, Math.round(300 * (1 + (2 + 3) / 100)))
+  assert.ok(bs1.body.gradeName === '中品' && bs1.body.smr === undefined, '斗法对手拿不到体测原始数值')
+  await addBody('2026-03-01', 24, 22, 86)        // 再测：骨骼肌率 40%、体脂 22%、评分 86（天品）
+  const bs2 = await X.fighterStats(E, 0, null, stE)
+  assert.ok(bs2.atk > bs1.atk && bs2.maxHp > bs1.maxHp, JSON.stringify([bs1.atk, bs2.atk, bs1.maxHp, bs2.maxHp]))
+  assert.strictEqual(bs2.atk, Math.round(20 * (1 + (15 + 10) / 100)))
+  await addBody('2026-04-01', 19.2, 33, 55)      // 练退了：骨骼肌率 32%（女修下限）、体脂 33%、评分 55（下品）
+  const bs3 = await X.fighterStats(E, 0, null, stE)
+  assert.ok(bs3.atk === 20 && bs3.maxHp === 300, JSON.stringify([bs3.atk, bs3.maxHp]))
+  ok('没体测无缘仙门（教练不拦）；属性按最新一次体测：骨骼肌率 → 攻击、体脂率 → 气血、评分 → 根骨，再测跟着涨跌')
 
   // 功能关掉时发帖照常、不带修为
   await query(`insert into config (key, value) values ('features', $1)

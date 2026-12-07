@@ -177,6 +177,7 @@ Page({
     if (this.DUEL) return this.loadDuel()
     const demo = isDevelop() && Number(this.query.demo)
     return api.call('xiuMe', {}, { silent: true }).then(r => {
+      if (r.noBody) { this.setData({ err: '无缘仙门：先去做一次体测，再来拜入炼体宗' }); return }
       this.setData({ canPractice: !!r.canPractice, practiceFull: !!r.practiceFull })
       if (demo) {
         const p = this.demoParams(demo === 3 ? 3 : 2)

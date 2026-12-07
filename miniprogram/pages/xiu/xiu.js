@@ -276,8 +276,7 @@ Page({
   onShow() {
     this.syncTabBar()
     this.setData({ sndOn: this.ambOn() })
-    this.playAmb()
-    this.startSeatLife()
+    if (!this.data.noBody) { this.playAmb(); this.startSeatLife() }
     this.load()
     // 闭关所得随时间涨：页面开着时每 2 分钟刷新一次
     if (this._idleTimer) clearInterval(this._idleTimer)
@@ -335,6 +334,14 @@ Page({
 
   load() {
     return api.call('xiuMe', {}, { silent: this.data.loaded }).then(r => {
+      // 没体测过：无缘仙门（不建修炼档，关掉洞府的声音）
+      if (r.noBody) {
+        this.stopAmb(true)
+        this.stopSeatLife()
+        this.setData({ loaded: true, noBody: true, status: null, idle: null, seat: null })
+        return
+      }
+      if (this.data.noBody) this.setData({ noBody: false })
       const st = r.status || {}
       const art = st.art || {}
       // 「筑基中期」拆成大字「筑基」+ 小字「中期」（WXML 里不能调字符串方法）
@@ -358,11 +365,13 @@ Page({
         chances: r.chances || null,
         trib: r.trib || null,
         canPractice: !!r.canPractice,
-        duelNews: r.duelNews || 0
+        duelNews: r.duelNews || 0,
+        body: r.body ? Object.assign({}, r.body, { atkAll: r.body.atkPct + r.body.gradePct, hpAll: r.body.hpPct + r.body.gradePct }) : null
       })
       this.seatLook = r.seat || null
       this.applyScene()
       if (r.levelUp) this.showLevelUp(r.levelUp, st)
+      else this.checkBodyChange()
     }, () => this.setData({ loaded: true }))
   },
 
@@ -421,12 +430,55 @@ Page({
     setTimeout(() => { this.setData({ luShow: true }); this.ui('levelup') }, 30)
   },
 
+  // ---------- 体魄：属性按最新一次体测 ----------
+  bodyKey(b) { return b ? [b.id, b.atkAll, b.hpAll, b.gradeName].join(':') : '' },
+  // 新体测录入后第一次打开洞府：告诉会员属性变了多少（第一次看到只记下，不弹）
+  checkBodyChange() {
+    const b = this.data.body
+    if (!b) return
+    let old = null
+    try { old = wx.getStorageSync('xiuBodySeen') || null } catch (e) {}
+    const key = this.bodyKey(b)
+    try { wx.setStorageSync('xiuBodySeen', { key, atkAll: b.atkAll, hpAll: b.hpAll, gradeName: b.gradeName }) } catch (e) {}
+    if (!old || !old.key || old.key === key) return
+    const sign = v => (v >= 0 ? '+' : '') + v + '%'
+    const line = (n, a, c) => n + '：' + sign(a) + (a === c ? '（不变）' : ' → ' + sign(c) + (c > a ? ' ↑' : ' ↓'))
+    const lines = [
+      '根骨：' + old.gradeName + (old.gradeName === b.gradeName ? '（不变）' : ' → ' + b.gradeName),
+      line('攻击', old.atkAll, b.atkAll),
+      line('气血', old.hpAll, b.hpAll)
+    ]
+    const up = b.atkAll + b.hpAll >= old.atkAll + old.hpAll
+    wx.showModal({
+      title: up ? '新体测已生效 · 体魄精进' : '新体测已生效',
+      content: lines.join('\n') + (up ? '' : '\n\n练回来，下次体测属性还会涨回去。'),
+      showCancel: false, confirmText: '知道了'
+    })
+  },
+  openBody() {
+    const b = this.data.body
+    if (!b) return
+    this.ui('ui_tap')
+    const lines = [
+      '来自 ' + b.date + ' 的体测',
+      '骨骼肌率 ' + (b.smr !== null && b.smr !== undefined ? b.smr + '%' : (b.muscleRate ? '未测（按肌肉率 ' + b.muscleRate + '%）' : '未测')) + ' → 攻击 +' + b.atkPct + '%',
+      '体脂率 ' + (b.bodyFat ? b.bodyFat + '%' : '未测') + ' → 气血 +' + b.hpPct + '%',
+      (b.byScore ? '体测仪评分 ' + b.deviceScore : '报告没有评分，按前两项推算') + ' → 根骨' + b.gradeName + '，攻击、气血各 +' + b.gradePct + '%',
+      '',
+      '每次新体测都按最新数值重算：练好了涨，练退了也会掉。'
+    ]
+    wx.showModal({ title: '体魄 · 根骨' + b.gradeName, content: lines.join('\n'), showCancel: false, confirmText: '知道了' })
+  },
+  goFitness() {
+    wx.navigateTo({ url: '/pages/fitness/fitness' })
+  },
+
   closeLevelUp() {
     const lu = this.data.levelUp
     if (!lu) return
     this.ui('ui_tap')
     this.setData({ luShow: false })
-    setTimeout(() => this.setData({ levelUp: null }), 260)
+    setTimeout(() => { this.setData({ levelUp: null }); this.checkBodyChange() }, 260)
     api.call('xiuSeen', { level: lu.to }, { silent: true }).catch(() => {})
   },
 

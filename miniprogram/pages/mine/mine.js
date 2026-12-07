@@ -104,7 +104,7 @@ Page({
   // 炼体宗：菜单右侧显示当前境界
   loadXiu() {
     api.call('xiuMe', { lite: true }, { silent: true }).then(r => {
-      this.setData({ xiuName: (r && r.status && r.status.fullName) || '' })
+      this.setData({ xiuName: r && r.noBody ? '未入门' : ((r && r.status && r.status.fullName) || '') })
     }, () => {})
   },
 

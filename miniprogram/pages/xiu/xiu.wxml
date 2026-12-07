@@ -1,5 +1,13 @@
 <!-- 炼体宗 · 修炼页：洞府场景 + 境界进度 + 周榜 / 明细 / 境界墙 -->
 <view class="page-x">
+  <!-- 没体测过：无缘仙门 -->
+  <view wx:if="{{noBody}}" class="nobody">
+    <view class="nb-gate">⛩</view>
+    <view class="nb-t">无缘仙门</view>
+    <view class="nb-sub">炼体宗只收验过根骨的弟子。</view>
+    <view class="nb-p">你还没有体测记录。去馆里做一次体测，录入之后再来，宗门会按你的体测数值定下根骨、攻击和气血。</view>
+    <view class="nb-btn" bindtap="goFitness">查看我的身体数据</view>
+  </view>
   <!-- 洞府场景：背景与人物同一像素比例叠放 -->
   <view class="scene" style="height:{{sceneH}}rpx">
     <!-- 动态洞府：远景 → 雾 → 星星（夜里）→ 松针 → 洞壁（洞口挖空）→ 水光 → 灯火和光晕 -->
@@ -67,6 +75,10 @@
       <view class="rp-foot">
         <view wx:if="{{week}}" class="rp-week">本周修为 +{{week.gain}}<text wx:if="{{week.rank}}"> · 宗门第 {{week.rank}} 名</text></view>
         <view class="rp-wallet"><text class="coin">灵石 {{wallet.stones}}</text><text class="herb">灵草 {{wallet.herbs}}</text></view>
+      </view>
+      <view wx:if="{{body}}" class="rp-body" bindtap="openBody">
+        <text>体魄 · 根骨<text class="rp-grade g{{body.gradePct}}">{{body.gradeName}}</text></text>
+        <text>攻击 +{{body.atkAll}}% · 气血 +{{body.hpAll}}% ›</text>
       </view>
     </view>
     <view wx:elif="{{!loaded}}" class="realm-panel rp-loading">正在推算修为…</view>
