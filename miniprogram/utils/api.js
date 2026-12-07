@@ -22,25 +22,54 @@ function pickBase() {
 
 const BASE = pickBase()
 
-let cached = { code: '', at: 0 }
+const report = require('./report')
 
-// code 有效期 5 分钟，提前 1 分钟就换新的
+let cached = { code: '', at: 0 }
+let inflight = null
+const LOGIN_TIMEOUT = 10000
+
+// code 有效期 5 分钟，提前 1 分钟就换新的。
+// 同时发出的几个请求共用一次 wx.login；wx.login 10 秒没回应就报错（以前会一直等，页面一直空着）
 function login() {
   if (cached.code && Date.now() - cached.at < 4 * 60e3) return Promise.resolve(cached.code)
-  return new Promise((resolve, reject) => {
+  if (inflight) return inflight
+  const t0 = Date.now()
+  const p = new Promise((resolve, reject) => {
+    let done = false
+    const timer = setTimeout(() => {
+      if (done) return
+      done = true
+      report.report('login', 'wx.login 超过 ' + LOGIN_TIMEOUT / 1000 + ' 秒没回应')
+      reject(new Error('登录超时，请检查网络后重试'))
+    }, LOGIN_TIMEOUT)
     wx.login({
       success: r => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
         cached = { code: r.code, at: Date.now() }
+        if (Date.now() - t0 > 3000) report.crumb('wx.login 慢 ' + (Date.now() - t0) + 'ms')
         resolve(r.code)
       },
-      fail: reject
+      fail: e => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        report.report('login', 'wx.login 失败：' + ((e && e.errMsg) || ''))
+        reject(new Error('登录失败：' + ((e && e.errMsg) || '请稍后重试')))
+      }
     })
   })
+  inflight = p
+  const clear = () => { if (inflight === p) inflight = null }
+  p.then(clear, clear)
+  return p
 }
 
 // 登录 code 只能用一次：服务端会话失效时要重新取 code，不能一直用旧的
 function resetLogin() {
   cached = { code: '', at: 0 }
+  inflight = null
 }
 
 // 这些报错说明是 code 的问题，换一个新的再试
@@ -55,7 +84,7 @@ let meCache = null
 let gateJumping = false
 
 // 未填完时仍可调用的 action，与服务端 PROFILE_FREE_ACTIONS 保持一致
-const PROFILE_FREE = ['home', 'updateProfile', 'bindPhone', 'featureFlags', 'uploadLimits']
+const PROFILE_FREE = ['home', 'updateProfile', 'bindPhone', 'featureFlags', 'uploadLimits', 'clientLog']
 
 function setMe(me) {
   if (me && typeof me === 'object' && 'profileMissing' in me) meCache = me
@@ -122,11 +151,18 @@ function request(path, options) {
           gotoProfile(true, currentRoute())
           return reject(new Error(r.msg || '请先完善头像、昵称和手机号'))
         }
-        reject(new Error(r.msg || '请求失败'))
+        // 业务提示类的报错（「今天已经静修过了」之类）：标一下，错误报告不当成程序问题
+        const be = new Error(r.msg || '请求失败')
+        be.fromApi = true
+        be.code = r.code
+        reject(be)
       },
       fail: err => {
         console.error(path, err)
-        reject(new Error('网络异常，请稍后重试'))
+        const ne = new Error('网络异常，请稍后重试')
+        ne.fromApi = true
+        ne.net = (err && err.errMsg) || ''
+        reject(ne)
       },
       complete() {
         if (opts.loading) wx.hideLoading()
@@ -155,11 +191,22 @@ function call(action, data, options) {
     else if (r && r._id && 'profileMissing' in r) setMe(r)
     return r
   }
+  const t0 = Date.now()
+  const noCrumb = options && options.noCrumb
   return send().then(keep).catch(err => {
     if (!isLoginError(err && err.message)) throw err
     // 换一个新 code 重试一次；第二次还失败就把错误抛出去
+    if (!noCrumb) report.crumb(action + ' 登录失效，换 code 重试')
     resetLogin()
     return send().then(keep)
+  }).then(r => {
+    if (!noCrumb) report.crumb(action + ' ok ' + (Date.now() - t0) + 'ms')
+    return r
+  }, err => {
+    if (!noCrumb) report.crumb(action + ' ✗ ' + (Date.now() - t0) + 'ms ' + String((err && err.message) || '').slice(0, 40))
+    // 服务器 500 / 网络断：记一条（业务提示不记）
+    if (!noCrumb && err && (err.code === 500 || err.net)) report.report('api', action + '：' + err.message + (err.net ? '（' + err.net + '）' : ''))
+    throw err
   })
 }
 

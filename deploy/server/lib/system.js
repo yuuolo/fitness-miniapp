@@ -49,4 +49,31 @@ async function bootstrap({ openid, me }) {
   return { initialized: true }
 }
 
-module.exports = { systemStatus, bootstrap, isInitialized, featureFlags }
+// 客户端错误报告：一次最多 10 条，每人每天最多 200 条；顺手清掉 30 天前的
+const LOG_KINDS = ['error', 'reject', 'stall', 'memory', 'login', 'notfound', 'api']
+async function clientLog({ openid, data }) {
+  const items = Array.isArray(data && data.items) ? data.items.slice(0, 10) : []
+  if (!items.length) return { saved: 0 }
+  const now = Date.now()
+  const day = now - (now % 864e5)
+  const n = (await query('select count(*)::int as n from client_logs where openid = $1 and created_at >= $2', [openid, day])).rows[0].n
+  if (n >= 200) return { saved: 0 }
+  const cut = (v, len) => String(v == null ? '' : v).slice(0, len)
+  const ver = cut(data.ver, 60)
+  const device = cut(data.device, 160)
+  let saved = 0
+  for (const it of items.slice(0, 200 - n)) {
+    const kind = LOG_KINDS.includes(it && it.kind) ? it.kind : 'error'
+    let info = {}
+    try { const s = JSON.stringify((it && it.info) || {}); info = s.length <= 6000 ? JSON.parse(s) : { truncated: s.slice(0, 6000) } } catch (e) { info = {} }
+    await query(
+      `insert into client_logs (id, openid, kind, msg, route, info, ver, device, at, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [newId(), openid, kind, cut(it.msg, 1500), cut(it.route, 200), JSON.stringify(info), ver, device, Math.round(Number(it.at) || now), now])
+    saved++
+  }
+  if (Math.random() < 0.02) await query('delete from client_logs where created_at < $1', [now - 30 * 864e5])
+  return { saved }
+}
+
+module.exports = { systemStatus, bootstrap, isInitialized, featureFlags, clientLog }

@@ -52,10 +52,22 @@ function getJson(url) {
   })
 }
 
-async function code2openid(code) {
+// 同一个 code 同时来了几个请求（小程序一打开就并发好几个）：只换一次，大家等同一个结果。
+// 微信的 code 只能换一次，以前并发时只有第一个成功，其余的报「code 已被使用」再让客户端重新登录重试
+const codeInflight = new Map()
+function code2openid(code) {
   if (!code) fail('缺少登录 code')
   const hit = sessionCache.get(code)
-  if (hit && hit.expire > Date.now()) return hit.openid
+  if (hit && hit.expire > Date.now()) return Promise.resolve(hit.openid)
+  if (codeInflight.has(code)) return codeInflight.get(code)
+  const p = exchangeCode(code)
+  codeInflight.set(code, p)
+  const clear = () => codeInflight.delete(code)
+  p.then(clear, clear)
+  return p
+}
+
+async function exchangeCode(code) {
   const url = 'https://api.weixin.qq.com/sns/jscode2session?appid=' + encodeURIComponent(APPID)
     + '&secret=' + encodeURIComponent(SECRET)
     + '&js_code=' + encodeURIComponent(code)
@@ -948,7 +960,9 @@ app.post('/api/admin/layout/link', requireAdmin, (req, res) => {
 const PROFILE_FREE_ACTIONS = new Set([
   'home', 'updateProfile', 'bindPhone', 'featureFlags', 'uploadLimits',
   // 段位切点只是一张常量表，不含会员数据；进页面先拉它，免得资料没填完时拿不到、段位画错
-  'rankSteps'
+  'rankSteps',
+  // 错误报告：资料没填完时出的问题也要能报上来
+  'clientLog'
 ])
 
 app.post('/api', async (req, res) => {

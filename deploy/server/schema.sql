@@ -643,3 +643,20 @@ create table if not exists xiu_cheer (
 alter table xiu_state add column if not exists injured_since text not null default '';
 alter table xiu_state add column if not exists injured_by    text not null default '';
 alter table xiu_state add column if not exists heal_ready    boolean not null default false;
+
+-- 2026-12 客户端错误报告：脚本报错、卡顿（JS 线程停住几秒）、内存告警、登录超时……
+-- 带当时的页面、最近 20 步操作（换页 / 请求）、机型和版本，用来查真机上才出现的问题
+create table if not exists client_logs (
+  id         text primary key,
+  openid     text not null,
+  kind       text not null,
+  msg        text not null default '',
+  route      text not null default '',
+  info       jsonb not null default '{}'::jsonb,
+  ver        text not null default '',
+  device     text not null default '',
+  at         bigint not null default 0,     -- 客户端发生时间
+  created_at bigint not null default 0
+);
+create index if not exists idx_client_logs_time on client_logs (created_at desc);
+create index if not exists idx_client_logs_member on client_logs (openid, created_at desc);
