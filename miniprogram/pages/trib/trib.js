@@ -8,6 +8,7 @@
 const api = require('../../utils/api')
 const { createArena, SPELL_DEF, sceneImages } = require('./arena')
 const { loadPack, silhouette } = require('./fighter')
+const sfxBank = require('./sfxbank')
 
 // ---------- 声音 ----------
 // 音效和背景音乐都在服务器 /xiu/audio/（scripts/gen-xiu-audio.js 合成，代码生成、无版权问题）
@@ -22,8 +23,6 @@ const SFX_DUCK = { pig: [0.35, 0.5], kill: [0.3, 0.7], boom: [0.6, 0.2], thunder
 // 各首背景音乐的音量（寒潭那首本身偏轻）
 const BGM_VOL = { bgm_hantan: 0.52 }
 const BGM_BASE = 0.4
-// 打得最密的几个音效多开几个通道，连击时不会把上一声掐掉
-const SFX_CH = { punch: 3, slice: 3, whoosh: 2, swing: 2, hurt: 2, poof: 2, coin: 2 }
 // 同一个音效最短间隔（秒），一圈弹幕同时命中时不会叠成噪音
 const SFX_GAP = 0.06
 const SFX_KEYS = ['crit', 'thump', 'kill', 'freeze', 'punch_2', 'punch_3', 'slice_2', 'slice_3', 'hurt_2', 'hurt_3', 'whoosh_2', 'swing_2', 'pig', 'whoosh', 'swing', 'punch', 'punch_big', 'slice', 'slice_big', 'sword_fly', 'dash', 'fire_cast', 'boom', 'ice_cast', 'shatter',
@@ -224,9 +223,10 @@ Page({
   onHide() {
     if (this.arena) this.arena.pause()
     if (this.bgm) this.bgm.pause()
+    sfxBank.suspend()
   },
   onShow() {
-    if (this.arena && this.data.stage === 'fight') { this.arena.resume(); if (this.bgm && this.data.sound) this.bgm.play() }
+    if (this.arena && this.data.stage === 'fight') { this.arena.resume(); sfxBank.resume(); if (this.bgm && this.data.sound) this.bgm.play() }
     // 从法术页改完回来：刷新携带的法术
     if (this.data.stage === 'intro' && this._shownOnce) this.loadInfo()
     this._shownOnce = true
@@ -258,25 +258,13 @@ Page({
     this.setData({ sound: on })
     // 跟随手机静音键；和别的应用的声音混着放，不打断
     try { wx.setInnerAudioOption && wx.setInnerAudioOption({ obeyMuteSwitch: true, mixWithOther: true }) } catch (e) {}
-    this.sfxPool = {}
     this.sfxAt = {}
-    // 预加载：每个音效先建一个通道（设了 src 就开始下载解码），第一声不会卡
-    SFX_KEYS.forEach(k => this.sfxCh(k, 0))
-  },
-  sfxCh(k, i) {
-    const pool = this.sfxPool[k] || (this.sfxPool[k] = [])
-    if (!pool[i]) {
-      try {
-        const a = wx.createInnerAudioContext({ useWebAudioImplement: true })
-        a.src = api.base() + '/xiu/audio/' + k + '.mp3?v=' + AUDIO_V
-        a.volume = SFX_VOL[k] || 0.7
-        pool[i] = a
-      } catch (e) { return null }
-    }
-    return pool[i]
+    // 音效走全局音效库（sfxbank.js）：每个音效整个小程序只下载、解码一次，之后每一仗复用
+    sfxBank.preload(SFX_KEYS.map(k => [k, api.base() + '/xiu/audio/' + k + '.mp3?v=' + AUDIO_V]))
+    sfxBank.resume()
   },
   playSfx(k) {
-    if (!this.data.sound || !this.sfxPool || SFX_KEYS.indexOf(k) < 0) return
+    if (!this.data.sound || !this._audioReady || SFX_KEYS.indexOf(k) < 0) return
     const now = Date.now() / 1000
     if (now - (this.sfxAt[k] || 0) < SFX_GAP) return
     this.sfxAt[k] = now
@@ -291,18 +279,10 @@ Page({
       if (vs[j] === this._lastVar[k]) j = (j + 1) % vs.length
       key = this._lastVar[k] = vs[j]
     }
-    const n = SFX_CH[k] || 1
-    const i = (this._sfxRR = ((this._sfxRR || 0) + 1)) % n
-    const a = this.sfxCh(key, i)
-    if (!a) return
-    try {
-      a.stop()
-      if (!SFX_STEADY[k]) {
-        a.volume = Math.min(1, (SFX_VOL[k] || 0.7) * (0.9 + Math.random() * 0.2))
-        try { a.playbackRate = 0.94 + Math.random() * 0.12 } catch (e) {}
-      }
-      a.play()
-    } catch (e) {}
+    // 乐音类（回春、胜负、钟声）不抖；其余音量 ±10%、音高 ±6%
+    const steady = SFX_STEADY[k]
+    const vol = (SFX_VOL[key] || SFX_VOL[k] || 0.7) * (steady ? 1 : 0.9 + Math.random() * 0.2)
+    sfxBank.play(key, Math.min(1, vol), steady ? 1 : 0.94 + Math.random() * 0.12)
   },
   // ---- 背景音乐：音量渐变（交叉淡化 / 让一让 / 收尾淡出），一个 50ms 的小定时器统一推进 ----
   bgmVol(name) { return BGM_VOL[name] || BGM_BASE },
@@ -366,8 +346,8 @@ Page({
     if (destroyAll) {
       this.bgm = null
       this.bgmName = ''
-      Object.keys(this.sfxPool || {}).forEach(k => (this.sfxPool[k] || []).forEach(a => { try { a.destroy() } catch (e) {} }))
-      this.sfxPool = {}
+      // 音效库不销毁（下一仗接着用），只挂起
+      sfxBank.suspend()
       this._audioReady = false
     }
   },
