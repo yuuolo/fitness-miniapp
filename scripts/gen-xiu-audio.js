@@ -368,11 +368,21 @@ function ambience (night) {
     let x = buf(dur)
     // 风：先关掉（听着像底噪，不好听）。噪声照样生成一次，保持随机序列不变，水声 / 鸟鸣 / 虫鸣还是原来那样
     biquad(noise(dur, 0.5, 1e9), 'lp', night ? 300 : 420)
-    // 流水：带通噪声 + 快速随机起伏（潺潺）
+    // 流水也关掉（同样是持续的噪声，听着像沙沙底噪）。噪声照样生成，保持后面的随机序列
     let water = biquad(noise(dur, 0.5, 1e9), 'bp', t => 1400 + 600 * Math.sin(2 * Math.PI * t * 37), 1.4)
-    let g = 0
-    for (let i = 0; i < N; i++) { if (i % 300 === 0) g = 0.4 + 0.6 * Math.abs(rnd()); water[i] *= g }
-    x = add(x, biquad(water, 'lp', 3200), 0, night ? 0.25 : 0.4)
+    for (let i = 0; i < N; i++) { if (i % 300 === 0) rnd() }
+    water = null
+    // 洞里滴水：纯音的「叮咚」，音高快速往上滑，稀疏地落；不用噪声
+    const drops = []
+    const nd = night ? 9 : 12
+    for (let k = 0; k < nd; k++) drops.push([(k + 0.2 + 0.6 * Math.abs(rnd())) * (dur - 1) / nd, 700 + Math.abs(rnd()) * 700])
+    let dx = buf(dur)
+    for (const [at, f0] of drops) {
+      dx = add(dx, osc(0.16, t => f0 * (1 + 1.4 * Math.min(1, t / 0.035)), 'sine', 0.002, 0.07), at, 0.5)
+      // 偶尔紧跟一滴小的
+      if (f0 > 1100) dx = add(dx, osc(0.12, t => f0 * 1.3 * (1 + 1.2 * Math.min(1, t / 0.03)), 'sine', 0.002, 0.05), at + 0.23, 0.25)
+    }
+    x = add(x, reverb(dx, 0.5, 0.45), 0, night ? 0.45 : 0.55)
     if (!night) {
       // 鸟鸣：几声短促的上下滑音，随机时间
       for (let k = 0; k < 14; k++) {

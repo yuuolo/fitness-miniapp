@@ -2,8 +2,8 @@
 // 洞府场景（像素风立绘 + 竖版背景，图片都放服务器）+ 境界进度 + 宗门周榜 / 修为明细 / 境界墙
 // 修为全部由服务端从训练和友圈打卡推导（lib/xiu.js），这里只展示。
 const api = require('../../utils/api')
-// 洞府声音：环境声（v=2 去掉了风声）和界面音都在 /xiu/audio/，由 scripts/gen-xiu-audio.js 合成
-const AMB_V = 2
+// 洞府声音：环境声（v=2 去掉风声，v=3 流水也去掉、换成纯音滴水，没有持续噪声）和界面音都在 /xiu/audio/，由 scripts/gen-xiu-audio.js 合成
+const AMB_V = 3
 const UI_VOL = { ui_tap: 0.35, gain: 0.6, levelup: 0.7, look_pick: 0.4, look_save: 0.55, eyes: 0.28, mote: 0.12 }
 const features = require('../../utils/features')
 
