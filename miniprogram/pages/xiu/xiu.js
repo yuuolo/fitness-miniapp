@@ -367,6 +367,7 @@ Page({
         canPractice: !!r.canPractice,
         duelNews: r.duelNews || 0,
         qiyuReady: r.qiyuReady || 0,
+        tasksUnclaimed: r.tasksUnclaimed || 0,
         rest: r.rest || null,
         karmaTitle: r.karmaTitle || '',
         body: r.body ? Object.assign({}, r.body, { atkAll: r.body.atkPct + r.body.gradePct, hpAll: r.body.hpPct + r.body.gradePct }) : null
@@ -570,6 +571,11 @@ Page({
         })
       }
     })
+  },
+
+  goTasks() {
+    this.ui('ui_tap')
+    wx.navigateTo({ url: '/pages/xiu/tasks/tasks' })
   },
 
   goMap() {

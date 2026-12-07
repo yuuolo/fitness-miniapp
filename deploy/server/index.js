@@ -125,7 +125,7 @@ const INTERNAL_EXPORTS = new Set([
 ])
 // 2.0：旧肉鸽「炼体者」及其成就 / 合作房间 / 周赛已下线，相关模块移到仓库 archive/game-roguelike/server/；
 // 历史数据表（game_saves / member_wardrobe / member_achievements / game_stats …）保留并照常备份。
-const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'xiu', 'xiu-qiyu']
+const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'xiu', 'xiu-qiyu', 'xiu-task']
 const handlers = {}
 for (const name of MODULES) {
   const file = path.join(__dirname, 'lib', name + '.js')
@@ -231,6 +231,9 @@ const ACTION_FEATURE = {
   xiuQiyuFightStart: 'xiuxian',
   xiuQiyuFightFinish: 'xiuxian',
   xiuCalm: 'xiuxian',
+  xiuTasks: 'xiuxian',
+  xiuTaskClaim: 'xiuxian',
+  xiuTaskElder: 'xiuxian',
   xiuInjury: 'xiuxian',
   xiuMijingStart: 'xiuxian',
   xiuMijingFinish: 'xiuxian',

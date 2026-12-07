@@ -127,11 +127,12 @@ Page({
       if (sm.duelNews) this.badges.doufa = sm.duelNews
       if (playable) this.badges.gaoshi = playable
       if (tr.trib && tr.trib.xpReady) this.badges.wentian = '!'
+      if (r.tasksUnclaimed) this.badges.dadian = r.tasksUnclaimed
       this.setData({
         info: {
           realmName: r.realmName || '', title: r.title || '', karma: r.karma || 0,
           qiyuLeft: r.qiyuLeft || 0, mijingLeft: r.mijingLeft || 0,
-          duelNews: sm.duelNews || 0, trib: tr.trib || null, events, playable
+          duelNews: sm.duelNews || 0, trib: tr.trib || null, events, playable, tasks: r.tasksUnclaimed || 0
         }
       })
       return r
@@ -243,6 +244,11 @@ Page({
       if (prev === 'pages/xiu/map/map') wx.navigateBack()
       else wx.navigateTo({ url: '/pages/xiu/map/map' })
     }
+  },
+  goTasks() {
+    this.tapSound()
+    this.setData({ sheet: null })
+    wx.navigateTo({ url: '/pages/xiu/tasks/tasks' })
   },
   goQiyu(e) {
     const k = e.currentTarget.dataset.k

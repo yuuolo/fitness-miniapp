@@ -36,3 +36,7 @@ page { background: #15110d; height: 100%; overflow: hidden; }
 .qy-n { flex: 1; margin-left: 16rpx; font-size: 28rpx; color: #f4ead8; }
 .qy-s { font-size: 23rpx; color: #ffcc66; }
 .qy-row.off .qy-s { color: #8a8070; }
+
+/* 告示栏顶上：宗门任务入口 */
+.tk-link { display: flex; justify-content: space-between; align-items: center; margin-top: 20rpx; padding: 20rpx 24rpx; border: 2rpx solid #ffcc66; border-radius: 10rpx; background: rgba(255, 204, 102, 0.1); color: #ffcc66; font-size: 27rpx; font-weight: bold; letter-spacing: 2rpx; }
+.tk-s { font-size: 23rpx; font-weight: normal; }

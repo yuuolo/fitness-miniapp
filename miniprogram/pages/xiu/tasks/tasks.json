@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "宗门任务",
+  "navigationBarBackgroundColor": "#15110d",
+  "navigationBarTextStyle": "white",
+  "backgroundColor": "#15110d",
+  "backgroundTextStyle": "light",
+  "enablePullDownRefresh": true,
+  "usingComponents": {}
+}

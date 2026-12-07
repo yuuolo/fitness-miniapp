@@ -108,6 +108,7 @@
       <view wx:if="{{rest}}" class="sa {{rest.injured ? 'sa-inj' : ''}}" bindtap="openCalm">{{rest.injured ? '养伤中' : (rest.calm ? '已静修' : '静修')}}</view>
       <!-- 教练 / 管理员：随时进渡劫页试炼（不扣次数、不结算） -->
       <view wx:if="{{canPractice && !(trib && trib.xpReady)}}" class="sa" bindtap="goTrib">试炼渡劫</view>
+      <view class="sa sa-task" bindtap="goTasks">宗门任务<text wx:if="{{tasksUnclaimed}}" class="news">{{tasksUnclaimed}}</text></view>
       <!-- 秘境、斗法台、渡劫都在地图上 -->
       <view class="sa sa-map" bindtap="goMap">出关游历<text wx:if="{{duelNews}}" class="news">{{duelNews}}</text><text wx:if="{{qiyuReady}}" class="qy-tag">奇遇 {{qiyuReady}}</text></view>
     </view>

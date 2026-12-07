@@ -1,0 +1,111 @@
+<!-- 炼体宗 · 宗门任务（告示栏） -->
+<view class="page-tk">
+  <view wx:if="{{err}}" class="msg">{{err}}</view>
+  <view wx:elif="{{!loaded}}" class="msg">……</view>
+  <block wx:elif="{{b}}">
+    <view class="head">
+      <view class="h-t">宗门告示</view>
+      <view class="h-s">本周还剩 {{b.daysLeft}} 天 · 每周一换一批</view>
+      <view class="flavor">「{{b.flavor}}」</view>
+    </view>
+
+    <!-- 宗门宝箱 -->
+    <view class="chest {{b.chest.ready && !b.chest.claimed ? 'ready' : ''}}">
+      <view class="c-l">
+        <view class="c-t">宗门宝箱</view>
+        <view class="c-s">本周完成 {{b.chest.need}} 项可领：一件法宝 + 30 灵石<text wx:if="{{b.resting}}">（养伤中，少一项也行）</text></view>
+        <view class="dots">
+          <view wx:for="{{b.chest.need}}" wx:key="index" class="dot {{index < b.chest.done ? 'on' : ''}}"></view>
+          <text class="c-n">{{b.chest.done}}/{{b.chest.need}}</text>
+        </view>
+      </view>
+      <view wx:if="{{b.chest.claimed}}" class="tag">已领</view>
+      <view wx:elif="{{b.chest.ready}}" class="btn main sm {{busy === 'chest' ? 'busy' : ''}}" data-k="chest" bindtap="claim">开箱</view>
+    </view>
+
+    <!-- 长老亲发 -->
+    <block wx:if="{{b.elder}}">
+      <view class="sec">长老亲发</view>
+      <view class="task elder">
+        <view class="t-top">
+          <text class="t-n">{{b.elder.title}}</text>
+          <text class="t-by">{{b.elder.by}}</text>
+        </view>
+        <view wx:if="{{b.elder.note}}" class="t-note">「{{b.elder.note}}」</view>
+        <view class="t-d">{{b.elder.desc}}</view>
+        <view class="t-bot">
+          <view class="bar"><view class="fill" style="width:{{b.elder.pct}}%"></view></view>
+          <text class="t-p">{{b.elder.progress}}/{{b.elder.target}}</text>
+          <view wx:if="{{b.elder.claimed}}" class="tag">已领</view>
+          <view wx:elif="{{b.elder.done}}" class="btn main sm {{busy === 'elder' ? 'busy' : ''}}" data-k="elder" bindtap="claim">领 {{b.elder.reward}}</view>
+          <text wx:else class="t-r">{{b.elder.reward}}</text>
+        </view>
+      </view>
+    </block>
+
+    <view class="sec">练功<text class="sec-s">要动起来</text></view>
+    <view wx:for="{{b.train}}" wx:key="key" class="task">
+      <view class="t-top"><text class="t-n">{{item.title}}</text></view>
+      <view class="t-d">{{item.desc}}</view>
+      <view class="t-bot">
+        <view class="bar"><view class="fill" style="width:{{item.pct}}%"></view></view>
+        <text class="t-p">{{item.progress}}/{{item.target}}</text>
+        <view wx:if="{{item.claimed}}" class="tag">已领</view>
+        <view wx:elif="{{item.done}}" class="btn main sm {{busy === item.key ? 'busy' : ''}}" data-k="{{item.key}}" bindtap="claim">领 {{item.reward}}</view>
+        <text wx:else class="t-r">{{item.reward}}</text>
+      </view>
+    </view>
+
+    <view class="sec">修心<text class="sec-s">不用锻炼也能做</text></view>
+    <view wx:for="{{b.calm}}" wx:key="key" class="task">
+      <view class="t-top"><text class="t-n">{{item.title}}</text></view>
+      <view class="t-d">{{item.desc}}</view>
+      <view class="t-bot">
+        <view class="bar calm"><view class="fill" style="width:{{item.pct}}%"></view></view>
+        <text class="t-p">{{item.progress}}/{{item.target}}</text>
+        <view wx:if="{{item.claimed}}" class="tag">已领</view>
+        <view wx:elif="{{item.done}}" class="btn main sm {{busy === item.key ? 'busy' : ''}}" data-k="{{item.key}}" bindtap="claim">领 {{item.reward}}</view>
+        <text wx:else class="t-r">{{item.reward}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{b.canPublish}}" class="pub-entry" bindtap="openPub">{{b.elder ? '改 / 撤本周的长老任务' : '以长老身份发一条本周任务'}} ›</view>
+    <view class="foot">进度按打卡、静修、打气、奇遇、斗法、秘境、闭关的记录自动算，不用另外上报。宗门任务不给修为。</view>
+  </block>
+</view>
+
+<!-- 领到了 -->
+<view wx:if="{{got}}" class="mask" bindtap="closeGot" catchtouchmove="noop">
+  <view class="pop" catchtap="noop">
+    <view class="p-t">{{got.title}}</view>
+    <view wx:for="{{got.lines}}" wx:key="index" class="p-l">{{item}}</view>
+    <view wx:if="{{got.item}}" class="p-item">
+      <image class="p-ic px" src="{{got.item.icon}}" />
+      <view>
+        <view class="p-in" style="color:{{got.item.color}}">{{got.item.qualityName}} · {{got.item.name}}</view>
+        <view class="p-is">{{got.item.text}}<text wx:if="{{got.item.salvaged}}">（储物袋满，已分解成 {{got.item.stones}} 灵石）</text></view>
+      </view>
+    </view>
+    <view class="btn main" bindtap="closeGot">收下</view>
+  </view>
+</view>
+
+<!-- 教练：长老亲发 -->
+<view wx:if="{{pub}}" class="mask" bindtap="closePub" catchtouchmove="noop">
+  <view class="pop" catchtap="noop">
+    <view class="p-t">长老亲发</view>
+    <view class="p-s">本周全宗弟子都能看到，奖励是平常的两倍、多 1 株灵草。</view>
+    <picker range="{{b.kinds}}" range-key="title" value="{{pub.ki}}" bindchange="pubKind">
+      <view class="f-row"><text class="f-k">任务</text><text class="f-v">{{b.kinds[pub.ki].title}}（{{b.kinds[pub.ki].cat === '练' ? '练功' : '修心'}}） ›</text></view>
+    </picker>
+    <view class="f-row"><text class="f-k">目标</text>
+      <view class="step"><view class="st-b" data-d="-1" bindtap="pubStep">−</view><text class="st-v">{{pub.target}}</text><view class="st-b" data-d="1" bindtap="pubStep">＋</view></view>
+    </view>
+    <view class="f-d">{{b.kinds[pub.ki].desc}}（N = {{pub.target}}）</view>
+    <input class="f-in" value="{{pub.note}}" maxlength="60" placeholder="长老寄语（选填）" placeholder-class="f-ph" bindinput="pubNote" />
+    <view class="acts">
+      <view wx:if="{{b.elder}}" class="btn" bindtap="pubClear">撤下</view>
+      <view class="btn main {{busy === 'pub' ? 'busy' : ''}}" bindtap="pubSend">贴上告示栏</view>
+    </view>
+  </view>
+</view>

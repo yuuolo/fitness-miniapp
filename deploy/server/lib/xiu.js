@@ -1425,6 +1425,8 @@ async function xiuMap({ me }) {
   return {
     realm: status.realm, realmName: status.fullName,
     karma: qy.karma, title: qy.title, qiyuLeft: qy.left,
+    // 宗门任务：还有几项能领（大殿上的小红点）
+    tasksUnclaimed: await require('./xiu-task').internal.unclaimedCount(me, now),
     art: Object.assign({}, MAP_ART, { url: MAP_ART.url + '?v=' + MAP_ART.v }),
     // 山门场景里走动的小人：和洞府、战斗里同一个纸娃娃
     look: lookOf(figureOf(st, me.gender), { outfitQ: Math.max(0, gear.bodyQ), weapon: gear.weaponQ >= 0 ? { type: 'sword', q: gear.weaponQ } : null }, st),
@@ -1972,6 +1974,7 @@ async function xiuMe({ me, data }) {
     out.rest = qy.rest
     out.karma = qy.karma
     out.karmaTitle = qy.title
+    out.tasksUnclaimed = await require('./xiu-task').internal.unclaimedCount(me, now)
   }
   return out
 }

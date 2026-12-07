@@ -660,3 +660,15 @@ create table if not exists client_logs (
 );
 create index if not exists idx_client_logs_time on client_logs (created_at desc);
 create index if not exists idx_client_logs_member on client_logs (openid, created_at desc);
+
+-- 2026-12 宗门任务：每周一批由代码按周算出，领奖记 xiu_claims（kind = 'task'，ref = task:openid:周一:key）
+--   教练发的「长老亲发」任务：每周全宗一条
+create table if not exists xiu_task_elder (
+  week       text primary key,               -- 本周周一（北京时间）
+  kind       text not null,
+  target     int  not null,
+  note       text not null default '',
+  by_openid  text not null default '',
+  by_name    text not null default '',
+  created_at bigint not null default 0
+);

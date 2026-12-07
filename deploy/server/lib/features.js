@@ -56,7 +56,7 @@ const FEATURES = [
     key: 'xiuxian',
     name: '炼体宗修炼',
     desc: '修仙版养成与玩法：打卡换修为、境界、洞府闭关、渡劫、法术、秘境、斗法台、法宝储物袋（首页修炼卡 / 秘境格子 / 修炼页）',
-    covers: 'xiuMe / xiuSeen / xiuLedger / xiuBoard / xiuVoid / xiuFigure / xiuIdleClaim / xiuTribStart / xiuTribFinish / xiuSpells / xiuSpellEquip / xiuSpellUpgrade / xiuMap / xiuQiyu / xiuQiyuChoose / xiuQiyuFightStart / xiuQiyuFightFinish / xiuCalm / xiuInjury / xiuMijing / xiuMijingStart / xiuMijingFinish / xiuDuel / xiuDuelStart / xiuDuelFinish / xiuDaohao / xiuBag / xiuItemEquip / xiuItemUnequip / xiuItemSalvage'
+    covers: 'xiuMe / xiuSeen / xiuLedger / xiuBoard / xiuVoid / xiuFigure / xiuIdleClaim / xiuTribStart / xiuTribFinish / xiuSpells / xiuSpellEquip / xiuSpellUpgrade / xiuMap / xiuQiyu / xiuQiyuChoose / xiuQiyuFightStart / xiuQiyuFightFinish / xiuCalm / xiuInjury / xiuTasks / xiuTaskClaim / xiuTaskElder / xiuMijing / xiuMijingStart / xiuMijingFinish / xiuDuel / xiuDuelStart / xiuDuelFinish / xiuDaohao / xiuBag / xiuItemEquip / xiuItemUnequip / xiuItemSalvage'
   },
 ]
 
