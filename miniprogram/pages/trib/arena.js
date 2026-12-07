@@ -450,6 +450,7 @@ function createArena (opt) {
     P.hurtFlash = 0.25
     // 挨打：手机震动（重的震得更重）+ 镜头一推
     const heavy = d >= P.maxHp * 0.08
+    if (why !== 'fire' && why !== 'roar') emote('pain')
     if (why === 'roar') buzz('light')
     else if (why !== 'fire') { buzz(heavy || crit ? 'heavy' : 'medium'); punchCam(heavy ? 0.05 : 0.025, 0, 0, 0); if (heavy) sfx('thump') }
     // 受击后短暂无敌：避免一圈弹幕同时命中瞬间暴毙（火圈持续伤害不给无敌）
@@ -777,6 +778,8 @@ function createArena (opt) {
     if (P.comboT > 0) { P.comboT -= dt; if (P.comboT <= 0) P.combo = 0 }
     if (P.shownT > 0) { P.shownT -= dt; if (P.shownT <= 0) P.shownCombo = 0 }
     if (P.shout) P.shout.t += dt
+    if (P.emote) P.emote.t += dt
+    if (P.lean) { P.lean.t += dt; if (P.lean.t >= P.lean.dur) P.lean = null }
     const act = P.act
     if (act) {
       act.t += dt
@@ -2194,6 +2197,54 @@ function createArena (opt) {
     if (stun) P.stunT = Math.max(P.stunT, stun)
     shake = Math.max(shake, 0.12)
     playFx('dash', P.x, P.y + 2 * S, { flip: ux > 0 })
+    // 被击退：上身往后仰（离开打来的方向），落地慢慢回正；头上冒一滴冷汗
+    const big = d >= 60
+    P.lean = { dir: ux >= 0 ? 1 : -1, amp: big ? 0.42 : 0.26, t: 0, dur: big ? 0.6 : 0.42 }
+    emote(big ? 'dizzy' : 'sweat')
+  }
+  // 头顶表情：pain 怒筋（挨打）、sweat 冷汗（被击退）、dizzy 冒金星（被重重击飞 / 眩晕）
+  function emote (k) {
+    if (P.emote && P.emote.t < 0.15 && P.emote.k !== 'pain') return
+    P.emote = { k, t: 0, life: k === 'dizzy' ? 0.9 : 0.6 }
+  }
+  function drawEmote () {
+    const m = P.emote
+    if (!m) return
+    if (m.t >= m.life) { P.emote = null; return }
+    const p = m.t / m.life
+    const pop = p < 0.15 ? 0.6 + p / 0.15 * 0.5 : (p < 0.25 ? 1.1 - (p - 0.15) * 1 : 1)
+    const a = p < 0.75 ? 1 : (1 - p) / 0.25
+    // 画在头的侧上方，避开正上方飘的伤害数字；冒金星绕着头顶转
+    const px = Math.max(2, Math.round(2.3 * S))
+    const hx = m.k === 'dizzy' ? P.x : P.x + (P.face || 1) * 17 * S
+    const hy = m.k === 'dizzy' ? P.y - 60 * S : P.y - 56 * S
+    ctx.save(); ctx.globalAlpha = Math.max(0, a)
+    ctx.translate(hx, hy); ctx.scale(pop, pop)
+    const dot = (x, y, c) => { ctx.fillStyle = c; ctx.fillRect(x * px - px / 2, y * px - px / 2, px, px) }
+    if (m.k === 'pain') {
+      // 怒筋：四个角朝外的小弧（像素画）
+      const R = '#ff4a4a'
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        dot(sx * 1, sy * 3, R); dot(sx * 2, sy * 2, R); dot(sx * 3, sy * 1, R)
+      }
+    } else if (m.k === 'sweat') {
+      // 冷汗：一滴往下滑的水珠
+      const y0 = p * 4
+      const B = '#9fd8ff'
+      const W = '#e8f7ff'
+      dot(0, y0 - 2, B); dot(-1, y0 - 1, B); dot(0, y0 - 1, W); dot(1, y0 - 1, B)
+      dot(-1, y0, B); dot(0, y0, B); dot(1, y0, B); dot(0, y0 + 1, B)
+    } else {
+      // 冒金星：三颗星绕着头转
+      for (let i = 0; i < 3; i++) {
+        const ang = m.t * 7 + i * Math.PI * 2 / 3
+        const x = Math.cos(ang) * 6
+        const y = Math.sin(ang) * 2.2 + 2
+        const Y = '#ffe08a'
+        dot(x, y, Y); dot(x - 1, y, Y); dot(x + 1, y, Y); dot(x, y - 1, Y); dot(x, y + 1, Y)
+      }
+    }
+    ctx.restore()
   }
   // 首领出招名：头顶显示一会儿
   function bossShout (e, name) {
@@ -2867,6 +2918,7 @@ function createArena (opt) {
     drawSword()
     drawCombo()
     drawShout()
+    drawEmote()
     // 弹道
     for (const b of B) {
       const FW = b.flysword && RIGS.player && RIGS.player.weapon
@@ -3294,7 +3346,12 @@ function createArena (opt) {
     const blink = P.invul > 0 && !P.dash && Math.floor(total * 20) % 2 === 0
     if (P.rig) {
       // 纸娃娃：受击时闪一下白（不再整个人隐身闪烁）
+      // 被击退时以脚底为轴往后仰，先快后慢回正
+      const L = P.lean
+      const lean = L ? L.dir * L.amp * Math.sin(Math.min(1, L.t / L.dur) * Math.PI) * Math.pow(1 - Math.min(1, L.t / L.dur), 0.5) : 0
+      if (lean) { ctx.save(); ctx.translate(P.x, P.y + 2 * S); ctx.rotate(lean); ctx.translate(-P.x, -(P.y + 2 * S)) }
       P.rig.draw(ctx, P.x, P.y + 2 * S, rigK(RIGS.player), { white: P.hurtFlash > 0.12 ? 0.6 : (blink ? 0.25 : 0), noWeapon: flyOn() })
+      if (lean) ctx.restore()
     } else if (!blink && !drawImg(IMG.player, P.x - w / 2, P.y - h + bob, w, h, P.face < 0)) {
       ellipse(P.x, P.y - h * 0.5, w * 0.35, h * 0.45, '#d9c7a3', '#2a1c08', 2)
     }
@@ -3629,7 +3686,8 @@ function createArena (opt) {
       if (cmd === 'frozen') return E.filter(o => !o.dead && o.frozenT > 0).length
       if (cmd === 'clear') { for (const o of E) o.dead = true; E.length = 0 }
       if (cmd === 'push') { for (const o of E) { if (o.dead) continue; const l = dist(P, o) || 1; o.x = P.x + (o.x - P.x) / l * arg * S; o.y = P.y + (o.y - P.y) / l * arg * S; o.spd = 0; o.stunT = 99 } }
-      if (cmd === 'p') return { x: P.x, y: P.y, act: P.act && P.act.kind, combo: P.combo, shown: P.shownCombo || 0, near: (() => { const e = nearestEnemy(); return e ? Math.round(dist(P, e) / S) : -1 })() }
+      if (cmd === 'p') return { x: P.x, y: P.y, act: P.act && P.act.kind, combo: P.combo, shown: P.shownCombo || 0, near: (() => { const e = nearestEnemy(); return e ? Math.round(dist(P, e) / S) : -1 })(), emote: P.emote && P.emote.k, lean: !!P.lean }
+      if (cmd === 'hurt') { P.invul = 0; hurtPlayer(P.maxHp * 0.03, 'bullet'); if (arg) knockPlayer(P.x + 20 * S, P.y, arg, arg >= 60 ? 0.3 : 0) }
       if (cmd === 'sw') return SW.mode + (SW.tgt ? ':' + Math.round(dist(P, SW.tgt) / S) : '')
       return { floor, phase, boss: boss && { hp: boss.hp, shielded: !!boss.shielded, ai: boss.ai && boss.ai.mode, jump: boss.ai && boss.ai.jump && boss.ai.jump.ph }, elites: E.filter(o => o.elite && !o.dead).map(o => o.ai && o.ai.mode) }
     },
