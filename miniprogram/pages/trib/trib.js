@@ -11,12 +11,21 @@ const { loadPack, silhouette } = require('./fighter')
 // ---------- 声音 ----------
 // 音效和背景音乐都在服务器 /xiu/audio/（scripts/gen-xiu-audio.js 合成，代码生成、无版权问题）
 const AUDIO_V = 1
-const SFX_VOL = { pig: 0.75, slice: 1, slice_big: 1, punch: 0.8, punch_big: 0.9, whoosh: 0.45, swing: 0.55, hurt: 0.7, coin: 0.5, thunder: 0.85, boom: 0.8 }
+const SFX_VOL = { pig: 0.75, slice: 1, slice_big: 1, punch: 0.8, punch_big: 0.9, whoosh: 0.45, swing: 0.55, hurt: 0.7, coin: 0.5, thunder: 0.85, boom: 0.8, crit: 0.55, thump: 0.85, kill: 0.9, freeze: 0.7 }
+// 变体：同一个音效有几个版本，每次随机挑一个（不连着重复）
+const SFX_VARIANTS = { punch: ['punch', 'punch_2', 'punch_3'], slice: ['slice', 'slice_2', 'slice_3'], hurt: ['hurt', 'hurt_2', 'hurt_3'], whoosh: ['whoosh', 'whoosh_2'], swing: ['swing', 'swing_2'] }
+// 每次播放音高 ±6%、音量 ±10% 随机抖一下（乐音类的不抖：回春、胜负、钟声）
+const SFX_STEADY = { heal: 1, guard: 1, win: 1, lose: 1, coin: 1, shield: 1 }
+// 这些声音响时背景音乐让一让（音量压到 duck 倍，hold 秒后 0.6 秒回来）
+const SFX_DUCK = { pig: [0.35, 0.5], kill: [0.3, 0.7], boom: [0.6, 0.2], thunder: [0.5, 0.4], thump: [0.6, 0.15] }
+// 各首背景音乐的音量（寒潭那首本身偏轻）
+const BGM_VOL = { bgm_hantan: 0.52 }
+const BGM_BASE = 0.4
 // 打得最密的几个音效多开几个通道，连击时不会把上一声掐掉
 const SFX_CH = { punch: 3, slice: 3, whoosh: 2, swing: 2, hurt: 2, poof: 2, coin: 2 }
 // 同一个音效最短间隔（秒），一圈弹幕同时命中时不会叠成噪音
 const SFX_GAP = 0.06
-const SFX_KEYS = ['pig', 'whoosh', 'swing', 'punch', 'punch_big', 'slice', 'slice_big', 'sword_fly', 'dash', 'fire_cast', 'boom', 'ice_cast', 'shatter',
+const SFX_KEYS = ['crit', 'thump', 'kill', 'freeze', 'punch_2', 'punch_3', 'slice_2', 'slice_3', 'hurt_2', 'hurt_3', 'whoosh_2', 'swing_2', 'pig', 'whoosh', 'swing', 'punch', 'punch_big', 'slice', 'slice_big', 'sword_fly', 'dash', 'fire_cast', 'boom', 'ice_cast', 'shatter',
   'heal', 'guard', 'shield', 'zap', 'spike', 'vine', 'cast', 'thunder', 'hurt', 'poof', 'coin', 'win', 'lose']
 // 离屏 canvas（做影子剪影）；基础库太老没有就返回 null，影子退回椭圆
 function offscreen(w, h) {
@@ -256,27 +265,88 @@ Page({
     const now = Date.now() / 1000
     if (now - (this.sfxAt[k] || 0) < SFX_GAP) return
     this.sfxAt[k] = now
+    if (k === 'win' || k === 'lose') this.fadeBgm(0, 0.5)
+    else if (SFX_DUCK[k]) this.duckBgm(SFX_DUCK[k][0], SFX_DUCK[k][1])
+    // 变体：随机挑一个，不和上一次一样
+    let key = k
+    const vs = SFX_VARIANTS[k]
+    if (vs) {
+      this._lastVar = this._lastVar || {}
+      let j = Math.floor(Math.random() * vs.length)
+      if (vs[j] === this._lastVar[k]) j = (j + 1) % vs.length
+      key = this._lastVar[k] = vs[j]
+    }
     const n = SFX_CH[k] || 1
     const i = (this._sfxRR = ((this._sfxRR || 0) + 1)) % n
-    const a = this.sfxCh(k, i)
+    const a = this.sfxCh(key, i)
     if (!a) return
-    try { a.stop(); a.play() } catch (e) {}
+    try {
+      a.stop()
+      if (!SFX_STEADY[k]) {
+        a.volume = Math.min(1, (SFX_VOL[k] || 0.7) * (0.9 + Math.random() * 0.2))
+        try { a.playbackRate = 0.94 + Math.random() * 0.12 } catch (e) {}
+      }
+      a.play()
+    } catch (e) {}
+  },
+  // ---- 背景音乐：音量渐变（交叉淡化 / 让一让 / 收尾淡出），一个 50ms 的小定时器统一推进 ----
+  bgmVol(name) { return BGM_VOL[name] || BGM_BASE },
+  rampTick() {
+    if (this._rampTimer) return
+    this._rampTimer = setInterval(() => {
+      const now = Date.now()
+      let busy = false
+      for (const r of (this._ramps || [])) {
+        if (r.done) continue
+        const p = Math.min(1, Math.max(0, (now - r.t0) / r.ms))
+        try { r.a.volume = r.v0 + (r.v1 - r.v0) * p } catch (e) {}
+        if (p >= 1) { r.done = true; if (r.end) r.end() } else busy = true
+      }
+      this._ramps = (this._ramps || []).filter(r => !r.done)
+      if (!busy && !this._ramps.length) { clearInterval(this._rampTimer); this._rampTimer = null }
+    }, 50)
+  },
+  ramp(a, v1, sec, delay, end) {
+    if (!a) return
+    this._ramps = (this._ramps || []).filter(r => r.a !== a)
+    let v0 = v1
+    try { v0 = a.volume } catch (e) {}
+    this._ramps.push({ a, v0, v1, t0: Date.now() + (delay || 0) * 1000, ms: Math.max(1, sec * 1000), end })
+    this.rampTick()
+  },
+  duckBgm(level, hold) {
+    const a = this.bgm
+    if (!a || !this.data.sound) return
+    const v = this.bgmVol(this.bgmName)
+    try { a.volume = v * level } catch (e) {}
+    this.ramp(a, v, 0.6, hold)
+  },
+  fadeBgm(v1, sec) {
+    const a = this.bgm
+    if (!a) return
+    this.ramp(a, v1, sec, 0, v1 <= 0 ? () => { try { a.pause() } catch (e) {} } : null)
   },
   playBgm(name) {
     if (this._dead) return
     if (this.bgmName === name && this.bgm) { if (this.data.sound) this.bgm.play(); return }
-    if (this.bgm) { try { this.bgm.stop(); this.bgm.destroy() } catch (e) {} }
+    // 交叉淡化：旧曲 0.9 秒淡出后销毁，新曲从 0 淡入
+    const old = this.bgm
+    if (old) this.ramp(old, 0, 0.9, 0, () => { try { old.stop(); old.destroy() } catch (e) {} })
     this.bgmName = name
     try {
       const a = wx.createInnerAudioContext()
       a.src = api.base() + '/xiu/audio/' + name + '.mp3?v=' + AUDIO_V
       a.loop = true
-      a.volume = 0.4
+      a.volume = old ? 0 : this.bgmVol(name)
       this.bgm = a
       if (this.data.sound) a.play()
+      if (old) this.ramp(a, this.bgmVol(name), 1.0)
     } catch (e) { this.bgm = null }
   },
   stopAudio(destroyAll) {
+    if (this._rampTimer) { clearInterval(this._rampTimer); this._rampTimer = null }
+    ;(this._ramps || []).forEach(r => { if (r.a !== this.bgm) { try { r.a.stop(); r.a.destroy() } catch (e) {} } })
+    this._ramps = []
     if (this.bgm) { try { this.bgm.stop(); if (destroyAll) this.bgm.destroy() } catch (e) {} }
     if (destroyAll) {
       this.bgm = null
@@ -385,13 +455,16 @@ Page({
             onHud: hud => this.onHud(hud),
             onEnd: res2 => this.onEnd(res2),
             onSfx: k => this.playSfx(k),
+            onMusic: k => this.playBgm(k),
             onChoice: c => this.setData({ choice: c })
           })
           if (isDevelop() && this.query.bot) this.arena.setBot(true)
           this.arena.start()
           this.initAudio()
           // 斗法一开场就是一对一，直接用紧张的那首
-          this.playBgm(params.mode === 'duel' ? 'bgm_boss' : 'bgm_battle')
+          // 秘境各章有自己的曲子（灵谷竹笛、寒潭冷调）；渡劫用原来那首
+          const chapterBgm = { lingu: 'bgm_lingu', hantan: 'bgm_hantan' }[params.key]
+          this.playBgm(params.mode === 'duel' ? 'bgm_boss' : (params.mode === 'mijing' && chapterBgm) || 'bgm_battle')
           resolve()
         })
       })
@@ -489,8 +562,8 @@ Page({
 
   onHud(h) {
     // 首领登场：换紧张的背景音乐；打完停掉（胜负音效接上）
-    if (h.phase === 'boss' && this.bgmName !== 'bgm_boss') this.playBgm('bgm_boss')
-    if ((h.phase === 'win' || h.phase === 'lose') && this.bgm && !this._bgmStopped) { this._bgmStopped = true; this.bgm.stop() }
+    if (h.phase === 'boss' && this.bgmName !== 'bgm_boss' && this.bgmName !== 'bgm_boss2') this.playBgm('bgm_boss')
+    if ((h.phase === 'win' || h.phase === 'lose') && this.bgm && !this._bgmStopped) { this._bgmStopped = true; this.fadeBgm(0, 0.5) }
     if (h.phase !== 'win' && h.phase !== 'lose') this._bgmStopped = false
     const btns = this.data.spellBtns.map(b => Object.assign({}, b, { cd: (h.cds && h.cds[b.k]) || 0 }))
     this.setData({ hud: h, spellBtns: btns })

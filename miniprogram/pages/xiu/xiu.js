@@ -200,8 +200,44 @@ Page({
     if (bar && typeof bar.refresh === 'function') bar.refresh()
   },
 
+  // ---- 洞府环境声：白天风声流水鸟鸣、夜里虫鸣；和战斗页共用「声音」开关（xiuSound）----
+  ambOn() {
+    let on = true
+    try { on = wx.getStorageSync('xiuSound') !== 'off' } catch (e) {}
+    return on
+  },
+  playAmb() {
+    if (!this.ambOn()) { this.stopAmb(); return }
+    const name = isNight(this.forceNight) ? 'amb_night' : 'amb_day'
+    if (this.amb && this.ambName === name) { try { this.amb.play() } catch (e) {} return }
+    this.stopAmb(true)
+    try {
+      try { wx.setInnerAudioOption && wx.setInnerAudioOption({ obeyMuteSwitch: true, mixWithOther: true }) } catch (e) {}
+      const a = wx.createInnerAudioContext()
+      a.src = api.base() + '/xiu/audio/' + name + '.mp3?v=1'
+      a.loop = true
+      a.volume = 0.32
+      a.play()
+      this.amb = a
+      this.ambName = name
+    } catch (e) { this.amb = null }
+  },
+  stopAmb(destroy) {
+    if (!this.amb) return
+    try { this.amb.pause(); if (destroy) { this.amb.stop(); this.amb.destroy() } } catch (e) {}
+    if (destroy) { this.amb = null; this.ambName = '' }
+  },
+  toggleAmb() {
+    const on = !this.ambOn()
+    try { wx.setStorageSync('xiuSound', on ? 'on' : 'off') } catch (e) {}
+    this.setData({ sndOn: on })
+    if (on) this.playAmb(); else this.stopAmb(true)
+  },
+
   onShow() {
     this.syncTabBar()
+    this.setData({ sndOn: this.ambOn() })
+    this.playAmb()
     this.load()
     // 闭关所得随时间涨：页面开着时每 2 分钟刷新一次
     if (this._idleTimer) clearInterval(this._idleTimer)
@@ -211,10 +247,12 @@ Page({
 
   onHide() {
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
+    this.stopAmb(false)
   },
 
   onUnload() {
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
+    this.stopAmb(true)
   },
 
   refreshIdle() {

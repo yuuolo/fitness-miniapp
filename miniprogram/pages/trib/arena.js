@@ -256,6 +256,8 @@ function createArena (opt) {
   const WHITS = WEAPONS[WTYPE]
   // ---- 音效：引擎只发事件，页面去播（opt.onSfx(name)）----
   function sfx (name) { if (opt.onSfx) { try { opt.onSfx(name) } catch (e) {} } }
+  // 换背景音乐（首领二阶段换更紧的那首）
+  function music (name) { if (opt.onMusic) { try { opt.onMusic(name) } catch (e) {} } }
   // 场景灯光用哪一套：按背景图判断
   const ARTBG = String((P0.art && P0.art.bg) || '')
   const SCENE = /lingu/.test(ARTBG) ? 'lingu' : (/hantan/.test(ARTBG) ? 'hantan' : (/duel/.test(ARTBG) || P0.mode === 'duel' ? 'duel' : 'trib'))
@@ -433,7 +435,7 @@ function createArena (opt) {
     let d = dmg * (DUEL && elem ? elemMul(elem, P.elem) : 1)
     // 斗法：分身也吃它兵器的暴击率
     let crit = false
-    if (mustCrit || (DUEL && (why === 'basic' || why === 'spell') && OPP.critPct && rnd() < Math.min(40, OPP.critPct) / 100)) { d *= 1.8; crit = true }
+    if (mustCrit || (DUEL && (why === 'basic' || why === 'spell') && OPP.critPct && rnd() < Math.min(40, OPP.critPct) / 100)) { d *= 1.8; crit = true; sfx('crit') }
     if (P.guardT > 0) d *= P.guardMul
     // 玄水罩：护盾先吃伤害
     if (P.shield > 0) {
@@ -449,7 +451,7 @@ function createArena (opt) {
     // 挨打：手机震动（重的震得更重）+ 镜头一推
     const heavy = d >= P.maxHp * 0.08
     if (why === 'roar') buzz('light')
-    else if (why !== 'fire') { buzz(heavy || crit ? 'heavy' : 'medium'); punchCam(heavy ? 0.05 : 0.025, 0, 0, 0) }
+    else if (why !== 'fire') { buzz(heavy || crit ? 'heavy' : 'medium'); punchCam(heavy ? 0.05 : 0.025, 0, 0, 0); if (heavy) sfx('thump') }
     // 受击后短暂无敌：避免一圈弹幕同时命中瞬间暴毙（火圈持续伤害不给无敌）
     // 分身的普攻连击（basic）和你打它一样，不触发也不受这个无敌限制
     if (why !== 'fire' && why !== 'basic' && why !== 'roar') P.invul = Math.max(P.invul, 0.4)
@@ -474,6 +476,7 @@ function createArena (opt) {
     e.stunT = Math.max(e.stunT || 0, t)
     if (e.ai && e.ai.mode === 'wind') { e.ai.mode = 'recover'; e.ai.t = 0 }
     text(e.x, e.y - (e.size || 30 * S) - 6 * S, '冻住！', '#bfe8ff', 14)
+    sfx('freeze')
   }
   // crit：必定暴击（火弹术）
   // 受击变形：先被打扁（变宽变矮），再弹成瘦高，来回两下停住。amp 越大越夸张，首领减半
@@ -501,7 +504,7 @@ function createArena (opt) {
     let raw = dmg * m * MOD.atk
     if (e.guardT > 0) raw *= 0.5
     let isCrit = !!crit || (MOD.crit && rnd() < MOD.crit)
-    if (isCrit) { raw *= 1.8; color = '#ff5a5a' }
+    if (isCrit) { raw *= 1.8; color = '#ff5a5a'; sfx('crit') }
     // 精英「护盾」：先打掉护盾
     if (e.eshield > 0) {
       const eat = Math.min(e.eshield, raw)
@@ -522,7 +525,7 @@ function createArena (opt) {
       e.hp = 0
       e.dead = true
       // 击杀慢动作：首领最长、精英 / 斗法分身其次、小怪一闪
-      if (e.boss || e.kind === 'clone') { slowDown(1.3, 0.22); punchCam(0.1, 0, 0, 0); buzz('heavy') } else if (e.elite) { slowDown(0.4, 0.3); punchCam(0.05, 0, 0, 0); buzz('medium') } else slowDown(0.09, 0.4)
+      if (e.boss || e.kind === 'clone') { slowDown(1.3, 0.22); punchCam(0.1, 0, 0, 0); buzz('heavy'); sfx('kill') } else if (e.elite) { slowDown(0.4, 0.3); punchCam(0.05, 0, 0, 0); buzz('medium'); sfx('kill') } else slowDown(0.09, 0.4)
       sfx('poof')
       if (!playFx('poof', e.x, e.y - e.size * 0.35, { scale: Math.max(0.8, e.size / (40 * S)) })) FX.push({ k: 'ring', x: e.x, y: e.y, r: e.size * 0.6, c: 'rgba(180,160,255,', t: 0, life: 0.5 })
       if (MJ) mjOnKill(e)
@@ -1190,6 +1193,7 @@ function createArena (opt) {
       FX.push({ k: 'ring', x, y, r: R * 0.6, c: 'rgba(255,255,255,', t: 0, life: 0.3 })
       shake = Math.max(shake, 0.3)
       hitStop = Math.max(hitStop, 0.1)
+      sfx('thump')
       for (let i = 0; i < 8; i++) {
         const a = i / 8 * Math.PI * 2
         FX.push({ k: 'dust', x: x + Math.cos(a) * 10 * S, y: y + Math.sin(a) * 7 * S, vx: Math.cos(a) * 90 * S, vy: Math.sin(a) * 60 * S, t: 0, life: 0.5, r: 5 * S })
@@ -1578,6 +1582,7 @@ function createArena (opt) {
           e.phase2 = true
           e.spd *= 1.35
           banner = { t1: (P0.bossName || '心魔') + '狂躁了', t2: '出招更快更狠，大招变多', life: 2 }
+          music('bgm_boss2')
         }
         if (e.stunT <= 0) { if (MJ) mjBossAi(e, dt); else bossAi(e, dt) }
         // 走位、普攻、技能：首领 AI（护体站桩时不动）
@@ -1677,7 +1682,7 @@ function createArena (opt) {
       } else if (Math.hypot(P.x - b.x, (P.y - 18 * S) - b.y) < P.r + b.r + 4 * S) {
         const canFreeze = b.freeze && P.frozenT <= 0 && P.invul <= 0
         hurtPlayer(b.dmg, b.spell ? 'spell' : (b.basic ? 'basic' : 'bullet'), b.elem, b.crit)
-        if (canFreeze && rnd() < ICE_FREEZE) { P.frozenT = 1; text(P.x, P.y - 50 * S, '冻住了！', '#bfe8ff', 14) }
+        if (canFreeze && rnd() < ICE_FREEZE) { P.frozenT = 1; text(P.x, P.y - 50 * S, '冻住了！', '#bfe8ff', 14); sfx('freeze') }
         if (b.drowsy) { P.slowT = Math.max(P.slowT, 1.4); P.drowsyT = 1.4 }
         if (b.puddle) PATCH.push({ kind: 'water', x: b.x, y: b.y + 8 * S, r: 26 * S, t: 0, life: 4, tick: 0 })
         if (b.c2 === 'fire') playFx('fire_hit', b.x, b.y, { scale: 0.6 })
@@ -2136,6 +2141,7 @@ function createArena (opt) {
       e.phase2 = true
       e.spd *= 1.3
       banner = { t1: (P0.bossName || '首领') + '狂躁了', t2: '出招更快更狠', life: 2 }
+      music('bgm_boss2')
     }
     // 猪王护体：一直猪叫，声浪震全场，每秒掉血，直到你把阵眼全打碎
     if (e.shielded && P0.boss === 'zhuwang') {

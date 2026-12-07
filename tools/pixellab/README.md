@@ -75,6 +75,11 @@ node scripts/gen-xiu-audio.js .tmp/xiu-audio
 ```
 放到 `deploy/server/public/xiu/audio/<名字>.mp3`；页面 trib.js 的 `AUDIO_V` 加 1 让手机换缓存。
 
+第二批（`node scripts/gen-xiu-audio.js <目录> --new`，各用自己的种子，不改动上面已有的）：
+命中变体（punch / slice / hurt 各 3 个，whoosh / swing 各 2 个）、叠层（crit 暴击叮、thump 重击闷鼓、kill 击杀慢动作、freeze 冻住）、
+洞府环境声 amb_day / amb_night（24 秒循环）、秘境章节曲 bgm_lingu（竹笛）/ bgm_hantan（冷调）、首领二阶段 bgm_boss2（与 bgm_boss 同速同长，交叉淡化）。
+页面（trib.js）：变体随机不连着重复、每次音高 ±6% 音量 ±10%、猪叫 / 击杀 / 爆炸等响时背景音乐让一让、换曲 1 秒交叉淡化、胜负时背景音乐淡出。
+
 ## 选型要点（2026-12 按官方文档核对）
 
 - 动作：模板动画每方向 1 次；只生成南、东南、东、东北、北 5 个方向，西侧由代码镜像。

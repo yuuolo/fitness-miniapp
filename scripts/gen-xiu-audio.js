@@ -279,6 +279,177 @@ const SFX = {
   }
 }
 
+// ---------- 第二批（2026-12）：每个都用自己的固定种子，不打乱上面已有音效 / 音乐的随机序列 ----------
+function seeded (seed, fn) { const keep = SEED; SEED = seed; try { return fn() } finally { SEED = keep } }
+// 循环：超出一圈长度的尾音折回开头，接缝 20ms 交叉淡化
+function loopify (x, N) {
+  if (x.length > N) {
+    const y = new Float32Array(N)
+    y.set(x.subarray(0, N))
+    for (let i = N; i < x.length; i++) y[i - N] += x[i]
+    x = y
+  }
+  const xf = sec(0.02)
+  for (let i = 0; i < xf; i++) { const k = i / xf; x[x.length - xf + i] = x[x.length - xf + i] * (1 - k) + x[i] * k }
+  return x
+}
+const SFX2 = {
+  // 变体：最常听到的几声各多一两个版本（音高、滤波、长短不同），轮着放不腻
+  punch_2: () => seeded(11, () => add(osc(0.13, t => 165 * Math.pow(0.42, t), 'sine', 0.001, 0.045), biquad(noise(0.05, 0.001, 0.011), 'lp', 2000), 0, 0.85)),
+  punch_3: () => seeded(12, () => add(osc(0.15, t => 125 * Math.pow(0.38, t), 'sine', 0.001, 0.055), biquad(noise(0.06, 0.001, 0.014), 'lp', 2900), 0, 0.75)),
+  slice_2: () => seeded(13, () => {
+    let x = biquad(noise(0.08, 0.001, 0.02), 'hp', 2800)
+    x = add(x, ring(0.32, [[1950, 0.35], [2810, 0.25], [3900, 0.16], [5300, 0.09]], 0.075), 0)
+    return add(x, osc(0.1, t => 175 * Math.pow(0.5, t), 'sine', 0.001, 0.03), 0, 0.6)
+  }),
+  slice_3: () => seeded(14, () => {
+    let x = biquad(noise(0.09, 0.001, 0.022), 'hp', 2200)
+    x = add(x, ring(0.38, [[1700, 0.35], [2450, 0.25], [3500, 0.18], [4800, 0.1]], 0.085), 0)
+    return add(x, osc(0.1, t => 150 * Math.pow(0.5, t), 'sine', 0.001, 0.03), 0, 0.6)
+  }),
+  hurt_2: () => seeded(15, () => add(biquad(osc(0.18, t => 200 * Math.pow(0.5, t), 'tri', 0.002, 0.055), 'lp', 1300), biquad(noise(0.06, 0.001, 0.02), 'lp', 1700), 0, 0.6)),
+  hurt_3: () => seeded(16, () => add(biquad(osc(0.16, t => 250 * Math.pow(0.6, t), 'tri', 0.002, 0.05), 'lp', 1500), biquad(noise(0.05, 0.001, 0.018), 'lp', 1300), 0, 0.6)),
+  whoosh_2: () => seeded(17, () => biquad(noise(0.15, 0.02, 0.045), 'bp', t => 900 + 1800 * Math.sin(Math.PI * t), 1.3)),
+  swing_2: () => seeded(18, () => add(biquad(noise(0.19, 0.015, 0.055), 'bp', t => 1400 + 3800 * Math.sin(Math.PI * t), 1.7), ring(0.2, [[3400, 0.08], [5100, 0.05]], 0.05), 0.04)),
+  // 暴击：叠在命中声上的一声清亮金属「叮」+ 高频脆响
+  crit: () => seeded(21, () => add(ring(0.35, [[2900, 0.5], [4350, 0.3], [6100, 0.15]], 0.11), biquad(noise(0.03, 0.0005, 0.008), 'hp', 5000), 0, 0.6)),
+  // 重击：第 6 连、被重击时叠一记很低的闷鼓
+  thump: () => seeded(22, () => add(osc(0.4, t => 72 * Math.pow(0.48, t), 'sine', 0.001, 0.13), biquad(noise(0.08, 0.001, 0.025), 'lp', 320), 0, 0.8)),
+  // 击杀慢动作：先吸一口气（低频噪声往上扫），再一声沉闷的「轰」带长尾
+  kill: () => seeded(23, () => {
+    let x = biquad(noise(0.28, 0.25, 0.05), 'lp', t => 200 + 1100 * t)
+    x = add(x, osc(0.9, t => 62 * Math.pow(0.55, t), 'sine', 0.002, 0.3), 0.26, 1)
+    x = add(x, biquad(noise(0.5, 0.002, 0.16), 'lp', 700), 0.26, 0.7)
+    return reverb(x, 0.6, 0.5)
+  }),
+  // 冻住：冰裂的咔嚓 + 一串往上走的冰晶音
+  freeze: () => seeded(24, () => {
+    let x = biquad(noise(0.12, 0.0005, 0.03), 'hp', 3000)
+    for (let i = 0; i < 4; i++) x = add(x, biquad(noise(0.02, 0.0005, 0.005), 'hp', 2500), 0.02 + i * 0.03, 0.8)
+    for (let i = 0; i < 5; i++) x = add(x, ring(0.3, [[2200 + i * 380, 0.25], [3500 + i * 520, 0.12]], 0.07), 0.05 + i * 0.035)
+    return reverb(x, 0.4, 0.2)
+  })
+}
+
+// 洞府环境声（循环 24 秒）：白天 = 风 + 潺潺流水 + 鸟鸣；夜里 = 虫鸣 + 低低的水声 + 微风
+function ambience (night) {
+  return seeded(night ? 31 : 32, () => {
+    const dur = 24
+    const N = sec(dur)
+    let x = buf(dur)
+    // 风：低通噪声，音量慢慢起伏
+    let wind = biquad(noise(dur, 0.5, 1e9), 'lp', night ? 300 : 420)
+    for (let i = 0; i < N; i++) { const t = i / SR; wind[i] *= 0.55 + 0.45 * Math.sin(2 * Math.PI * t / 8) * Math.sin(2 * Math.PI * t / 13 + 1) }
+    x = add(x, wind, 0, night ? 0.35 : 0.5)
+    // 流水：带通噪声 + 快速随机起伏（潺潺）
+    let water = biquad(noise(dur, 0.5, 1e9), 'bp', t => 1400 + 600 * Math.sin(2 * Math.PI * t * 37), 1.4)
+    let g = 0
+    for (let i = 0; i < N; i++) { if (i % 300 === 0) g = 0.4 + 0.6 * Math.abs(rnd()); water[i] *= g }
+    x = add(x, biquad(water, 'lp', 3200), 0, night ? 0.25 : 0.4)
+    if (!night) {
+      // 鸟鸣：几声短促的上下滑音，随机时间
+      for (let k = 0; k < 14; k++) {
+        const at = Math.abs(rnd()) * (dur - 1)
+        const f0 = 2600 + Math.abs(rnd()) * 1600
+        const n = 2 + Math.floor(Math.abs(rnd()) * 3)
+        for (let j = 0; j < n; j++) x = add(x, osc(0.09, t => f0 * (1 + 0.35 * Math.sin(Math.PI * t)) * (1 + 0.06 * Math.sin(2 * Math.PI * 40 * t)), 'sine', 0.005, 0.03), at + j * 0.11, 0.22)
+      }
+    } else {
+      // 虫鸣：4.6kHz 的短脉冲串，一串一串地叫
+      for (let k = 0; k < 34; k++) {
+        const at = Math.abs(rnd()) * (dur - 1)
+        const f = 4300 + Math.abs(rnd()) * 700
+        for (let j = 0; j < 6; j++) x = add(x, osc(0.035, f, 'sine', 0.003, 0.012), at + j * 0.05, 0.12)
+      }
+    }
+    return master(loopify(x, N), 0.6)
+  })
+}
+
+// 笛子：正弦 + 少量二次谐波 + 颤音 + 气声
+function flute (dur, f, gain) {
+  let x = osc(dur, t => f * (1 + 0.012 * Math.sin(2 * Math.PI * 5.5 * t * dur) * Math.min(1, t * 4)), 'sine', 0.04, dur * 0.8)
+  x = add(x, osc(dur, f * 2, 'sine', 0.05, dur * 0.5), 0, 0.18)
+  x = add(x, biquad(noise(dur, 0.03, dur * 0.4), 'bp', f * 2, 3), 0, 0.12)
+  for (let i = 0; i < x.length; i++) x[i] *= gain || 1
+  return x
+}
+// 秘境各章战斗曲：灵谷 = G 宫五声，竹笛领奏 + 手鼓 + 古筝；寒潭 = D 小调，冷的长音垫底 + 钟一样的拨弦 + 稀疏太鼓
+const NOTE2 = { G2: 98.0, D3: 146.83, E3: 164.81, G3: 196.0, A3: 220.0, B3: 246.94, D4: 293.66, E4: 329.63, G4: 392.0, A4: 440.0, B4: 493.88, D5: 587.33, E5: 659.25, F4: 349.23, C4: 261.63, C5: 523.25, F5: 698.46, A2: 110.0, D2: 73.42, F2: 87.31, C3: 130.81 }
+function chapterBgm (key) {
+  return seeded(key === 'hantan' ? 41 : 42, () => {
+    const hantan = key === 'hantan'
+    const bpm = hantan ? 84 : 100
+    const beat = 60 / bpm
+    const bars = 8
+    const dur = bars * 4 * beat
+    const N = sec(dur)
+    let x = buf(dur)
+    if (!hantan) {
+      // 手鼓：咚 - 哒哒 - 咚 - 哒
+      const pat = [1, 0, 2, 2, 1, 0, 2, 0]
+      for (let b = 0; b < bars; b++) pat.forEach((h, i) => { if (h) x = add(x, h === 1 ? taiko(0.3, 120, 0.8) : taiko(0.15, 220, 0.35), (b * 4 + i / 2) * beat, h === 1 ? 0.7 : 0.5) })
+      // 古筝分解和弦
+      const arps = [['G3', 'D4', 'G4', 'B4'], ['E3', 'B3', 'E4', 'G4'], ['A3', 'E4', 'A4', 'D5'], ['D3', 'A3', 'D4', 'E4']]
+      for (let b = 0; b < bars; b++) { const a = arps[b % 4]; for (let i = 0; i < 8; i++) x = add(x, pluck(beat * 1.4, NOTE2[a[i % 4]], 0.8), (b * 4 + i / 2) * beat, 0.26) }
+      // 低音
+      const bass = ['G2', 'G2', 'A2', 'D3']
+      for (let b = 0; b < bars; b++) for (let q = 0; q < 4; q += 2) x = add(x, biquad(pluck(beat * 2, NOTE2[bass[b % 4]], 0.6), 'lp', 800), (b * 4 + q) * beat, 0.45)
+      // 竹笛旋律（每两小节一句，第 4 句回到主音好接回开头）
+      const mel = [
+        [['D5', 1], ['E5', 0.5], ['D5', 0.5], ['B4', 1], ['A4', 1], ['G4', 2], ['A4', 1], ['B4', 1]],
+        [['D5', 1.5], ['B4', 0.5], ['A4', 1], ['G4', 1], ['E4', 2], ['D4', 2]],
+        [['E4', 1], ['G4', 1], ['A4', 1], ['B4', 1], ['D5', 1], ['E5', 1], ['D5', 2]],
+        [['B4', 1], ['A4', 1], ['G4', 1], ['E4', 1], ['G4', 4]]
+      ]
+      let at = 0
+      mel.forEach(ph => { let tt = at; ph.forEach(([n, l]) => { x = add(x, flute(l * beat * 0.95, NOTE2[n], 1), tt * beat, 0.3); tt += l }); at += 8 })
+    } else {
+      // 冷的长音：D + A + E（挂二），慢慢起伏
+      let pad = buf(dur)
+      for (let i = 0; i < N; i++) {
+        const t = i / SR
+        const sw = 0.6 + 0.4 * Math.sin(2 * Math.PI * t / (beat * 8))
+        pad[i] = (Math.sin(2 * Math.PI * NOTE2.D3 * t) * 0.4 + Math.sin(2 * Math.PI * NOTE2.A3 * t) * 0.3 + Math.sin(2 * Math.PI * NOTE2.E4 * t * 1.002) * 0.2) * sw
+      }
+      x = add(x, biquad(pad, 'lp', 1200), 0, 0.22)
+      // 风一样的高频气声
+      x = add(x, biquad(noise(dur, 1, 1e9), 'bp', t => 2400 + 800 * Math.sin(2 * Math.PI * t * 3), 2), 0, 0.05)
+      // 钟一样的拨弦（长混响），小调五声
+      const bell = ['D4', 'F4', 'A4', 'C5', 'D5', 'C5', 'A4', 'F4']
+      for (let b = 0; b < bars; b++) for (let i = 0; i < 4; i++) {
+        const n = bell[(b * 3 + i * 2) % bell.length]
+        x = add(x, ring(beat * 3, [[NOTE2[n], 0.5], [NOTE2[n] * 2.76, 0.12], [NOTE2[n] * 5.4, 0.05]], beat * 0.9), (b * 4 + i) * beat + (i % 2 ? beat * 0.5 : 0), 0.22)
+      }
+      // 稀疏太鼓
+      for (let b = 0; b < bars; b++) { x = add(x, taiko(0.6, 80, 1), b * 4 * beat, 0.8); if (b % 2) x = add(x, taiko(0.4, 110, 0.6), (b * 4 + 2.5) * beat, 0.5) }
+      // 低音拨弦
+      const bass = ['D2', 'D2', 'F2', 'C3']
+      for (let b = 0; b < bars; b++) x = add(x, biquad(pluck(beat * 4, NOTE2[bass[b % 4]], 0.5), 'lp', 600), b * 4 * beat, 0.5)
+    }
+    return master(reverb(loopify(x, N), hantan ? 0.6 : 0.35, 0).subarray(0, N), 0.8)
+  })
+}
+// 首领二阶段：在首领曲上再叠一层（高音震音弦 + 十六分小鼓），长度和速度一样，可以无缝交叉淡化过去
+function boss2 () {
+  const base = bgm(true)
+  return seeded(51, () => {
+    const beat = 60 / 132
+    const N = base.length
+    let x = new Float32Array(N)
+    for (let i = 0; i < N; i++) {
+      const t = i / SR
+      const bar = Math.floor(t / (beat * 4)) % 2
+      const f = bar ? 587.33 : 523.25
+      x[i] = Math.sin(2 * Math.PI * f * t) * (0.5 + 0.5 * Math.sin(2 * Math.PI * 12 * t)) * 0.12
+    }
+    for (let k = 0; k < Math.floor(N / sec(beat / 4)); k++) if (k % 4) x = add(x, taiko(0.1, 260, 0.3), k * beat / 4, 0.35)
+    const out = new Float32Array(N)
+    for (let i = 0; i < N; i++) out[i] = base[i] + x[i]
+    return master(loopify(out, N), 0.82)
+  })
+}
+
 // ---------- 背景音乐 ----------
 // D 小调五声（D F G A C）：太鼓 + 低音持续 + 古筝固定音型 + 颤音弦乐垫底，越到 boss 越密越快
 const NOTE = { D2: 73.42, F2: 87.31, G2: 98.0, A2: 110.0, C3: 130.81, D3: 146.83, F3: 174.61, G3: 196.0, A3: 220.0, C4: 261.63, D4: 293.66, F4: 349.23, G4: 392.0, A4: 440.0, C5: 523.25, D5: 587.33 }
@@ -350,6 +521,17 @@ function bgm (boss) {
 function main () {
   const out = process.argv[2] || path.join(__dirname, '..', '.tmp', 'xiu-audio')
   fs.mkdirSync(out, { recursive: true })
+  // --new：只生成第二批（变体 / 叠层 / 环境声 / 章节曲 / 首领二阶段），不动已有的
+  if (process.argv.includes('--new')) {
+    for (const k of Object.keys(SFX2)) fs.writeFileSync(path.join(out, k + '.wav'), wav(master(SFX2[k](), 0.9)))
+    fs.writeFileSync(path.join(out, 'amb_day.wav'), wav(ambience(false)))
+    fs.writeFileSync(path.join(out, 'amb_night.wav'), wav(ambience(true)))
+    fs.writeFileSync(path.join(out, 'bgm_lingu.wav'), wav(chapterBgm('lingu')))
+    fs.writeFileSync(path.join(out, 'bgm_hantan.wav'), wav(chapterBgm('hantan')))
+    fs.writeFileSync(path.join(out, 'bgm_boss2.wav'), wav(boss2()))
+    console.log('第二批：', Object.keys(SFX2).length, '个音效 + 2 段环境声 + 3 首曲子 →', out)
+    return
+  }
   for (const k of Object.keys(SFX)) {
     fs.writeFileSync(path.join(out, k + '.wav'), wav(master(SFX[k](), 0.9)))
   }

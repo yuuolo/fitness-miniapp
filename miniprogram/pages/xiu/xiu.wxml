@@ -83,6 +83,7 @@
 
     <!-- 换形象：点人物或右侧小按钮 -->
     <view wx:if="{{seat || heroUrl}}" class="hero-hit" style="left:{{hero.left}}rpx;top:{{hero.top}}rpx;width:{{hero.w}}rpx;height:{{hero.h}}rpx" bindtap="pickFigure"></view>
+    <view wx:if="{{status}}" class="snd-btn" bindtap="toggleAmb">{{sndOn ? '🔊' : '🔇'}}</view>
     <view wx:if="{{status}}" class="fig-btn" bindtap="pickFigure">换形象 · {{figure === 'f' ? '女修' : '男修'}}</view>
     <view wx:if="{{status}}" class="fig-btn spell-btn" bindtap="goSpells">法术 ›</view>
     <view wx:if="{{status}}" class="fig-btn bag-btn" bindtap="goBag">储物袋 ›</view>
