@@ -375,6 +375,13 @@ async function advance(c, ctx, key, go, last) {
   return { state: 'wait', hint: go && go.scene ? (go.gap > 1 ? go.gap + ' 天后继续' : '明天继续') + '（这期间练一次、静修或给同门打个气，到点就能续；都没有就再晚 ' + EXTRA_WAIT + ' 天）' : '明天再来' }
 }
 
+// 奇遇 key：老版本小程序会把 once:xxx 原样带着 URL 编码传上来（once%3Axxx），这里兼容一下
+function keyOf(k) {
+  const s = String(k || '')
+  if (s.indexOf('%') < 0) return s
+  try { return decodeURIComponent(s) } catch (e) { return s }
+}
+
 // ---------- action ----------
 
 async function xiuQiyu({ me, data }) {
@@ -383,7 +390,7 @@ async function xiuQiyu({ me, data }) {
   const now = Date.now()
   const ctx = await ctxOf(me, now)
   const ev = eventsOf(ctx)
-  const key = String((data && data.key) || '')
+  const key = keyOf(data && data.key)
   if (!key) return Object.assign({ left: ev.left, daily: dailyOf(ctx), list: ev.list, rest: restView(ctx) }, karmaView(ctx))
   const e = ev.list.find(x => x.key === key)
   const run = ctx.runs[key]
@@ -456,7 +463,7 @@ async function xiuQiyuChoose({ me, data }) {
   need(me, 'member')
   await X.needBody(me)
   const now = Date.now()
-  const key = String((data && data.key) || '')
+  const key = keyOf(data && data.key)
   const sceneId = String((data && data.scene) || '')
   const i = Math.floor(Number(data && data.i))
   const ctx = await ctxOf(me, now)
@@ -509,7 +516,7 @@ async function xiuQiyuChoose({ me, data }) {
 
 async function xiuQiyuFightStart({ me, data }) {
   need(me, 'member')
-  const key = String((data && data.key) || '')
+  const key = keyOf(data && data.key)
   const row = (await query('select * from xiu_event_runs where openid = $1 and chain = $2', [me._id, key])).rows[0]
   if (!row || row.status !== 'fight' || !row.fight || !row.fight.params) fail('没有要打的仗')
   const now = Date.now()
@@ -521,7 +528,7 @@ async function xiuQiyuFightStart({ me, data }) {
 async function xiuQiyuFightFinish({ me, data }) {
   need(me, 'member')
   const now = Date.now()
-  const key = String((data && data.key) || (data && data.id) || '')
+  const key = keyOf((data && data.key) || (data && data.id))
   const ms = Math.max(0, Math.min(36e5, Math.round(Number(data && data.ms) || 0)))
   const st0 = await X.stateOf(me._id)
   const ctx = await ctxOf(me, now, { st: st0, realm: 0 })

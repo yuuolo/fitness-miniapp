@@ -55,6 +55,9 @@ function isDevelop() {
   try { return wx.getAccountInfoSync().miniProgram.envVersion === 'develop' } catch (e) { return false }
 }
 
+// 页面参数不会自动解码（once:xxx 进来是 once%3Axxx）
+function decodeKey(k) { try { return decodeURIComponent(String(k || '')) } catch (e) { return String(k || '') } }
+
 Page({
   data: {
     safeTop: 20,
@@ -90,7 +93,7 @@ Page({
     this.MJ = this.query.mode === 'mijing'
     this.QIYU = this.query.mode === 'qiyu'
     this.DUEL = this.query.mode === 'duel' || this.QIYU
-    this.qkey = String(this.query.key || '')
+    this.qkey = decodeKey(this.query.key)
     this.chapter = Number(this.query.chapter) || 1
     this.target = String(this.query.target || '')
     this.setData({ mode: this.MJ ? 'mijing' : (this.DUEL ? 'duel' : 'trib') })

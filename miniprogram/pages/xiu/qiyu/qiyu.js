@@ -22,6 +22,9 @@ function resultView(r, extra) {
   return Object.assign({}, r, { gains, hasItem: gains.some(g => g.t.indexOf('法宝') === 0) }, extra)
 }
 
+// 页面参数不会自动解码（once:xxx 进来是 once%3Axxx）
+function decodeKey(k) { try { return decodeURIComponent(String(k || '')) } catch (e) { return String(k || '') } }
+
 Page({
   data: {
     loaded: false,
@@ -34,7 +37,8 @@ Page({
   },
 
   onLoad(q) {
-    this.key = String((q && q.key) || '')
+    // 页面参数在真机和开发者工具里都不会自动解码（once:xxx 会变成 once%3Axxx），这里解一次
+    this.key = decodeKey(q && q.key)
   },
 
   onShow() {

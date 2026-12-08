@@ -168,6 +168,9 @@ async function main() {
   assert.ok(off.healReady, '养过几天再解除：有伤愈出关')
   const s3h = await qy.xiuQiyu({ me: ms, data: {} })
   assert.ok(s3h.list.some(e => e.key === 'once:chuguan'), JSON.stringify(s3h.list))
+  // 老版本小程序把 once:xxx 带着 URL 编码传上来（once%3Axxx）：也要认得，不能报「这个奇遇已经不在了」
+  const enc = await qy.xiuQiyu({ me: ms, data: { key: encodeURIComponent('once:chuguan') } })
+  assert.ok(enc.title && enc.scene && enc.choices.length, JSON.stringify(enc))
   await qy.xiuQiyuChoose({ me: ms, data: { key: 'once:chuguan', scene: 'once', i: 0 } })
   assert.strictEqual((await X.stateOf(S)).heal_ready, false, '出关奇遇只一次')
   ok('从没练过：游历池；点赞同门换打气池；养伤换养伤池（只有教练能替别人开）；养过几天解除有一次伤愈出关')
