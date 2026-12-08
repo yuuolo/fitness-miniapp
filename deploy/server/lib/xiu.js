@@ -142,6 +142,13 @@ const MIJING = {
     hpMul: 1.25, dmgMul: 1.15,
     intro: ['师姐：宗门的灵果一夜之间被偷吃了大半，脚印一路通到后山寒潭。', '师姐：潭底结了冰，走路会打滑。别在寒气池里站太久，会被冻住。'],
     clear: ['玄冰蛟吐出一颗被啃了一半的灵果，潭水重新流动起来。', '馋鬼、懒魔……它们背后，似乎是同一个主人。']
+  },
+  3: {
+    key: 'yanyu', name: '炎狱火山', elem: '火', realm: 3, terrain: 'lava',
+    minions: ['firerat', 'glutton', 'lazy'], boss: 'chanwang', bossName: '赤焰蟾王',
+    hpMul: 1.5, dmgMul: 1.3,
+    intro: ['丹鼎阁药姑：丹鼎阁的丹炉，三天没生起火了。炎狱火山的火脉，被什么东西压住了。', '药姑：山腹里热得很，地上的裂缝随时会喷岩浆——看见冒红圈，赶紧挪开。'],
+    clear: ['赤焰蟾王翻倒在岩浆边，肚皮底下压着一块刻满符文的石蒲团。它在这儿，一坐就是三百年。', '懒魔、馋鬼，都是从它身上的火毒里生出来的。可石蒲团上的符文，指向问天峰。', '有人在元婴天劫里，等你。']
   }
 }
 
@@ -154,7 +161,10 @@ const TRIBS = {
        bossLine: '（打了个哈欠）练什么练，躺下多舒服……你越不动，我越有劲。' },
   3: { key: 'leihuo', name: '雷火劫', strikes: 27, dmg: 0.09, fire: true, shrink: true,
        boss: 'changgui', bossName: '馋鬼', bossElem: '水', bossHp: 105, bossDmg: 0.07, minions: [4, 5, 6],
-       bossLine: '灵果都是我的！你也饿了吧？来一口嘛——' }
+       bossLine: '灵果都是我的！你也饿了吧？来一口嘛——' },
+  4: { key: 'tianmo', name: '天魔劫', strikes: 30, dmg: 0.1, fire: true, shrink: true,
+       boss: 'zuowang', bossName: '坐忘魔君', bossElem: '土', bossHp: 120, bossDmg: 0.08, minions: [5, 6, 7],
+       bossLine: '坐下吧。懒一点、馋一点、再多坐一会儿……你们这些人，迟早都会坐回来的。' }
 }
 // ---------- 法术与五行 ----------
 // 五行相克：金克木、木克土、土克水、水克火、火克金。
@@ -224,7 +234,7 @@ function rollItem(slotId, quality, rnd) {
 // 秘境掉落品质：章节越深、星数越高，越容易出好东西
 function rollQuality(chapter, stars, rnd) {
   const r = (rnd || Math.random)()
-  const table = chapter >= 2 ? [30, 40, 23, 6, 1] : [50, 35, 13, 2, 0]
+  const table = chapter >= 3 ? [15, 38, 32, 12, 3] : (chapter >= 2 ? [30, 40, 23, 6, 1] : [50, 35, 13, 2, 0])
   const shift = Math.max(0, (stars || 0) - 1) * 4   // 每多一星，把 4% 从凡品挪到玄品以上
   const t = table.slice()
   t[0] = Math.max(0, t[0] - shift * 2)
@@ -403,7 +413,7 @@ function rulesDescribe() {
       spellRule: '法术槽：淬体 1、练气 2、筑基 3、金丹起 4；升级花费 30×当前等级 灵石，最高 ' + SPELL_MAX_LV + ' 级',
       mijing: Object.keys(MIJING).map(n => {
         const m = MIJING[n]
-        return { chapter: Number(n), name: m.name, elem: m.elem, realm: REALMS[m.realm], boss: m.bossName, terrain: m.terrain === 'ice' ? '冰面' : '' }
+        return { chapter: Number(n), name: m.name, elem: m.elem, realm: REALMS[m.realm], boss: m.bossName, terrain: m.terrain === 'ice' ? '冰面' : (m.terrain === 'lava' ? '岩浆' : '') }
       }),
       items: {
         slots: ITEM_SLOTS.map(x => ({ name: x.name, stat: STAT_NAME[x.stat], vals: x.vals })),
@@ -1170,7 +1180,7 @@ async function xiuTribStart({ me, data }) {
   const st = await stateOf(me._id)
   const status = realmCapped(st.total, st.realm_cap, rules.thresholds)
   if (!pr && !status.blocked) fail('修为还没满，暂时不用渡劫')
-  // 试炼：渡哪一重天劫自己选（2 三九 / 3 雷火）
+  // 试炼：渡哪一重天劫自己选（2 三九 / 3 雷火 / 4 天魔）
   const tier = pr ? (TRIBS[Number(data.tier)] ? Number(data.tier) : 2) : status.cap + 1
   const T = TRIBS[tier]
   if (!T) fail('这一重天劫还没开放')
@@ -1386,7 +1396,7 @@ const MAP_REGIONS = [
   { key: 'luoxia', name: '落霞古道', dir: '西南', realm: 1, kind: 'soon', desc: '散修往来的古道，常有劫修拦路。跑步、骑车、走路的日子，这里多半会冒出奇遇。' },
   { key: 'zixiao', name: '紫霄峰', dir: '东北', realm: 2, kind: 'soon', desc: '云海之上的静修之地。日后拉伸、练瑜伽，这里会有顿悟与心魔。' },
   { key: 'fangshi', name: '青石坊市', dir: '南 · 山脚', realm: 1, kind: 'soon', desc: '山脚下的坊市。日后可在这里和商人、同门交易。' },
-  { key: 'yanyu', name: '炎狱火山', dir: '南疆 · 火', realm: 3, kind: 'soon', desc: '第三处秘境将在这里开启；丹鼎阁也在火山脚下。' },
+  { key: 'yanyu', name: '炎狱火山', dir: '南疆 · 火', realm: MIJING[3].realm, kind: 'mijing', chapter: 3, desc: '岩浆在山腹里翻滚，丹鼎阁就在火山脚下。秘境「炎狱火山」：赤焰蟾王。' },
   { key: 'xuesha', name: '血煞谷', dir: '西北', realm: 4, kind: 'soon', desc: '血煞魔门盘踞之地，恶名在外者的去处。' },
   { key: 'penglai', name: '蓬莱遗府', dir: '东南 · 海外', realm: 4, kind: 'soon', desc: '海外仙山，前辈留下的洞府。有同门留下道统后才会现世。' }
 ]
@@ -1473,7 +1483,6 @@ async function xiuMijing({ me }) {
     }),
     // 后面四章先占位，让会员知道还有什么
     more: [
-      { n: 3, name: '炎狱火山', elem: '火', unlockName: '金丹' },
       { n: 4, name: '金戈古战场', elem: '金', unlockName: '元婴' },
       { n: 5, name: '厚土地宫', elem: '土', unlockName: '化神' },
       { n: 6, name: '心魔幻境', elem: '五行', unlockName: '合体' }

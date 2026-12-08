@@ -99,6 +99,7 @@
         <text class="star-t">通关 · 剩血过半 · 3 分钟内</text>
       </view>
       <view wx:if="{{info.terrain === 'ice'}}" class="cond"><text class="dot">!</text>冰面会打滑；寒气池里站太久会被冻住</view>
+      <view wx:if="{{info.terrain === 'lava'}}" class="cond"><text class="dot">!</text>地上冒红圈就要喷岩浆了，赶紧挪开；火鼠死了会留一团火</view>
       <view wx:if="{{info.elemHint}}" class="elem">{{info.elemHint}}<text class="link" catchtap="goSpells">调整携带的法术 ›</text></view>
       <view class="tips">
         <view>· 今日次数：{{info.left}} / {{info.attempts.total}}（每天免费 1 次，当天打过卡再送 1 次）</view>

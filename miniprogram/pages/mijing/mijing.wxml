@@ -16,7 +16,7 @@
     <view class="ch-body">
       <view class="ch-k">第 {{item.n}} 章 <text class="el" style="background:{{item.color}}">{{item.elem}}</text></view>
       <view class="ch-name">{{item.name}}</view>
-      <view class="ch-sub">首领：{{item.bossName}}{{item.terrain === 'ice' ? ' · 冰面打滑、寒气池' : ''}}</view>
+      <view class="ch-sub">首领：{{item.bossName}}{{item.terrain === 'ice' ? ' · 冰面打滑、寒气池' : (item.terrain === 'lava' ? ' · 岩浆喷发、火鼠' : '')}}</view>
       <view class="ch-foot">
         <view class="stars"><text wx:for="{{item.starArr}}" wx:for-item="on" wx:key="index" class="star {{on ? 'on' : ''}}">★</text></view>
         <text class="ch-go">{{item.unlocked ? (item.cleared ? '再闯 ›' : '进入 ›') : item.unlockName + '解锁'}}</text>

@@ -81,7 +81,7 @@ Page({
       weapon: [{ v: 'mine', n: '身上的' }, { v: 'none', n: '空手' }, { v: '0', n: '铁剑' }, { v: '1', n: '青锋剑', staff: true }, { v: '2', n: '青霜剑', staff: true }, { v: '3', n: '紫电剑', staff: true }, { v: '4', n: '太乙仙剑', staff: true }],
       q: [{ v: 'mine', n: '身上的' }, { v: '0', n: '凡' }, { v: '1', n: '灵' }, { v: '2', n: '玄', staff: true }, { v: '3', n: '地', staff: true }, { v: '4', n: '天', staff: true }],
       hair: [{ v: 'mine', n: '身上的' }, { v: 'topknot', n: '黑' }, { v: 'topknot_brown', n: '棕' }, { v: 'topknot_silver', n: '银', staff: true }, { v: 'topknot_navy', n: '藏青', staff: true }],
-      tier: [{ v: 2, n: '三九小天劫' }, { v: 3, n: '雷火劫' }]
+      tier: [{ v: 2, n: '三九小天劫' }, { v: 3, n: '雷火劫' }, { v: 4, n: '天魔劫' }]
     }
   },
 
@@ -105,7 +105,9 @@ Page({
 
   // 开发版演示（?demo=2 三九 / ?demo=3 雷火）：本地造参数，不领票、不结算，只用来看战斗效果
   demoParams(tier) {
-    const T = tier === 3
+    const T = tier === 4
+      ? { name: '天魔劫', targetName: '元婴', strikeDmg: 0.1, fire: true, shrink: true, boss: 'zuowang', bossName: '坐忘魔君', bossElem: '土', bossHp: 120, bossDmg: 0.08, minions: [5, 6, 7], bossLine: '坐下吧。懒一点、馋一点、再多坐一会儿……你们这些人，迟早都会坐回来的。' }
+      : tier === 3
       ? { name: '雷火劫', targetName: '金丹', strikeDmg: 0.09, fire: true, shrink: true, boss: 'changgui', bossName: '馋鬼', bossElem: '水', bossHp: 105, bossDmg: 0.07, minions: [4, 5, 6], bossLine: '灵果都是我的！你也饿了吧？来一口嘛——' }
       : { name: '三九小天劫', targetName: '筑基', strikeDmg: 0.08, fire: false, shrink: false, boss: 'lanmo', bossName: '懒魔', bossElem: '木', bossHp: 90, bossDmg: 0.06, minions: [3, 4, 5], bossLine: '（打了个哈欠）练什么练，躺下多舒服……你越不动，我越有劲。' }
     const realm = tier - 1
@@ -113,7 +115,7 @@ Page({
     const st = this.data.status || {}
     return Object.assign({ id: '', tier, waves: 3, strikes: 27, reduction: 10, talisman: false, taunt: '这周你只练了 1 次，真扛得住天雷？' }, T, {
       bossHp: atk * T.bossHp, minionHp: atk * 3,
-      player: { maxHp: 300 + 60 * realm, atk, spells: this.query.spells ? String(this.query.spells).split(',') : (tier === 3 ? ['fireball', 'heal', 'guard'] : ['fireball', 'heal']), portrait: (st.art && st.art.portrait) || '/xiu/realms/2.png' },
+      player: { maxHp: 300 + 60 * realm, atk, spells: this.query.spells ? String(this.query.spells).split(',') : (tier >= 3 ? ['fireball', 'heal', 'guard'] : ['fireball', 'heal']), portrait: (st.art && st.art.portrait) || '/xiu/realms/2.png' },
       art: { bg: '/xiu/trib/bg.png', boss: '/xiu/trib/' + T.boss + '.png', minion: '/xiu/trib/minion.png' }
     })
   },
@@ -122,7 +124,9 @@ Page({
   mjDemoParams(n) {
     const realm = n
     const atk = 20 + 5 * realm
-    const C = n === 2
+    const C = n === 3
+      ? { name: '炎狱火山', key: 'yanyu', elem: '火', terrain: 'lava', boss: 'chanwang', bossName: '赤焰蟾王', minionKinds: ['firerat', 'glutton', 'lazy'], hpMul: 1.5, dmgMul: 1.3 }
+      : n === 2
       ? { name: '寒潭水府', key: 'hantan', elem: '水', terrain: 'ice', boss: 'jiao', bossName: '玄冰蛟', minionKinds: ['centipede', 'glutton', 'lazy'], hpMul: 1.25, dmgMul: 1.15 }
       : { name: '后山灵谷', key: 'lingu', elem: '木', terrain: '', boss: 'zhuwang', bossName: '赤鬃猪王', minionKinds: ['fox', 'boar', 'lazy'], hpMul: 1, dmgMul: 1 }
     const st = this.data.status || {}
@@ -191,7 +195,7 @@ Page({
       if (r.noBody) { this.setData({ err: '无缘仙门：先去做一次体测，再来拜入炼体宗' }); return }
       this.setData({ canPractice: !!r.canPractice, practiceFull: !!r.practiceFull })
       if (demo) {
-        const p = this.demoParams(demo === 3 ? 3 : 2)
+        const p = this.demoParams(demo === 4 ? 4 : (demo === 3 ? 3 : 2))
         this.setData({ status: r.status || null })
         this.setData({ info: { tier: p.tier, name: p.name + '（演示）', bossName: p.bossName, targetName: p.targetName, bossElem: p.bossElem, elemHint: '心魔属' + p.bossElem, xpReady: true, hasChance: true, ready: true, fails: 0, reduction: 10, reductionNote: '演示模式：不领票、不结算' } })
         return
@@ -383,7 +387,7 @@ Page({
     if (this.QIYU) ticket = api.call('xiuQiyuFightStart', { key: this.qkey }, { silent: true })
     else if (this.DUEL) ticket = demo ? Promise.resolve(this.duelDemoParams()) : api.call('xiuDuelStart', { target: this.target }, { silent: true })
     else if (this.MJ) ticket = demo ? Promise.resolve(this.mjDemoParams(this.chapter)) : api.call('xiuMijingStart', { chapter: this.chapter }, { silent: true })
-    else ticket = demo ? Promise.resolve(this.demoParams(demo === 3 ? 3 : 2)) : api.call('xiuTribStart', {}, { silent: true })
+    else ticket = demo ? Promise.resolve(this.demoParams(demo === 4 ? 4 : (demo === 3 ? 3 : 2))) : api.call('xiuTribStart', {}, { silent: true })
     ticket.then(params => {
       this.ticket = params
       // 秘境首通：先讲两三句剧情

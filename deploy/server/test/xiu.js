@@ -445,11 +445,18 @@ async function main() {
 
   // ---------- 第二步 · 秘境 ----------
   const mjA = await xiu.xiuMijing({ me: memberA })
-  assert.deepStrictEqual(mjA.chapters.map(c => c.unlocked), [true, true], '筑基：前两章都开了')
+  assert.deepStrictEqual(mjA.chapters.map(c => c.unlocked), [true, true, false], '筑基：前两章开了，第三章炎狱火山要金丹')
+  assert.ok(mjA.chapters[2].name === '炎狱火山' && mjA.chapters[2].unlockName === '金丹' && mjA.chapters[2].terrain === 'lava')
+  // 元婴天劫：金丹（cap 3）修为够了元婴，也要先渡天魔劫
+  const capped = X.realmCapped(20000, 3, X.DEFAULT_RULES.thresholds)
+  assert.ok(capped.blocked && capped.realm === 3 && capped.trib && capped.trib.tier === 4 && capped.trib.name === '天魔劫', JSON.stringify(capped))
+  assert.strictEqual(X.realmCapped(20000, 4, X.DEFAULT_RULES.thresholds).realm, 4, '渡过天魔劫：到元婴')
+  assert.strictEqual(X.realmCapped(200000, 4, X.DEFAULT_RULES.thresholds).realm, 8, '元婴往上还是自动突破')
+  assert.ok(X.TRIBS[4].boss === 'zuowang' && X.MIJING[3].boss === 'chanwang')
   assert.ok(mjA.attempts.checkedIn && mjA.attempts.total === 2 && mjA.attempts.left === 2, JSON.stringify(mjA.attempts))
-  assert.strictEqual(mjA.more.length, 4)
+  assert.strictEqual(mjA.more.length, 3)
   const mjD = await xiu.xiuMijing({ me: memberD })
-  assert.deepStrictEqual(mjD.chapters.map(c => c.unlocked), [true, false], '练气：只开第一章')
+  assert.deepStrictEqual(mjD.chapters.map(c => c.unlocked), [true, false, false], '练气：只开第一章')
   await expectReject(() => xiu.xiuMijingStart({ me: memberD, data: { chapter: 2 } }), '筑基', '没到境界进不了第二章')
   await expectReject(() => xiu.xiuMijingStart({ me: memberA, data: { chapter: 9 } }), '没有这一章', '不存在的章节')
   const mj1 = await xiu.xiuMijingStart({ me: memberA, data: { chapter: 1 } })

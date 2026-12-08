@@ -672,3 +672,16 @@ create table if not exists xiu_task_elder (
   by_name    text not null default '',
   created_at bigint not null default 0
 );
+
+-- 2026-12 元婴天劫（天魔劫）上线：一次性迁移——已经在元婴及以上的人（渡过雷火劫、修为够元婴）不降级
+create table if not exists xiu_migrations (
+  key text primary key,
+  at  bigint not null default 0
+);
+with m as (
+  insert into xiu_migrations (key, at) values ('trib4', (extract(epoch from now()) * 1000)::bigint)
+  on conflict (key) do nothing returning key
+)
+update xiu_state set realm_cap = 4
+ where exists (select 1 from m) and realm_cap = 3
+   and total >= coalesce((select (value->'thresholds'->>4)::int from config where key = 'xiu_rules'), 10000);

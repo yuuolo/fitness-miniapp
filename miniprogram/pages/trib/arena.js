@@ -97,6 +97,27 @@ const BOSS_KIT = {
       { key: 'quake', name: '撼山跺', cd: 7, wind: 0.22, silent: true }
     ]
   },
+  // 秘境第三章「炎狱火山」：赤焰蟾王——一坐三百年的火蟾，跳起来砸、吐火涎、招火雨
+  chanwang: {
+    range: [40, 110], walk: 0.75,
+    basic: { name: '长舌卷', type: 'melee', wind: 0.6, cd: 1.6, dmg: 1.5, reach: 72, arc: 0.6 },
+    skills: [
+      { key: 'quake', name: '蟾跃砸', cd: 6.5, wind: 0.22, silent: true },
+      { key: 'firespit', name: '火涎弹', cd: 5, wind: 0.5 },
+      { key: 'firerain', name: '火雨', cd: 10, wind: 1.0, big: true }
+    ]
+  },
+  // 元婴天劫「天魔劫」：坐忘魔君——懒魔、馋鬼背后的主人；坐着不挨打就回血，扔蒲团把你按住，还会懒魔和馋鬼的招
+  zuowang: {
+    range: [90, 150], walk: 0.6,
+    basic: { name: '倦意一点', type: 'orb', wind: 0.7, cd: 1.7, dmg: 1.4 },
+    skills: [
+      { key: 'seat', name: '坐忘蒲团', cd: 7, wind: 0.8, big: true },
+      { key: 'doze', name: '倦怠瘴', cd: 5, wind: 0.6 },
+      { key: 'devour', name: '吞天口', cd: 10, wind: 0.4, big: true, p2: true },
+      { key: 'dream', name: '大梦千秋', cd: 12, wind: 1.1, big: true, p2: true }
+    ]
+  },
   jiao: {
     range: [130, 200], walk: 0.95,
     basic: { name: '冰弹', type: 'bolt', wind: 0.5, cd: 1.6, dmg: 0.55 },
@@ -135,6 +156,7 @@ const SCENE_CAM = {
   // 渡劫 / 寒潭 / 斗法台：远景（整张竖版）+ 中景（两侧景物）+ 抠出来的场地
   trib: { zoom: 1.25, lv: 1, top: 40, files: ['low', 'mid', 'floor'], floor: 'L_floor', layers: THREE() },
   hantan: { zoom: 1.25, lv: 1, top: 40, files: ['low', 'mid', 'floor'], floor: 'L_floor', layers: THREE() },
+  yanyu: { zoom: 1.25, lv: 1, top: 40, files: ['low', 'mid', 'floor'], floor: 'L_floor', layers: THREE() },
   duel: { zoom: 1.25, lv: 1, top: 40, files: ['low', 'mid', 'floor'], floor: 'L_floor', layers: THREE() }
 }
 function THREE () {
@@ -374,6 +396,9 @@ function createArena (opt) {
   // ---- 秘境 ----
   const MJ = P0.mode === 'mijing'
   const ICE = MJ && P0.terrain === 'ice'
+  // 炎狱火山（terrain = 'lava'）：地上隔一会儿就有岩浆从裂缝里喷出来（先冒红圈），落下留一片火
+  const LAVA = MJ && P0.terrain === 'lava'
+  let lavaT = 4
   const DMGK = (P0.dmgMul || 1)
   const BOSS_DMG = (P0.bossDmg || 0.05) * DMGK
   let floor = 0
@@ -497,6 +522,7 @@ function createArena (opt) {
     // 斗法：分身和你一样，挨一下法术有 0.4 秒无敌（公平）；普攻连击不受这个限制，也不触发它
     if (e.kind === 'clone' && !basic) { if (e.invul > 0) return; e.invul = 0.4 }
     if (e.kind === 'clone') { e.hitAt = (e.hitAt || []).filter(t => total - t < 1.2); e.hitAt.push(total) }
+    e.lastHit = total
     if (e.shielded) { e.wardHit = 0.3; if (counterTipT <= 0) { counterTipT = 1.2; text(e.x, e.y - e.size * 0.9, '护体中！先打阵眼', '#9fd4ff', 13) } return }
     let m = elemMul(elem, e.elem)
     if (m > 1) m += MOD.elem
@@ -526,6 +552,7 @@ function createArena (opt) {
     if (e.hp <= 0) {
       e.hp = 0
       e.dead = true
+      if (e.kind === 'firerat') FIRE.push({ x: e.x, y: e.y, r: 16 * S, t: 0, life: 3.5 })
       // 击杀慢动作：首领最长、精英 / 斗法分身其次、小怪一闪
       if (e.boss || e.kind === 'clone') { slowDown(1.3, 0.22); punchCam(0.1, 0, 0, 0); buzz('heavy'); sfx('kill') } else if (e.elite) { slowDown(0.4, 0.3); punchCam(0.05, 0, 0, 0); buzz('medium'); sfx('kill') } else slowDown(0.09, 0.4)
       sfx('poof')
@@ -1551,6 +1578,7 @@ function createArena (opt) {
     updateEnemies(dt)
     updateBullets(dt)
     updateFruit(dt)
+    updateLava(dt)
     updateFx(dt)
     rigTick(dt)
     updateCam(dt)
@@ -1654,6 +1682,14 @@ function createArena (opt) {
   // 渡劫首领的被动：懒魔的「懒惰」—— 你站着不动，它就攒层数（每层 +10% 伤害，最多 10 层）；你一动就散。
   // 走位、普攻、技能都在 bossBrain 里
   function bossAi (e, dt) {
+    if (P0.boss === 'zuowang') {
+      // 坐忘：2.5 秒没挨打就「坐着养神」，每秒回 1.2% 生命——一直压着它打
+      if (total - (e.lastHit || 0) > 2.5 && e.hp < e.maxHp) {
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.012 * dt)
+        e.restTip = (e.restTip || 0) - dt
+        if (e.restTip <= 0) { e.restTip = 1.4; text(e.x, e.y - e.size * 0.7, '坐着养神 +', '#b9a6e0', 12) }
+      }
+    }
     if (P0.boss === 'lanmo') {
       e.stackT += dt
       if (P.stillT > 0.8 && e.stackT > 0.8) { e.stacks = Math.min(10, e.stacks + 1); e.stackT = 0; text(e.x, e.y - e.size * 0.7, '懒惰 ×' + e.stacks, '#c9b8ff', 13) }
@@ -1694,6 +1730,7 @@ function createArena (opt) {
         if (canFreeze && rnd() < ICE_FREEZE) { P.frozenT = 1; text(P.x, P.y - 50 * S, '冻住了！', '#bfe8ff', 14); sfx('freeze') }
         if (b.drowsy) { P.slowT = Math.max(P.slowT, 1.4); P.drowsyT = 1.4 }
         if (b.puddle) PATCH.push({ kind: 'water', x: b.x, y: b.y + 8 * S, r: 26 * S, t: 0, life: 4, tick: 0 })
+        if (b.lavaPuddle) FIRE.push({ x: b.x, y: b.y + 8 * S, r: 18 * S, t: 0, life: 4 })
         if (b.c2 === 'fire') playFx('fire_hit', b.x, b.y, { scale: 0.6 })
         else if (b.c2 === 'ice' || b.slow) playFx('ice_hit', b.x, b.y, { scale: 0.6 })
         else if (b.basic) playFx('hit', b.x, b.y)
@@ -1702,8 +1739,22 @@ function createArena (opt) {
       }
       // 涎水弹没打中：落在地上留一滩
       if (gone && b.puddle && b.life <= 0) PATCH.push({ kind: 'water', x: b.x, y: b.y + 8 * S, r: 26 * S, t: 0, life: 4, tick: 0 })
+      if (gone && b.lavaPuddle && b.life <= 0) FIRE.push({ x: b.x, y: b.y + 8 * S, r: 18 * S, t: 0, life: 4 })
       if (gone) B.splice(i, 1)
     }
+  }
+
+  // 炎狱火山：打架的时候，你附近隔 5~8 秒有一处裂缝冒红圈，1.1 秒后喷岩浆
+  function updateLava (dt) {
+    if (!LAVA || (phase !== 'fight' && phase !== 'boss')) return
+    lavaT -= dt
+    if (lavaT > 0) return
+    lavaT = 5 + rnd() * 3
+    const a = rnd() * Math.PI * 2
+    const r = (20 + rnd() * 70) * S
+    const q = { x: P.x + Math.cos(a) * r, y: P.y + Math.sin(a) * r * 0.75 }
+    clampToArena(q, 20 * S)
+    STK.push({ x: q.x, y: q.y, r: 26 * S, warn: 1.1, t: 0, hit: false, slam: true, kind: 'lava', dmg: P.maxHp * 0.06 * DMGK })
   }
 
   // 馋鬼：场上隔一会儿长出一颗灵果，你拿到回血，它吃到也回血
@@ -1749,7 +1800,8 @@ function createArena (opt) {
       boar: { hp: 1.3, spd: 32, size: 32, dmg: 0.03 },
       lazy: { hp: 1.0, spd: 28, size: 30, dmg: 0.025 },
       centipede: { hp: 1.0, spd: 34, size: 32, dmg: 0.022 },
-      glutton: { hp: 1.1, spd: 40, size: 32, dmg: 0.022 }
+      glutton: { hp: 1.1, spd: 40, size: 32, dmg: 0.022 },
+      firerat: { hp: 0.8, spd: 50, size: 30, dmg: 0.024 }
     }[kind] || { hp: 1, spd: 32, size: 30, dmg: 0.025 }
     const e = {
       kind, elem: ENEMY_ELEM, x: p.x, y: p.y, r: 9 * S, size: spec.size * S * (o.elite ? 1.5 : 1),
@@ -2450,6 +2502,25 @@ function createArena (opt) {
       monAct(e, 'attack')
     } else if (sk.key === 'pool') {
       FROST.push({ x: aim.x, y: aim.y, r: 30 * S, t: 0, life: 10 })
+    } else if (sk.key === 'firespit') {
+      // 火涎弹：吐三团火涎，落地留一小片火
+      for (let i = -1; i <= 1; i++) {
+        const a = Math.atan2(aim.y - e.y, aim.x - e.x) + i * 0.32
+        B.push({ x: e.x, y: e.y - e.size * 0.35, vx: Math.cos(a) * 150 * S, vy: Math.sin(a) * 150 * S * 0.85, r: 7 * S, dmg: base * 0.65, mine: false, life: 1.3, c2: 'fire', lavaPuddle: true })
+      }
+      monAct(e, 'attack')
+    } else if (sk.key === 'firerain') {
+      // 火雨：你身边一片火球依次砸下（先冒红圈），落点留火
+      const pts = [{ x: aim.x, y: aim.y }]
+      for (let i = 0; i < (e.phase2 ? 6 : 4); i++) { const a = rnd() * Math.PI * 2; const r = (25 + rnd() * 50) * S; pts.push({ x: aim.x + Math.cos(a) * r, y: aim.y + Math.sin(a) * r * 0.8 }) }
+      pts.forEach((q, i) => STK.push({ x: q.x, y: q.y, r: 24 * S, warn: 0.75 + i * 0.14, t: 0, hit: false, slam: true, kind: 'fire', dmg: base * 0.9 }))
+      monAct(e, 'attack')
+    } else if (sk.key === 'seat') {
+      // 坐忘蒲团：几块石蒲团砸在你身边（先冒圈），砸中按住你；落地后留 6 秒，踩上去也会被按住一下
+      const pts = [{ x: aim.x, y: aim.y }]
+      for (let i = 0; i < (e.phase2 ? 3 : 2); i++) { const a = rnd() * Math.PI * 2; pts.push({ x: aim.x + Math.cos(a) * 60 * S, y: aim.y + Math.sin(a) * 44 * S }) }
+      pts.forEach((q, i) => STK.push({ x: q.x, y: q.y, r: 26 * S, warn: 0.9 + i * 0.12, t: 0, hit: false, slam: true, kind: 'seat', dmg: base * 0.5 }))
+      monAct(e, 'attack')
     } else if (sk.key === 'icerain') {
       // 冰锥雨：你身边一片冰锥依次砸下，砸中减速，落点留一小片寒气
       const pts = [{ x: aim.x, y: aim.y }]
@@ -2568,6 +2639,24 @@ function createArena (opt) {
       }
       PATCH.push({ kind: 'vine', x: s.x, y: s.y, r: s.r, t: 0, life: 3.5, tick: 0 })
       sfx('vine')
+    } else if (s.kind === 'fire' || s.kind === 'lava') {
+      // 火雨 / 岩浆喷发：砸中烧一下，落点留火
+      const big = s.kind === 'lava'
+      if (!playFx('fire_hit', s.x, s.y - 6 * S, { scale: big ? 1.2 : 0.9 })) FX.push({ k: 'ring', x: s.x, y: s.y, r: s.r * 1.2, c: 'rgba(255,140,60,', t: 0, life: 0.45 })
+      if (big) shake = Math.max(shake, 0.15)
+      if (Math.hypot((P.x - s.x) / s.r, (P.y - s.y) / (s.r * 0.7)) < 1.05) hurtPlayer(s.dmg, 'boss', '火')
+      FIRE.push({ x: s.x, y: s.y, r: (big ? 24 : 18) * S, t: 0, life: big ? 6 : 4 })
+      sfx('boom')
+    } else if (s.kind === 'seat') {
+      FX.push({ k: 'ring', x: s.x, y: s.y, r: s.r * 1.3, c: 'rgba(185,166,224,', t: 0, life: 0.45 })
+      shake = Math.max(shake, 0.12)
+      if (Math.hypot((P.x - s.x) / s.r, (P.y - s.y) / (s.r * 0.7)) < 1.05) {
+        hurtPlayer(s.dmg, 'boss')
+        P.rootT = Math.max(P.rootT, 1.0)
+        text(P.x, P.y - 52 * S, '被按在蒲团上！', '#c9b8ff', 13)
+      }
+      PATCH.push({ kind: 'seat', x: s.x, y: s.y, r: s.r, t: 0, life: 6, tick: 0 })
+      sfx('spike')
     } else if (s.kind === 'ice') {
       playFx('ice_hit', s.x, s.y - 6 * S, { scale: 0.9 })
       if (Math.hypot((P.x - s.x) / s.r, (P.y - s.y) / (s.r * 0.7)) < 1.1) { hurtPlayer(s.dmg, 'boss'); P.slowT = Math.max(P.slowT, 2) }
@@ -2594,6 +2683,8 @@ function createArena (opt) {
         if (p.tick <= 0) { p.tick = 0.6; hurtPlayer(P.maxHp * 0.012, 'fire') }
       } else if (p.kind === 'water') {
         P.slowT = Math.max(P.slowT, 0.5)
+      } else if (p.kind === 'seat') {
+        if (p.tick <= 0) { p.tick = 2.5; P.rootT = Math.max(P.rootT, 0.8); text(P.x, P.y - 52 * S, '坐下了……起不来', '#c9b8ff', 12) }
       }
     }
     for (let i = WAVES.length - 1; i >= 0; i--) {
@@ -3258,6 +3349,10 @@ function createArena (opt) {
           ctx.lineWidth = 1 * S; ctx.strokeStyle = '#eaf4ff'; ctx.stroke()
         }
         ctx.restore()
+      } else if (p.kind === 'seat') {
+        // 石蒲团：灰紫色的一圈，中间一块圆垫
+        ellipse(p.x, p.y, p.r, p.r * 0.7, 'rgba(90,72,110,' + (0.35 * fade).toFixed(3) + ')', 'rgba(185,166,224,' + (0.7 * fade).toFixed(3) + ')', 1.4)
+        ellipse(p.x, p.y - 2 * S, p.r * 0.6, p.r * 0.38, 'rgba(150,130,170,' + (0.6 * fade).toFixed(3) + ')', 'rgba(60,46,80,' + (0.8 * fade).toFixed(3) + ')', 1.2)
       } else if (p.kind === 'vine') {
         ellipse(p.x, p.y, p.r, p.r * 0.7, 'rgba(70,120,50,' + (0.28 * fade).toFixed(3) + ')', 'rgba(140,210,110,' + (0.6 * fade).toFixed(3) + ')', 1.2)
         ctx.save(); ctx.globalAlpha = fade; ctx.strokeStyle = '#4e8a3a'; ctx.lineWidth = 2 * S

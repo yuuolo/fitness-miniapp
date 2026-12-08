@@ -45,9 +45,10 @@ function summary (label, rs) {
 function trib (n) {
   const T = {
     2: { name: '三九', strikes: 27, strikeDmg: 0.08, fire: false, shrink: false, boss: 'lanmo', bossName: '懒魔', bossElem: '木', bossHp: 90, bossDmg: 0.06, minions: [3, 4, 5], realm: 1 },
-    3: { name: '雷火', strikes: 27, strikeDmg: 0.09, fire: true, shrink: true, boss: 'changgui', bossName: '馋鬼', bossElem: '水', bossHp: 105, bossDmg: 0.07, minions: [4, 5, 6], realm: 2 }
+    3: { name: '雷火', strikes: 27, strikeDmg: 0.09, fire: true, shrink: true, boss: 'changgui', bossName: '馋鬼', bossElem: '水', bossHp: 105, bossDmg: 0.07, minions: [4, 5, 6], realm: 2 },
+    4: { name: '天魔', strikes: 30, strikeDmg: 0.1, fire: true, shrink: true, boss: 'zuowang', bossName: '坐忘魔君', bossElem: '土', bossHp: 120, bossDmg: 0.08, minions: [5, 6, 7], realm: 3 }
   }
-  for (const tier of [2, 3]) {
+  for (const tier of (process.env.TIERS || '2,3,4').split(',').map(Number)) {
     for (const red of [0, 30]) {
       const t = T[tier]
       const atk = 20 + 5 * t.realm
@@ -56,7 +57,7 @@ function trib (n) {
         rs.push(play(Object.assign({}, t, {
           waves: 3, bossHp: Math.round(atk * t.bossHp), minionHp: atk * 3, reduction: red,
           art: { bg: '/xiu/trib/bg.png' },
-          player: { maxHp: 300 + 60 * t.realm, atk, spells: tier === 2 ? L('fireball', 'heal') : L('fireball', 'heal', 'guard') }
+          player: { maxHp: 300 + 60 * t.realm, atk, spells: tier === 2 ? L('fireball', 'heal') : (tier === 4 ? L('fireball', 'heal', 'guard', 'shield') : L('fireball', 'heal', 'guard')) }
         })))
       }
       summary(t.name + (red ? ' 减伤' + red + '%' : ''), rs)
@@ -68,11 +69,15 @@ function trib (n) {
 function mijing (n) {
   const C = {
     1: { name: '灵谷', key: 'lingu', elem: '木', terrain: '', boss: 'zhuwang', bossName: '赤鬃猪王', minionKinds: ['fox', 'boar', 'lazy'], hpMul: 1, dmgMul: 1 },
-    2: { name: '寒潭', key: 'hantan', elem: '水', terrain: 'ice', boss: 'jiao', bossName: '玄冰蛟', minionKinds: ['centipede', 'glutton', 'lazy'], hpMul: 1.25, dmgMul: 1.15 }
+    2: { name: '寒潭', key: 'hantan', elem: '水', terrain: 'ice', boss: 'jiao', bossName: '玄冰蛟', minionKinds: ['centipede', 'glutton', 'lazy'], hpMul: 1.25, dmgMul: 1.15 },
+    3: { name: '炎狱', key: 'yanyu', elem: '火', terrain: 'lava', boss: 'chanwang', bossName: '赤焰蟾王', minionKinds: ['firerat', 'glutton', 'lazy'], hpMul: 1.5, dmgMul: 1.3 }
   }
   const cases = [[1, 1, '练气 火弹+回春', L('fireball', 'heal')], [1, 1, '练气 火弹+冰锥', L('fireball', 'ice')],
-    [2, 2, '筑基 火弹+回春+金刚', L('fireball', 'heal', 'guard')], [2, 2, '筑基 土锥+缚藤+回春', L('spike', 'vine', 'heal')]]
+    [2, 2, '筑基 火弹+回春+金刚', L('fireball', 'heal', 'guard')], [2, 2, '筑基 土锥+缚藤+回春', L('spike', 'vine', 'heal')],
+    [3, 3, '金丹 火弹+回春+金刚+玄水', L('fireball', 'heal', 'guard', 'shield')], [3, 3, '金丹 冰锥+回春+掌雷+御剑', L('ice', 'heal', 'palm', 'sword')]]
+  const only = process.env.CH ? process.env.CH.split(',').map(Number) : null
   for (const [ch, realm, label, spells] of cases) {
+    if (only && !only.includes(ch)) continue
     const c = C[ch]
     const atk = 20 + 5 * realm
     const rs = []

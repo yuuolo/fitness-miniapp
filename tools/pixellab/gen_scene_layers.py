@@ -65,6 +65,26 @@ SCENES = {
                     'no platform, no characters, detailed pixel art', True),
         }
     },
+    # 秘境第三章「炎狱火山」：先用寒潭的整图当风格参考生成整张背景（one yanyu_base base <文件>），再按它切层
+    'yanyu_base': {
+        'bg': 'deploy/server/public/xiu/mj/hantan_bg.png',
+        'base': ('Vertical mobile game battle background, same composition as the reference: a round floating dark basalt stone altar platform '
+                 'in the lower middle, cracked with glowing orange lava veins, black obsidian pillars with hanging red lanterns and iron braziers '
+                 'burning around its edge, a rocky underside dripping molten lava, floating above a sea of lava far below; in the upper part '
+                 'an erupting volcano under a smoky red-orange sky with drifting embers and ash, no characters, detailed pixel art', 288, 512),
+    },
+    'yanyu': {
+        'bg': 'deploy/server/public/xiu/mj/yanyu_bg.png',
+        'floor': 'the round floating dark basalt altar platform with its lava cracks, obsidian pillars, lanterns, braziers and molten rocky underside',
+        'layers': {
+            'low': ('Full background for the farthest parallax layer of a vertical mobile game: a smoky red-orange volcanic sky with drifting embers, '
+                    'an erupting volcano and jagged black peaks in the upper part, a glowing sea of lava and rising heat haze filling the lower half, '
+                    'no platform, no characters, hot and ominous, detailed pixel art', False),
+            'mid': ('Middle parallax layer of a vertical mobile game: black volcanic rock cliffs with glowing lava falls and drifting smoke crowding '
+                    'the LEFT and RIGHT edges, a few floating embers, the whole middle of the image completely empty and transparent, '
+                    'no platform, no characters, detailed pixel art', True),
+        }
+    },
     'duel': {
         'bg': 'deploy/server/public/xiu/duel/bg.png',
         'floor': 'the round stone dueling arena platform with its red railings, red pillars, flags, weapon racks, incense burners, lanterns and front stairs',
