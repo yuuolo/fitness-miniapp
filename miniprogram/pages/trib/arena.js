@@ -184,6 +184,8 @@ const COMBO_WIN = 0.42   // 一段打完后多久内再按算连击
 // 连击数到 6 从头来：第 3 下、第 6 下是重击（额外效果 + 伤害加成，和招式表里第三段本身的伤害相乘）
 const COMBO_MAX = 6
 const ICE_FREEZE = 0.3   // 玄冰锥命中冻住的几率
+const ICE_FREEZE_T = 3.5 // 小怪冻住多久（首领 0.6、斗法分身 1.2 不变）
+const HEAL_BASE = 0.20   // 回春术 5 秒回多少最大生命（每级 +15%，5 级 32%）
 const COMBO_BONUS = { 3: 1.15, 6: 1.5 }
 const RANGE = 170        // 普攻锁定范围（和原来自动普攻一样）
 const CH_H = 60          // 角色在场地里的身高（背景美术像素）
@@ -520,12 +522,81 @@ function createArena (opt) {
   // 玄冰锥冻住：动不了、出不了招（首领只冻 0.6 秒）；身上一层冰
   function freezeEnemy (e) {
     if (e.dead || e.kind === 'node') return
-    const t = e.boss ? 0.6 : 1.2
+    const t = e.boss ? 0.6 : (e.kind === 'clone' ? 1.2 : ICE_FREEZE_T)
+    if (!(e.frozenT > 0)) {
+      // 冰晶：从脚底长到腰，每只怪的冰棱长得不一样
+      e.icyS = []
+      for (let i = 0; i < 5; i++) e.icyS.push({ ox: -0.8 + i * 0.4 + (rnd() - 0.5) * 0.18, h: 0.6 + rnd() * 0.5, w: 0.2 + rnd() * 0.12, tilt: (rnd() - 0.5) * 0.35 })
+      e.frzMax = t
+      e.frzAt = total
+    } else e.frzMax = Math.max(e.frzMax || 0, e.frozenT, t)
     e.frozenT = Math.max(e.frozenT || 0, t)
+    e.icy = true
     e.stunT = Math.max(e.stunT || 0, t)
     if (e.ai && e.ai.mode === 'wind') { e.ai.mode = 'recover'; e.ai.t = 0 }
     text(e.x, e.y - (e.size || 30 * S) - 6 * S, '冻住！', '#bfe8ff', 14)
     sfx('freeze')
+  }
+  // 冰化开：冰晶碎成几片往外崩
+  function iceShatter (e) {
+    e.icy = false
+    // 统计：解冻（不是被打死）时冻了多久，平衡模拟看
+    if (!e.dead && e.frzAt != null) { const k = e.boss ? 'thawBoss' : (e.kind === 'clone' ? 'thawClone' : 'thawMinion'); (stats2[k] = stats2[k] || []).length < 20 && stats2[k].push(+(total - e.frzAt).toFixed(2)) }
+    const sz = e.kind === 'clone' ? 54 * S : (e.size || 30 * S)
+    const y = e.y - (e.hop || 0)
+    sfx('shatter')
+    playFx('ice_hit', e.x, y - sz * 0.25, { scale: 0.9 })
+    const ps = []
+    for (let i = 0; i < 10; i++) ps.push({ dx: (rnd() - 0.5) * sz * 0.7, dy: -rnd() * sz * 0.5, vx: (rnd() - 0.5) * 170 * S, vy: -(50 + rnd() * 120) * S, s: (2.5 + rnd() * 4) * S, r: rnd() * 6, vr: (rnd() - 0.5) * 14 })
+    FX.push({ k: 'shard', x: e.x, y, ps, t: 0, life: 0.6 })
+  }
+  // 冰晶：从脚底往上包到腰（刚冻时 0.18 秒长上来，快化时裂纹闪）
+  function drawIce (e, sz) {
+    if (!e.icyS) return
+    const g = Math.min(1, ((e.frzMax || 1) - e.frozenT) / 0.18)
+    const H = sz * 0.5 * (0.25 + 0.75 * g)
+    const W = sz * 0.36
+    const x = e.x
+    const base = e.y - (e.hop || 0) + 2 * S
+    ctx.save()
+    // 后面一整块冰
+    ctx.beginPath()
+    ctx.moveTo(x - W, base); ctx.lineTo(x - W * 0.96, base - H * 0.72); ctx.lineTo(x - W * 0.45, base - H)
+    ctx.lineTo(x + W * 0.4, base - H * 0.9); ctx.lineTo(x + W, base - H * 0.66); ctx.lineTo(x + W, base); ctx.closePath()
+    ctx.fillStyle = 'rgba(150,215,255,0.36)'; ctx.fill()
+    ctx.lineWidth = 1.5 * S; ctx.strokeStyle = 'rgba(225,248,255,0.85)'; ctx.stroke()
+    // 前面一圈冰棱：左面亮、右面暗、中间一道高光
+    for (const c of e.icyS) {
+      const cx = x + c.ox * W
+      const cw = c.w * W * 1.6
+      const tx = cx + c.tilt * H
+      const ty = base - H * c.h
+      ctx.beginPath(); ctx.moveTo(cx - cw, base); ctx.lineTo(tx, ty); ctx.lineTo(cx, base); ctx.closePath()
+      ctx.fillStyle = 'rgba(205,240,255,0.72)'; ctx.fill()
+      ctx.beginPath(); ctx.moveTo(cx, base); ctx.lineTo(tx, ty); ctx.lineTo(cx + cw, base); ctx.closePath()
+      ctx.fillStyle = 'rgba(110,185,235,0.72)'; ctx.fill()
+      ctx.beginPath(); ctx.moveTo(cx - cw, base); ctx.lineTo(tx, ty); ctx.lineTo(cx + cw, base)
+      ctx.lineWidth = 1.2 * S; ctx.strokeStyle = 'rgba(235,250,255,0.9)'; ctx.stroke()
+    }
+    // 快化了：冰面裂纹一闪一闪
+    if (e.frozenT < 0.6 && Math.sin(total * 30) > -0.3) {
+      ctx.lineWidth = 1.2 * S; ctx.strokeStyle = 'rgba(255,255,255,0.95)'
+      ctx.beginPath()
+      ctx.moveTo(x - W * 0.5, base - H * 0.15); ctx.lineTo(x - W * 0.2, base - H * 0.5); ctx.lineTo(x - W * 0.35, base - H * 0.8)
+      ctx.moveTo(x + W * 0.55, base - H * 0.1); ctx.lineTo(x + W * 0.25, base - H * 0.45); ctx.lineTo(x + W * 0.45, base - H * 0.7)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+  // 火弹术炸飞：小怪沿方向腾空飞出一段，落地扬尘；首领只后仰一下；阵眼 / 护体 / 斗法分身不动
+  function launch (e, ux, uy, d, top, dur) {
+    if (e.dead || e.kind === 'node' || e.kind === 'clone' || e.shielded) return
+    if (e.boss) { e.leanT = 0.35; e.leanDir = ux >= 0 ? 1 : -1; stats2.lean = (stats2.lean || 0) + 1; return }
+    stats2.launch = (stats2.launch || 0) + 1
+    e.fly = { t: 0, dur, x0: e.x, y0: e.y, x1: e.x + ux * d, y1: e.y + uy * d * 0.85, top, dir: ux >= 0 ? 1 : -1 }
+    e.kbT = 0; e.jx = 0
+    e.stunT = Math.max(e.stunT || 0, dur + 0.15)
+    if (e.ai && (e.ai.mode === 'wind' || e.ai.mode === 'leap')) { e.ai.mode = 'recover'; e.ai.t = 0 }
   }
   // crit：必定暴击（火弹术）
   // 受击变形：先被打扁（变宽变矮），再弹成瘦高，来回两下停住。amp 越大越夸张，首领减半
@@ -575,6 +646,7 @@ function createArena (opt) {
     if (e.hp <= 0) {
       e.hp = 0
       e.dead = true
+      if (e.icy) iceShatter(e)
       if (e.kind === 'firerat') FIRE.push({ x: e.x, y: e.y, r: 16 * S, t: 0, life: 3.5 })
       // 击杀慢动作：首领最长、精英 / 斗法分身其次、小怪一闪
       if (e.boss || e.kind === 'clone') { slowDown(1.3, 0.22); punchCam(0.1, 0, 0, 0); buzz('heavy'); sfx('kill') } else if (e.elite) { slowDown(0.4, 0.3); punchCam(0.05, 0, 0, 0); buzz('medium'); sfx('kill') } else slowDown(0.09, 0.4)
@@ -750,7 +822,7 @@ function createArena (opt) {
       })
     } else if (k === 'heal') {
       P.healT = 5
-      P.healPer = P.maxHp * 0.30 * pw(k) * (DUEL ? 0.7 : 1) / 5
+      P.healPer = P.maxHp * HEAL_BASE * pw(k) * (DUEL ? 0.7 : 1) / 5
       for (let i = 0; i < 10; i++) healMote(P.x, P.y, 54 * S)
     } else if (k === 'guard') {
       P.guardT = 3 * pw(k)
@@ -1780,6 +1852,8 @@ function createArena (opt) {
       if (e.rootT > 0) e.rootT -= dt
       if (e.stunT > 0) e.stunT -= dt
       if (e.frozenT > 0) e.frozenT -= dt
+      if (e.icy && !(e.frozenT > 0)) iceShatter(e)
+      if (e.leanT > 0) { e.leanT -= dt; e.lean = e.leanDir * 0.14 * Math.sin(Math.PI * Math.max(0, e.leanT) / 0.35) } else if (!e.fly) e.lean = 0
       if (e.white > 0) e.white -= dt
       if (e.sqT > 0) e.sqT -= dt
       // 怪物动作：蓄力 / 扑咬开始时出招
@@ -1789,6 +1863,25 @@ function createArena (opt) {
       e.wasLunge = !!e.lunge
       // 挨了重拳：被打退一小段，短暂僵直
       if (e.kbT > 0) { e.kbT -= dt; e.x += e.kbx * dt; e.y += e.kby * dt; clampToArena(e, e.r) }
+      // 被火弹炸飞：抛物线飞出去，空中翻一下，落地扬尘，飞的时候什么也做不了
+      if (e.fly) {
+        const F = e.fly
+        F.t += dt
+        const p = Math.min(1, F.t / F.dur)
+        const q = 1 - (1 - p) * (1 - p)
+        e.x = F.x0 + (F.x1 - F.x0) * q
+        e.y = F.y0 + (F.y1 - F.y0) * q
+        clampToArena(e, e.r)
+        e.hop = Math.sin(Math.PI * p) * F.top
+        e.lean = F.dir * 0.55 * Math.sin(Math.PI * p)
+        if (p >= 1) {
+          stats2.flyD = Math.max(stats2.flyD || 0, Math.round(Math.hypot(e.x - F.x0, e.y - F.y0) / S))
+          e.fly = null; e.hop = 0; e.lean = 0
+          squish(e, 0.3)
+          FX.push({ k: 'dust', x: e.x - 8 * S, y: e.y, vx: -36 * S, vy: -16 * S, t: 0, life: 0.45, r: 4 * S })
+          FX.push({ k: 'dust', x: e.x + 8 * S, y: e.y, vx: 36 * S, vy: -16 * S, t: 0, life: 0.45, r: 4 * S })
+        } else continue
+      }
       if (e.stagger > 0) e.stagger -= dt
       let tx = P.x
       let ty = P.y
@@ -1903,7 +1996,17 @@ function createArena (opt) {
             if (b.ice) { e.slowT = Math.max(e.slowT || 0, 2.5); playFx('ice_hit', b.x, b.y, { scale: 0.8 }); if (rnd() < ICE_FREEZE) freezeEnemy(e) }
             if (b.fire && !playFx('fire_hit', b.x, b.y, { scale: 0.7 })) FX.push({ k: 'ring', x: b.x, y: b.y, r: 26 * S, c: 'rgba(255,150,70,', t: 0, life: 0.4 })
             if (b.fire) {
-              for (const o of E) if (o !== e && !o.dead && dist(o, b) < 26 * S) hurtEnemy(o, b.dmg * 0.5, '#ff9a4d', b.elem, false, b.crit)
+              const l = Math.hypot(b.vx, b.vy) || 1
+              const near = E.filter(o => o !== e && !o.dead && dist(o, b) < 26 * S)
+              for (const o of near) hurtEnemy(o, b.dmg * 0.5, '#ff9a4d', b.elem, false, b.crit)
+              launch(e, b.vx / l, b.vy / l, Math.max(56 * S, e.size * 1.6), 30 * S, 0.45)
+              for (const o of near) {
+                const dx = o.x - b.x
+                const dy = o.y - b.y
+                const dl = Math.hypot(dx, dy)
+                const a = dl > 1 ? null : rnd() * Math.PI * 2
+                launch(o, a === null ? dx / dl : Math.cos(a), a === null ? dy / dl : Math.sin(a), o.size, 20 * S, 0.35)
+              }
             }
             gone = true
             break
@@ -3116,7 +3219,7 @@ function createArena (opt) {
       const l = d || 1
       B.push({ x: e.x, y: e.y - 22 * S, vx: (P.x - e.x) / l * (ice ? 240 : 200) * S, vy: (P.y - e.y) / l * (ice ? 240 : 200) * S, r: (ice ? 6 : 8) * S, dmg: e.atk * (ice ? 2.2 : 3.2) * pwk, mine: false, spell: true, elem, slow: ice, life: 2.4, c2: ice ? 'ice' : 'fire', crit: !ice, freeze: ice })
     } else if (k === 'heal') {
-      e.healT = 5; e.healPer = e.maxHp * 0.30 * 0.7 * pwk / 5
+      e.healT = 5; e.healPer = e.maxHp * HEAL_BASE * 0.7 * pwk / 5
       for (let i = 0; i < 10; i++) healMote(e.x, e.y, 54 * S)
     } else if (k === 'guard') {
       e.guardT = 3 * pwk
@@ -3210,7 +3313,7 @@ function createArena (opt) {
     }
     if (e.slowT > 0) ellipse(e.x, e.y + 1 * S, 13 * S, 4 * S, null, 'rgba(126,200,255,0.8)', 1.5)
     if (e.rootT > 0) { ctx.save(); ctx.strokeStyle = '#6fcf6a'; ctx.lineWidth = 2.5 * S; ctx.beginPath(); ctx.ellipse(e.x, e.y - h * 0.1, w * 0.45, h * 0.06, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore() }
-    if (e.frozenT > 0) ellipse(e.x, e.y - h * 0.45, w * 0.62, h * 0.55, 'rgba(170,230,255,0.42)', 'rgba(220,245,255,0.9)', 2)
+    if (e.frozenT > 0) drawIce(e, h)
     else if (e.stunT > 0) { ctx.save(); ctx.fillStyle = '#ffe08a'; ctx.font = 'bold ' + Math.round(12 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✦ ✦', e.x, e.y - h - 4 * S); ctx.restore() }
     ctx.save(); ctx.font = 'bold ' + Math.round(11 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.strokeText(e.name, e.x, e.y - h - 14 * S)
@@ -3386,6 +3489,18 @@ function createArena (opt) {
           const r = q * 420 * S
           ctx.beginPath(); ctx.ellipse(f.x, f.y, r, r * 0.72, 0, 0, Math.PI * 2)
           ctx.lineWidth = (6 - i * 1.5) * S * (1 - q); ctx.strokeStyle = 'rgba(255,150,90,' + (0.55 * (1 - q)).toFixed(3) + ')'; ctx.stroke()
+        }
+        ctx.restore()
+      } else if (f.k === 'shard') {
+        // 碎冰：冰片往外崩、往下掉、边飞边转
+        ctx.save(); ctx.globalAlpha = Math.max(0, 1 - p * p)
+        for (const q of f.ps) {
+          const x = f.x + q.dx + q.vx * f.t
+          const y = f.y + q.dy + q.vy * f.t + 420 * S * f.t * f.t
+          ctx.save(); ctx.translate(x, y); ctx.rotate(q.r + q.vr * f.t)
+          ctx.beginPath(); ctx.moveTo(0, -q.s); ctx.lineTo(q.s * 0.6, 0); ctx.lineTo(0, q.s); ctx.lineTo(-q.s * 0.6, 0); ctx.closePath()
+          ctx.fillStyle = '#d6f2ff'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#ffffff'; ctx.stroke()
+          ctx.restore()
         }
         ctx.restore()
       } else if (f.k === 'dust') {
@@ -3966,7 +4081,7 @@ function createArena (opt) {
       const wt = walking ? Math.sin((total + (e.bob0 || 0)) * 9) * 0.05 : 0
       const paint = alpha => {
         ctx.save(); ctx.globalAlpha = alpha
-        ctx.translate(e.x + (e.jx || 0), e.y - (e.hop || 0) + wb); if (flip) ctx.scale(-1, 1)
+        ctx.translate(e.x + (e.jx || 0), e.y - (e.hop || 0) + wb); if (e.lean) ctx.rotate(e.lean); if (flip) ctx.scale(-1, 1)
         if (wt) ctx.rotate(wt)
         if (e.spin) { ctx.translate(0, -sz * 0.5); ctx.rotate(-e.spin); ctx.translate(0, sz * 0.5) }
         if (e.squash) ctx.scale(1 + 0.18 * e.squash, 1 - 0.22 * e.squash)
@@ -3988,6 +4103,7 @@ function createArena (opt) {
     } else {
       const sq = sqScale(e)
       ctx.save()
+      if (e.lean) { ctx.translate(e.x, e.y - (e.hop || 0)); ctx.rotate(e.lean); ctx.translate(-e.x, -e.y + (e.hop || 0)) }
       if (sq) { ctx.translate(e.x, e.y); ctx.scale(sq[0], sq[1]); ctx.translate(-e.x, -e.y) }
       if (!drawImg(img, e.x - sz / 2, e.y - sz + bob - (e.hop || 0), sz, sz, flip, e.flash > 0 && !(e.white > 0) ? 0.55 : 1)) {
         ellipse(e.x, e.y - sz * 0.5, sz * 0.4, sz * 0.45, e.boss ? '#6b5a8a' : '#5a5070', '#1a1424', 2)
@@ -4002,7 +4118,7 @@ function createArena (opt) {
     if (e.elite && e.ai && e.ai.mode === 'wind') drawEliteWind(e, sz)
     if (e.slowT > 0) ellipse(e.x, e.y - sz * 0.45, sz * 0.42, sz * 0.48, 'rgba(126,200,255,0.18)')
     if (e.rootT > 0) { ctx.save(); ctx.strokeStyle = '#6fcf6a'; ctx.lineWidth = 2.5 * S; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(e.x, e.y - sz * (0.1 + i * 0.12), sz * 0.3, sz * 0.08, 0, 0, Math.PI * 2); ctx.stroke() } ctx.restore() }
-    if (e.frozenT > 0) ellipse(e.x, e.y - sz * 0.45, sz * 0.4, sz * 0.55, 'rgba(170,230,255,0.42)', 'rgba(220,245,255,0.9)', 2)
+    if (e.frozenT > 0) drawIce(e, sz)
     else if (e.stunT > 0) { ctx.save(); ctx.fillStyle = '#ffe08a'; ctx.font = 'bold ' + Math.round(12 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✦ ✦', e.x, e.y - sz - 2 * S); ctx.restore() }
     if (e.elite) { ctx.save(); ctx.font = 'bold ' + Math.round(11 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd66b'; ctx.fillText(e.affixName || '精英', e.x, e.y - sz - 9 * S); ctx.restore() }
     if (!e.boss) {
@@ -4126,7 +4242,7 @@ function createArena (opt) {
     isEnded () { return ended },
     // 自测：卡住时看场上状态
     _dbg () { return { phase, floor, boss: boss && { hp: Math.round(boss.hp), shielded: boss.shielded, mode: boss.ai && boss.ai.mode, x: Math.round(boss.x), y: Math.round(boss.y), dead: boss.dead }, nodes: E.filter(e => e.kind === 'node' && !e.dead).map(e => [Math.round(e.x), Math.round(e.y), Math.round(e.hp)]), enemies: E.filter(e => !e.dead).length, P: [Math.round(P.x), Math.round(P.y)] } },
-    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, stats: stats2 } }
+    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, fly: E.filter(e => e.fly).length, lean: boss ? (boss.lean || 0) : 0, icy: E.filter(e => e.frozenT > 0 && !e.boss).length, shards: FX.filter(f => f.k === 'shard').length, stats: stats2 } }
   }
 }
 
