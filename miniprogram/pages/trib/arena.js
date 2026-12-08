@@ -121,7 +121,7 @@ const BOSS_KIT = {
   },
   jiao: {
     range: [130, 200], walk: 0.95,
-    basic: { name: '冰弹', type: 'bolt', wind: 0.5, cd: 1.6, dmg: 0.55 },
+    basic: { name: '霜息', type: 'frostSpray', wind: 0.5, cd: 1.6, dmg: 0.55 },
     skills: [
       { key: 'breath', name: '寒潮吐息', cd: 5, wind: 0.7 },
       { key: 'pool', name: '冰封领域', cd: 7, wind: 0.6 },
@@ -300,7 +300,7 @@ function createArena (opt) {
   // 流派：剑修要拿着剑才有剑意；阵修按境界能布几个阵眼
   const SCHOOL = stats.school || ''
   const SWORD_LIGHT = { cyan: '#46e6db', gold: '#ffd25e', violet: '#bc83ff' }
-  const swordLights = Object.values(SWORD_LIGHT)
+  const swordLights = [SWORD_LIGHT.cyan, SWORD_LIGHT.gold, SWORD_LIGHT.violet]   // 不用 Object.values：编译成 ES5 时要的 babel helper 包里可能没有
   function rollSwordLight () { return swordLights[Math.floor(rnd() * swordLights.length)] }
   const JIAN_ON = SCHOOL === 'jian' && WTYPE === 'sword'
   P.jy = JIAN_ON && stats.jianyi ? 1 : 0
@@ -2067,6 +2067,7 @@ function createArena (opt) {
   }
 
   function updateBullets (dt) {
+    for (const e of E) if (e.spray) updateFrostSpray(e, dt)
     for (let i = B.length - 1; i >= 0; i--) {
       const b = B[i]
       b.x += b.vx * dt
@@ -2850,11 +2851,77 @@ function createArena (opt) {
       // 懒魔：一团慢悠悠的瞌睡雾球，打中了犯困（减速）
       B.push({ x: e.x + ax * (e.r + 6 * S), y: e.y - e.size * 0.35, vx: ax * 105 * S, vy: ay * 105 * S * 0.85, r: 9 * S, dmg: base, mine: false, life: 3.2, c: 'lazy', drowsy: true })
       sfx('cast')
-    } else {
-      // 玄冰蛟：一枚快速冰弹（和玄冰锥一个样子），打中减速
-      B.push({ x: e.x + ax * (e.r + 6 * S), y: e.y - e.size * 0.35, vx: ax * 230 * S, vy: ay * 230 * S * 0.85, r: 6 * S, dmg: base, mine: false, life: 2, slow: true, c2: 'ice' })
-      sfx('ice_cast')
+    } else if (B0.type === 'frostSpray') {
+      startFrostSpray(e, aim, base, false)
     }
+  }
+  function startFrostSpray (e, aim, dmg, wide) {
+    const angle = Math.atan2(aim.y - 18 * S - (e.y - e.size * 0.35), aim.x - e.x)
+    e.spray = {
+      ux: Math.cos(angle), uy: Math.sin(angle), angle, dmg, t: 0, hit: false,
+      reach: (wide ? 320 : 264) * S, width: (wide ? (e.phase2 ? 60 : 43) : 16) * S,
+      duration: wide ? 0.95 : 0.55, length: 0
+    }
+    sfx('ice_cast')
+    const C = stats2.spray || (stats2.spray = { basic: 0, breath: 0, hits: 0 })
+    C[wide ? 'breath' : 'basic']++
+  }
+
+  function updateFrostSpray (e, dt) {
+    const f = e.spray
+    f.t += dt
+    if (e.dead || e.hp <= 0 || e.shielded || e.sleepT > 0 || e.stunT > 0 || f.t >= f.duration) {
+      e.spray = null
+      return
+    }
+    f.x = e.x + f.ux * e.r * 0.8
+    f.y = e.y - e.size * 0.35 + f.uy * e.r * 0.8
+    f.length = f.reach * Math.min(1, f.t / 0.32)
+    const dx = P.x - f.x
+    const dy = P.y - 18 * S - f.y
+    const along = dx * f.ux + dy * f.uy
+    const across = Math.abs(dy * f.ux - dx * f.uy)
+    if (!f.hit && along >= -P.r && along <= f.length + P.r &&
+        across <= P.r + 3 * S + f.width * Math.max(0, Math.min(1, along / f.reach))) {
+      f.hit = true
+      stats2.spray.hits++
+      hurtPlayer(f.dmg, 'frost')
+      P.slowT = Math.max(P.slowT, 2)
+      playFx('ice_hit', P.x, P.y - 18 * S, { scale: 0.6 })
+    }
+  }
+
+  function drawFrostSpray (f) {
+    if (!f.length) return
+    ctx.save()
+    ctx.translate(f.x, f.y)
+    ctx.rotate(f.angle)
+    ctx.globalAlpha = Math.min(1, (f.duration - f.t) / 0.14)
+    const mist = ctx.createLinearGradient(0, 0, f.length, 0)
+    mist.addColorStop(0, 'rgba(225,253,255,0.85)')
+    mist.addColorStop(0.45, 'rgba(131,221,251,0.52)')
+    mist.addColorStop(1, 'rgba(160,223,255,0)')
+    ctx.fillStyle = mist
+    ctx.beginPath()
+    for (const side of [-1, 1]) {
+      for (let i = 0; i <= 12; i++) {
+        const x = f.length * (side < 0 ? i : 12 - i) / 12
+        const w = 3 * S + f.width * x / f.reach
+        const y = side * w * (0.90 + 0.10 * Math.sin(x / (12 * S) - f.t * 16 + side))
+        if (side < 0 && !i) ctx.moveTo(x, y)
+        else ctx.lineTo(x, y)
+      }
+    }
+    ctx.closePath(); ctx.fill()
+    for (let i = 0; i < 64; i++) {
+      const u = (i * 0.618034 + f.t * (1.4 + (i % 4) * 0.14)) % 1
+      const x = u * f.reach
+      if (x > f.length) continue
+      const y = Math.sin(i * 37.7 + u * 3) * (2 * S + f.width * u)
+      ctx.fillStyle = i % 3 ? 'rgba(212,249,255,0.65)' : '#fff'
+      ctx.fillRect(x, y, Math.min(f.length - x, (i % 3 ? 5 : 2) * S), 1.4 * S)
+    }
+    ctx.restore()
   }
   // 技能放出
   function bossRelease (e, sk, aim) {
@@ -2896,13 +2963,7 @@ function createArena (opt) {
     } else if (sk.key === 'quake') {
       ai.mode = 'act'   // 跳砸在 jump 里跑完
     } else if (sk.key === 'breath') {
-      // 寒潮吐息：扇形冰弹
-      const n = e.phase2 ? 11 : 7
-      const b0 = Math.atan2(aim.y - e.y, aim.x - e.x)
-      for (let i = 0; i < n; i++) {
-        const a = b0 + (i - (n - 1) / 2) * 0.16
-        B.push({ x: e.x + Math.cos(a) * (e.r + 6 * S), y: e.y - e.size * 0.3, vx: Math.cos(a) * 110 * S, vy: Math.sin(a) * 110 * S * 0.85, r: 6 * S, dmg: base * 0.6, mine: false, life: 3, slow: true })
-      }
+      startFrostSpray(e, aim, base * 0.6, true)
       monAct(e, 'attack')
     } else if (sk.key === 'pool') {
       FROST.push({ x: aim.x, y: aim.y, r: 30 * S, t: 0, life: 10 })
@@ -3593,6 +3654,7 @@ function createArena (opt) {
     // 斗法分身：头顶连击数、喊招（和你同一套画法）
     if (clone && !clone.dead) { drawCombo(clone); if (clone.shout) drawShout(clone) }
     drawEmote()
+    for (const e of E) if (e.spray) drawFrostSpray(e.spray)
     // 弹道
     for (const b of B) {
       const FW = b.flysword && RIGS.player && RIGS.player.weapon
@@ -4414,7 +4476,7 @@ function createArena (opt) {
     isEnded () { return ended },
     // 自测：卡住时看场上状态
     _dbg () { return { phase, floor, boss: boss && { hp: Math.round(boss.hp), shielded: boss.shielded, mode: boss.ai && boss.ai.mode, x: Math.round(boss.x), y: Math.round(boss.y), dead: boss.dead }, nodes: E.filter(e => e.kind === 'node' && !e.dead).map(e => [Math.round(e.x), Math.round(e.y), Math.round(e.hp)]), enemies: E.filter(e => !e.dead).length, P: [Math.round(P.x), Math.round(P.y)] } },
-    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, fly: E.filter(e => e.fly).length, lean: boss ? (boss.lean || 0) : 0, icy: E.filter(e => e.frozenT > 0 && !e.boss).length, shards: FX.filter(f => f.k === 'shard').length, corpses: FX.filter(f => f.k === 'corpse').length, px: P.x, py: P.y, act: P.act ? P.act.kind : '', actHand: !!(P.act && P.act.hand), hand: !!P.hand, sw: SW.mode, stats: stats2 } }
+    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, fly: E.filter(e => e.fly).length, lean: boss ? (boss.lean || 0) : 0, icy: E.filter(e => e.frozenT > 0 && !e.boss).length, shards: FX.filter(f => f.k === 'shard').length, corpses: FX.filter(f => f.k === 'corpse').length, px: P.x, py: P.y, act: P.act ? P.act.kind : '', actHand: !!(P.act && P.act.hand), hand: !!P.hand, sw: SW.mode, spray: boss && boss.spray ? { t: boss.spray.t, wide: boss.spray.duration > 0.6, len: boss.spray.length } : null, stats: stats2 } }
   }
 }
 
