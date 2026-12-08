@@ -1499,9 +1499,12 @@ function createArena (opt) {
       if (P.rootT > 0) P.rootT -= dt
       if (P.stunT > 0) P.stunT -= dt
       P.ivx = 0; P.ivy = 0
+    } else if (P.act && P.act.kind === 'atk') {
+      // 出拳时站定不动（扎稳马步，冰面也不滑）；要走开就等这一下打完、松开普攻，或者用身法闪开
+      P.ivx = 0; P.ivy = 0
     } else {
-      // 出拳时脚下放慢（扎稳马步），施法不影响
-      const sp = P.spd * (P.slowT > 0 ? 0.6 : 1) * (P.act && P.act.kind === 'atk' ? 0.5 : 1)
+      // 施法不影响走位
+      const sp = P.spd * (P.slowT > 0 ? 0.6 : 1)
       if (ICE) {
         // 冰面：速度慢慢跟上摇杆，松手还会滑一段
         const k = Math.min(1, 3.4 * dt)
@@ -2835,7 +2838,10 @@ function createArena (opt) {
       e.comboT = i === 2 ? 0 : COMBO_WIN
       if (i === 2) { e.combo = 0; if (e.mode === 'press') setMode(e, 'recover') }
       if (e.rig) { e.act = H.dur; e.rig.play(H.anim, { dur: H.dur, restart: true }) }
+      e.swingT = H.dur
     }
+    // 和你一样：出拳时站定不动（身法闪避在上面，照样能闪）
+    if (e.swingT > 0) { e.swingT -= dt; return { x: e.x, y: e.y, k: 0 } }
     // ---- 法术：每一招都有起手（站住吟唱、身上起光；落地的招式先出预警圈），看准了走位就躲得开 ----
     if (e.cast) {
       e.cast.t += dt
