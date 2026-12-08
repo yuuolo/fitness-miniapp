@@ -481,7 +481,7 @@ Page({
             })
           })
           this.arena = createArena({
-            canvas, ctx, dpr, width: r.width, height: r.height, params, images, rigs, fx, mon,
+            canvas, ctx, dpr, width: r.width, height: r.height, params, images, rigs, fx, mon, offscreen,
             speedMul: isDevelop() && this.query.fast ? Number(this.query.fast) || 1 : 1,
             onHud: hud => this.onHud(hud),
             onEnd: res2 => this.onEnd(res2),

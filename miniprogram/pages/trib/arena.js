@@ -299,6 +299,9 @@ function createArena (opt) {
   const WHITS = WEAPONS[WTYPE]
   // 流派：剑修要拿着剑才有剑意；阵修按境界能布几个阵眼
   const SCHOOL = stats.school || ''
+  const SWORD_LIGHT = { cyan: '#46e6db', gold: '#ffd25e', violet: '#bc83ff' }
+  const swordLights = Object.values(SWORD_LIGHT)
+  function rollSwordLight () { return swordLights[Math.floor(rnd() * swordLights.length)] }
   const JIAN_ON = SCHOOL === 'jian' && WTYPE === 'sword'
   P.jy = JIAN_ON && stats.jianyi ? 1 : 0
   P.jyT = P.jy ? 1e9 : 0
@@ -629,7 +632,7 @@ function createArena (opt) {
     const v = e.sqA * Math.cos(k * Math.PI * 2.6) * Math.pow(1 - k, 1.6)
     return [1 + v, 1 - v * 1.15]
   }
-  function hurtEnemy (e, dmg, color, elem, basic, crit) {
+  function hurtEnemy (e, dmg, color, elem, basic, crit, light) {
     if (e.hp <= 0) return
     // 斗法：分身和你一样，挨一下法术有 0.4 秒无敌（公平）；普攻连击不受这个限制，也不触发它
     if (e.kind === 'clone' && !basic) { if (e.invul > 0) return; e.invul = 0.4 }
@@ -644,7 +647,7 @@ function createArena (opt) {
     let raw = dmg * m * MOD.atk
     if (e.guardT > 0) raw *= 0.5
     let isCrit = !!crit || (MOD.crit && rnd() < MOD.crit)
-    if (isCrit) { raw *= 1.8; color = '#ff5a5a'; sfx('crit') }
+    if (isCrit) { raw *= light === SWORD_LIGHT.gold ? 2.2 : 1.8; color = '#ff5a5a'; sfx('crit') }
     // 精英「护盾」：先打掉护盾
     if (e.eshield > 0) {
       const eat = Math.min(e.eshield, raw)
@@ -655,6 +658,11 @@ function createArena (opt) {
     if (MOD.leech) P.hp = Math.min(P.maxHp, P.hp + raw * MOD.leech)
     const d = Math.max(1, Math.round(raw))
     stats2.dealt[basic ? 'basic' : 'other'] = (stats2.dealt[basic ? 'basic' : 'other'] || 0) + d
+    if (light === SWORD_LIGHT.cyan) P.hp = Math.min(P.maxHp, P.hp + Math.min(e.hp, d) * 0.03)
+    if (light === SWORD_LIGHT.violet && e.hp > d && e.kind !== 'node') {
+      if (!(e.sleepT > 0)) text(e.x, e.y - e.size, '睡眠', light, 12)
+      e.sleepT = 1
+    }
     e.hp -= d
     e.flash = 0.12
     squish(e, isCrit ? 0.26 : 0.16)
@@ -999,7 +1007,7 @@ function createArena (opt) {
     const dur = H.dur
     const hand = flyOn() && nearForHand(e)
     if (flyOn()) { if (hand) handOn(); else handOff() }
-    P.act = { kind: 'atk', i, n, t: 0, dur, hitAt: dur * (P.rig ? P.rig.hitFrac(H.anim) : 0.45), hit: false, tgt: e, hand }
+    P.act = { kind: 'atk', i, n, t: 0, dur, hitAt: dur * (P.rig ? P.rig.hitFrac(H.anim) : 0.45), hit: false, tgt: e, hand, light: hand && n === 6 && jianFull() ? rollSwordLight() : null }
     P.combo = n
     P.comboT = 0
     P.atkBuf = 0
@@ -1080,17 +1088,17 @@ function createArena (opt) {
     return { x: T.x + Math.cos(a) * R, y: T.y + Math.sin(a) * R * 0.8, ang: a + dirSign * Math.PI / 2 }
   }
   // 普攻落下（landHit）时：剑已经停在这个目标上就直接砍，否则先飞过去（到了再砍）
-  function swAttack (i, e, n) {
+  function swAttack (i, e, n, light) {
     const l = dist(P, e) || 1
     const u = { x: (e.x - P.x) / l, y: (e.y - P.y) / l }
     SW.idle = 0
     if ((SW.mode === 'perch' || SW.mode === 'strike') && SW.tgt === e) {
-      if (SW.mode === 'strike') SW.queue = { i, e, u, n }
-      else swCut(i, e, u, n)
+      if (SW.mode === 'strike') SW.queue = { i, e, u, n, light }
+      else swCut(i, e, u, n, light)
       return
     }
     SW.tgt = e
-    SW.queue = { i, e, u, n }
+    SW.queue = { i, e, u, n, light }
     SW.mode = 'fly'
     sfx('sword_fly')
   }
@@ -1099,11 +1107,11 @@ function createArena (opt) {
     if (!flyOn() || SW.mode === 'hover' || SW.mode === 'back') return
     SW.mode = 'back'; SW.tgt = null; SW.queue = null; SW.cut = null
   }
-  function swCut (i, e, u, n) {
+  function swCut (i, e, u, n, light) {
     SW.mode = 'strike'
     // 第 3 下：剑绕着它转两圈；第 6 下：剑拔高再直坠下来
     const k = n === 6 ? 'plunge' : (n === 3 ? 'spin' : '')
-    SW.cut = { i, e, u, n, k, t: 0, dur: k === 'plunge' ? 0.5 : (k === 'spin' ? 0.34 : (i === 2 ? 0.22 : 0.15)), hit: false }
+    SW.cut = { i, e, u, n, k, light: n === 6 && jianFull() ? light || rollSwordLight() : null, t: 0, dur: k === 'plunge' ? 0.5 : (k === 'spin' ? 0.34 : (i === 2 ? 0.22 : 0.15)), hit: false }
   }
   // 砍到：目标吃满伤害，周围 splash 以内的顺带扫到
   function swLand (cut) {
@@ -1114,19 +1122,20 @@ function createArena (opt) {
     const big = cut.i === 2
     const T = swCenter(e)
     const split = cut.i === 2 && jianFull()
-    if (split) jianSplit(T.x, T.y, e, cut.n)
+    cut.light = split && cut.n === 6 ? cut.light || rollSwordLight() : null
+    if (split) jianSplit(T.x, T.y, e, cut.n, cut.light)
     let n = 0
     for (const o of E) {
       if (o.dead) continue
       if (o !== e && !(H.splash && Math.hypot(o.x - e.x, (o.y - e.y) / 0.85) < H.splash * S + o.r)) continue
-      hurtEnemy(o, P.atk * (H.flyDmg || H.dmg) * FLY_K * (COMBO_BONUS[cut.n] || 1), color, elem, true)
+      hurtEnemy(o, P.atk * (H.flyDmg || H.dmg) * FLY_K * (COMBO_BONUS[cut.n] || 1), color, elem, true, false, cut.light)
       impact(o, cut.u.x, cut.u.y, H.kb, big)
       n++
     }
     if (n && !split) jianAdd()
     if (n) {
       comboShow(cut.n)
-      if (cut.k) { comboCall(cut.n); comboBurst(cut.n, e.x, e.y, cut.e) }
+      if (cut.k) { comboCall(cut.n); comboBurst(cut.n, e.x, e.y, cut.e, cut.light) }
     }
     // 剑光：不再贴白色剑锋图，剑走过的路径本身留一道剑弧（swTick 记、drawSword 画）
     if (n) {
@@ -1168,7 +1177,7 @@ function createArena (opt) {
       const q = SW.queue
       if (!q) { SW.mode = 'back' } else {
         const st = swPose({ i: q.i, e: q.e, u: q.u }, 0)
-        if (goTo(st.x, st.y, 900)) { swCut(q.i, q.e, q.u, q.n); SW.queue = null }
+        if (goTo(st.x, st.y, 900)) { swCut(q.i, q.e, q.u, q.n, q.light); SW.queue = null }
       }
     } else if (SW.mode === 'strike' && SW.cut) {
       const c = SW.cut
@@ -1183,7 +1192,7 @@ function createArena (opt) {
       SW.arc.push({ tx: SW.x + cx * L * 0.55, ty: SW.y + cy * L * 0.55, bx: SW.x - cx * L * 0.1, by: SW.y - cy * L * 0.1, t: total, big: c.i === 2 || !!c.k })
       if (!c.hit && p >= (c.k === 'plunge' ? 0.8 : 0.5)) { c.hit = true; if (!c.e.dead) swLand(c) }
       if (p >= 1) {
-        if (SW.queue && !SW.queue.e.dead && SW.queue.e === c.e) { const q = SW.queue; SW.queue = null; swCut(q.i, q.e, q.u, q.n) } else if (c.e.dead || c.e.hp <= 0) { SW.mode = 'back'; SW.tgt = null } else SW.mode = 'perch'
+        if (SW.queue && !SW.queue.e.dead && SW.queue.e === c.e) { const q = SW.queue; SW.queue = null; swCut(q.i, q.e, q.u, q.n, q.light) } else if (c.e.dead || c.e.hp <= 0) { SW.mode = 'back'; SW.tgt = null } else SW.mode = 'perch'
       }
     } else if (SW.mode === 'perch') {
       // 停在目标头顶斜上方，剑尖朝下对着它，轻轻晃
@@ -1222,42 +1231,17 @@ function createArena (opt) {
     ctx.fillText(str, 0, 0)
     ctx.restore()
   }
-  const splitColors = ['#63e8ff', '#ffd476', '#d19aff']
-  function drawSpiritBlade (x, y, angle, color, alpha) {
-    ctx.save()
-    ctx.translate(x, y)
-    ctx.rotate(angle)
-    ctx.scale(S, S)
-    ctx.globalAlpha = alpha
-    ctx.beginPath()
-    ctx.moveTo(0, 17)
-    ctx.lineTo(-4, -4)
-    ctx.lineTo(0, -28)
-    ctx.lineTo(4, -4)
-    ctx.closePath()
-    ctx.fillStyle = color
-    ctx.fill()
-    ctx.fillStyle = '#fffbea'
-    ctx.fillRect(-1, -14, 2, 25)
-    ctx.fillRect(-6, -9, 12, 2)
-    ctx.restore()
-  }
   function drawSword () {
     if (!flyNow() || !SW.init) return
     const FW = RIGS.player.weapon
-    if (SW.mode === 'strike' && SW.cut && SW.cut.k === 'plunge' && !SW.cut.hit && jianFull()) {
-      const p = SW.cut.t / SW.cut.dur
-      const spread = Math.min(1, p / 0.35, Math.max(0, (0.8 - p) / 0.15))
-      for (let i = 0; i < 3; i++) {
-        const side = i - 1
-        drawSpiritBlade(SW.x + side * 34 * S * spread, SW.y - Math.abs(side) * 9 * S * spread,
-          side * 0.4 * spread, splitColors[i], spread)
-      }
-    }
     const wk = rigK(RIGS.player) * (FW.scale || 1) * 1.15
     const paint = (x, y, ang, alpha, add) => {
       ctx.save(); ctx.translate(x, y); ctx.rotate(ang)
       ctx.globalAlpha = alpha
+      if (!add && SW.mode === 'strike' && SW.cut && SW.cut.light) {
+        ctx.shadowColor = SW.cut.light
+        ctx.shadowBlur = 7 * S
+      }
       if (add) ctx.globalCompositeOperation = 'lighter'
       try { ctx.drawImage(FW.img, -FW.w * wk / 2, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
       ctx.restore()
@@ -1296,7 +1280,7 @@ function createArena (opt) {
       let e = act.tgt
       if (!e || e.dead) e = nearestEnemy(SW_RANGE * S)
       stats2.swings = (stats2.swings || 0) + 1
-      if (e && dist(P, e) <= SW_RANGE * S + e.r) swAttack(act.i, e, act.n)
+      if (e && dist(P, e) <= SW_RANGE * S + e.r) swAttack(act.i, e, act.n, act.light)
       else { sfx('swing'); comboBreak(); stats2.whiffs = (stats2.whiffs || 0) + 1 }
       return
     }
@@ -1328,7 +1312,8 @@ function createArena (opt) {
     sfx(WTYPE === 'fist' ? 'whoosh' : 'swing')
     // 剑修满剑意的第三段：分出 3 柄飞剑（替代下面那一柄剑气）
     const split = act.i === 2 && jianFull()
-    if (split) jianSplit(fx, fy, e, act.n)
+    act.light = split && act.n === 6 ? act.light || rollSwordLight() : null
+    if (split) jianSplit(fx, fy, e, act.n, act.light)
     // 剑的第三段：真剑脱手飞出（同一把剑的样子），穿透沿途的敌人
     else if (H.qi && !act.hand) { B.push({ x: fx, y: fy, vx: ux * 330 * S, vy: uy * 330 * S, r: 8 * S, dmg: P.atk * H.qi, mine: true, life: 0.4, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: true, hit: [] }); sfx('sword_fly') }
     // 近身：扇形里的都打到
@@ -1345,7 +1330,7 @@ function createArena (opt) {
         if (da > Math.PI) da = Math.PI * 2 - da
         if (d > o.r && da > H.arc) continue
       }
-      hurtEnemy(o, P.atk * H.dmg * (COMBO_BONUS[act.n] || 1), color, elem, true)
+      hurtEnemy(o, P.atk * H.dmg * (COMBO_BONUS[act.n] || 1), color, elem, true, false, act.light)
       impact(o, ux, uy, H.kb, act.i === 2)
       n++
     }
@@ -1354,7 +1339,7 @@ function createArena (opt) {
     if (n && !split) jianAdd()
     if (n) {
       comboShow(act.n)
-      if (COMBO_BONUS[act.n]) { comboCall(act.n); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null) }
+      if (COMBO_BONUS[act.n]) { comboCall(act.n); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null, act.light) }
     } else comboBreak()
     if (n) {
       hitStop = Math.max(hitStop, H.stop)
@@ -1380,7 +1365,7 @@ function createArena (opt) {
     }
   }
   // 分剑：从 (x, y) 飞出 3 柄剑，各打一个目标（不够 3 个就多打最近那个）
-  function jianSplit (x, y, main, n) {
+  function jianSplit (x, y, main, n, light) {
     const pool = E.filter(o => !o.dead && !o.shielded && dist(P, o) < 300 * S).sort((a, b) => dist(P, a) - dist(P, b))
     if (main && !main.dead && pool.indexOf(main) > 0) { pool.splice(pool.indexOf(main), 1); pool.unshift(main) }
     const tg = []
@@ -1393,14 +1378,13 @@ function createArena (opt) {
       const ang = o ? Math.atan2((o.y - o.size * 0.35) - y, o.x - x) + (dup ? (dup === 1 ? 0.14 : -0.14) : 0) : base + (i - 1) * 0.35
       const sp = 420 * S
       const d = o ? Math.hypot(o.x - x, (o.y - o.size * 0.35) - y) : 160 * S
-      B.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 8 * S, dmg: P.atk * JIAN_SPLIT_DMG * (flyNow() ? FLY_K : 1), mine: true, life: d / sp + 0.25, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: false, hit: [] })
+      B.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 8 * S, dmg: P.atk * JIAN_SPLIT_DMG * (flyNow() ? FLY_K : 1), mine: true, life: d / sp + 0.25, light, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: false, hit: [] })
     })
     P.jy = 0
     P.jyT = 0
-    shout(n === 6 ? '天剑坠·剑分三光' : '剑分三光！', '#bfe8ff', true)
+    shout(n === 6 ? '天剑坠·剑分三光' : '剑分三光！', light || '#bfe8ff', true)
     P.shout.split = true
-    if (n === 6) FX.push({ k: 'splitImpact', x, y, t: 0, life: 0.52 })
-    FX.push({ k: 'ring', x, y, r: 36 * S, c: 'rgba(190,230,255,', t: 0, life: 0.4 })
+    if (!light) FX.push({ k: 'ring', x, y, r: 36 * S, c: 'rgba(190,230,255,', t: 0, life: 0.4 })
     sfx('sword_fly')
     stats2.splits = (stats2.splits || 0) + 1
   }
@@ -1566,7 +1550,7 @@ function createArena (opt) {
   // 连击第 3 / 6 下的额外效果（在 (x, y) 炸开）：
   //   第 3 下：一圈气浪，周围 40 内的怪再吃 0.2 倍攻击、往外推
   //   第 6 下：大冲击波，周围 56 内的怪吃 0.5 倍攻击、眩晕 0.6 秒（首领 0.2 秒），震屏
-  function comboBurst (n, x, y, main) {
+  function comboBurst (n, x, y, main, light) {
     const big = n === 6
     const R = (big ? 56 : 40) * S
     const sw = WTYPE === 'sword'
@@ -1582,7 +1566,7 @@ function createArena (opt) {
         FX.push({ k: 'dust', x: x + Math.cos(a) * 10 * S, y: y + Math.sin(a) * 7 * S, vx: Math.cos(a) * 90 * S, vy: Math.sin(a) * 60 * S, t: 0, life: 0.5, r: 5 * S })
       }
       // 御剑：四把剑影从天上落在周围
-      if (sw) for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.6; FX.push({ k: 'phsword', x: x + Math.cos(a) * R * 0.7, y: y + Math.sin(a) * R * 0.5, t: 0, life: 0.45 }) }
+      if (sw && !light) for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.6; FX.push({ k: 'phsword', x: x + Math.cos(a) * R * 0.7, y: y + Math.sin(a) * R * 0.5, t: 0, life: 0.45 }) }
       sfx('boom')
     }
     const elem = DUEL ? P.elem : ''
@@ -1592,7 +1576,7 @@ function createArena (opt) {
       const dy = (o.y - y) / 0.75
       const d = Math.hypot(dx, dy)
       if (d > R + o.r) continue
-      hurtEnemy(o, P.atk * (big ? 0.5 : 0.2) * (sw ? FLY_K : 1), big ? '#ffb347' : '#ffe08a', elem, true)
+      hurtEnemy(o, P.atk * (big ? 0.5 : 0.2) * (sw ? FLY_K : 1), big ? '#ffb347' : '#ffe08a', elem, true, false, light)
       if (big) o.stunT = Math.max(o.stunT || 0, o.boss ? 0.2 : 0.6)
       if (o !== main) impact(o, dx / (d || 1), dy / (d || 1), big ? 26 : 16, big)
     }
@@ -1948,6 +1932,8 @@ function createArena (opt) {
   function updateEnemies (dt) {
     for (const e of E) {
       if (e.dead) continue
+      const sleeping = e.sleepT > 0
+      if (sleeping) e.sleepT = Math.max(0, e.sleepT - dt)
       e.bob += dt
       if (e.flash > 0) e.flash -= dt
       if (e.wardHit > 0) e.wardHit -= dt
@@ -1987,6 +1973,7 @@ function createArena (opt) {
         } else continue
       }
       if (e.stagger > 0) e.stagger -= dt
+      if (sleeping) continue
       let tx = P.x
       let ty = P.y
       let spd = e.spd * (e.slowT > 0 ? 0.6 : 1)
@@ -2093,7 +2080,7 @@ function createArena (opt) {
           if (e.dead || (b.pierce && b.hit.indexOf(e) >= 0) || e.shielded) continue
           if (Math.hypot(e.x - b.x, (e.y - e.size * 0.35) - b.y) < e.r + b.r + 6 * S) {
             deferPoof = !!b.fire
-            hurtEnemy(e, b.dmg, b.fire ? '#ff9a4d' : (b.ice ? '#7ec8ff' : '#ffe08a'), b.elem, !!b.wave, b.crit)
+            hurtEnemy(e, b.dmg, b.fire ? '#ff9a4d' : (b.ice ? '#7ec8ff' : '#ffe08a'), b.elem, !!b.wave, b.crit, b.light)
             deferPoof = false
             if (b.wave) { const l = Math.hypot(b.vx, b.vy) || 1; impact(e, b.vx / l, b.vy / l, b.kb || 0, b.big); sfx(b.qi ? 'slice' : 'punch') }
             else if (b.fire) sfx('boom')
@@ -3621,6 +3608,7 @@ function createArena (opt) {
           try { ctx.drawImage(FW.img, -FW.w * wk / 2 - g * 9 * S, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
         }
         ctx.globalCompositeOperation = 'source-over'
+        if (b.light) { ctx.shadowColor = b.light; ctx.shadowBlur = 7 * S }
         ctx.globalAlpha = Math.min(1, b.life * 4)
         try { ctx.drawImage(FW.img, -FW.w * wk / 2, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
         ctx.restore()
@@ -3629,7 +3617,7 @@ function createArena (opt) {
         ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.ang)
         ctx.globalAlpha = Math.min(1, b.life * 3)
         ctx.beginPath(); ctx.ellipse(0, 0, b.r * 1.1, b.r * 2.4, 0, -Math.PI / 2, Math.PI / 2)
-        ctx.lineWidth = (b.big ? 3.2 : 2.4) * S; ctx.strokeStyle = b.qi ? 'rgba(190,230,255,0.95)' : (b.big ? 'rgba(255,200,110,0.95)' : 'rgba(255,240,190,0.9)'); ctx.stroke()
+        ctx.lineWidth = (b.big ? 3.2 : 2.4) * S; ctx.strokeStyle = b.light || (b.qi ? 'rgba(190,230,255,0.95)' : (b.big ? 'rgba(255,200,110,0.95)' : 'rgba(255,240,190,0.9)')); ctx.stroke()
         ctx.beginPath(); ctx.ellipse(-b.r * 0.9, 0, b.r * 0.8, b.r * 1.9, 0, -Math.PI / 2, Math.PI / 2)
         ctx.lineWidth = 1.4 * S; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.stroke()
         ctx.restore()
@@ -3653,18 +3641,7 @@ function createArena (opt) {
     for (const f of FX) {
       const p = f.t / f.life
       if (f.k === 'bolt') drawBolt(f.x, f.y, p, f.seed)
-      else if (f.k === 'splitImpact') {
-        const reach = 1 - Math.pow(1 - p, 3)
-        ctx.save()
-        ctx.globalAlpha = 1 - p
-        ellipse(f.x, f.y, (6 + 50 * reach) * S, (3 + 17 * reach) * S, null, splitColors[1], 2 * S)
-        ctx.restore()
-        for (let i = 0; i < 3; i++) {
-          const angle = Math.PI + (i - 1) * 0.88
-          drawSpiritBlade(f.x - Math.sin(angle) * 48 * S * reach, f.y + Math.cos(angle) * 48 * S * reach,
-            angle, splitColors[i], 1 - p)
-        }
-      } else if (f.k === 'roar') {
+      else if (f.k === 'roar') {
         // 声浪：三道往外扩到全场的弧环
         ctx.save()
         for (let i = 0; i < 3; i++) {
@@ -4069,7 +4046,7 @@ function createArena (opt) {
       const L = P.lean
       const lean = L ? L.dir * L.amp * Math.sin(Math.min(1, L.t / L.dur) * Math.PI) * Math.pow(1 - Math.min(1, L.t / L.dur), 0.5) : 0
       if (lean) { ctx.save(); ctx.translate(P.x, P.y + 2 * S); ctx.rotate(lean); ctx.translate(-P.x, -(P.y + 2 * S)) }
-      P.rig.draw(ctx, P.x, P.y + 2 * S, rigK(RIGS.player), { white: P.hurtFlash > 0.12 ? 0.6 : (blink ? 0.25 : 0), noWeapon: flyNow() })
+      P.rig.draw(ctx, P.x, P.y + 2 * S, rigK(RIGS.player), { white: P.hurtFlash > 0.12 ? 0.6 : (blink ? 0.25 : 0), noWeapon: flyNow(), weaponLight: P.act && P.act.light })
       if (lean) ctx.restore()
     } else if (!blink && !drawImg(IMG.player, P.x - w / 2, P.y - h + bob, w, h, P.face < 0)) {
       ellipse(P.x, P.y - h * 0.5, w * 0.35, h * 0.45, '#d9c7a3', '#2a1c08', 2)

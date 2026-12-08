@@ -143,6 +143,7 @@ function createRig (pack) {
         ctx.translate(dx + h[0] * k, dy + h[1] * k)
         ctx.rotate(h[2])
         const wk = k * (W.scale || 1)
+        if (o.weaponLight && alpha === undefined) { ctx.shadowColor = o.weaponLight; ctx.shadowBlur = 7 * k }
         ctx.drawImage(W.img, -W.grip[0] * wk, -W.grip[1] * wk, W.w * wk, W.h * wk)
         ctx.restore()
       }
