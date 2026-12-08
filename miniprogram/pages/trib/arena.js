@@ -184,7 +184,7 @@ const COMBO_WIN = 0.42   // 一段打完后多久内再按算连击
 // 连击数到 6 从头来：第 3 下、第 6 下是重击（额外效果 + 伤害加成，和招式表里第三段本身的伤害相乘）
 const COMBO_MAX = 6
 const ICE_FREEZE = 0.3   // 玄冰锥命中冻住的几率
-const FIST_MOVE = 0.3    // 空手出拳连招时的移速比例
+const ATK_MOVE = 0.2     // 近身普攻（空手出拳 / 手持剑砍）连招时的移速比例；御剑出手时站定
 const HAND_NEAR = 40     // 御剑：怪贴到这么近（背景美术像素，算上怪的身形），就不放剑，手持着砍（手持三段够得着 52~60）
 const ICE_FREEZE_T = 3.5 // 小怪冻住多久（首领 0.6、斗法分身 1.2 不变）
 const HEAL_BASE = 0.20   // 回春术 5 秒回多少最大生命（每级 +15%，5 级 32%）
@@ -1808,12 +1808,12 @@ function createArena (opt) {
       if (P.rootT > 0) P.rootT -= dt
       if (P.stunT > 0) P.stunT -= dt
       P.ivx = 0; P.ivy = 0
-    } else if (P.act && P.act.kind === 'atk' && WTYPE !== 'fist') {
-      // 拿剑出招时站定不动（冰面也不滑）；要走开就等这一下打完、松开普攻，或者用身法闪开
+    } else if ((P.act && P.act.kind === 'atk' && flyOn() && !P.act.hand) || (flyNow() && (SW.mode === 'fly' || SW.mode === 'strike'))) {
+      // 御剑：这一下放剑出去、剑在飞 / 在砍的时候站定不动（冰面也不滑）；剑停在怪头顶 / 飞回来时能走
       P.ivx = 0; P.ivy = 0
     } else {
-      // 施法不影响走位；出拳连招时只能挪 30% 的速度（朝向仍对着目标）
-      const atkK = P.act && P.act.kind === 'atk' ? FIST_MOVE : 1
+      // 施法不影响走位；近身普攻（出拳、手持剑砍）连招时只能挪 20% 的速度（朝向仍对着目标）
+      const atkK = P.act && P.act.kind === 'atk' ? ATK_MOVE : 1
       const sp = P.spd * atkK * (P.slowT > 0 ? 0.6 : 1) * (ZH.length ? zhenSlowOf(P) : 1)
       if (ICE) {
         // 冰面：速度慢慢跟上摇杆，松手还会滑一段
@@ -4336,7 +4336,7 @@ function createArena (opt) {
     isEnded () { return ended },
     // 自测：卡住时看场上状态
     _dbg () { return { phase, floor, boss: boss && { hp: Math.round(boss.hp), shielded: boss.shielded, mode: boss.ai && boss.ai.mode, x: Math.round(boss.x), y: Math.round(boss.y), dead: boss.dead }, nodes: E.filter(e => e.kind === 'node' && !e.dead).map(e => [Math.round(e.x), Math.round(e.y), Math.round(e.hp)]), enemies: E.filter(e => !e.dead).length, P: [Math.round(P.x), Math.round(P.y)] } },
-    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, fly: E.filter(e => e.fly).length, lean: boss ? (boss.lean || 0) : 0, icy: E.filter(e => e.frozenT > 0 && !e.boss).length, shards: FX.filter(f => f.k === 'shard').length, corpses: FX.filter(f => f.k === 'corpse').length, px: P.x, py: P.y, act: P.act ? P.act.kind : '', hand: !!P.hand, stats: stats2 } }
+    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, fly: E.filter(e => e.fly).length, lean: boss ? (boss.lean || 0) : 0, icy: E.filter(e => e.frozenT > 0 && !e.boss).length, shards: FX.filter(f => f.k === 'shard').length, corpses: FX.filter(f => f.k === 'corpse').length, px: P.x, py: P.y, act: P.act ? P.act.kind : '', actHand: !!(P.act && P.act.hand), hand: !!P.hand, sw: SW.mode, stats: stats2 } }
   }
 }
 
