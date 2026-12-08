@@ -34,6 +34,7 @@ const ART_H = 512
 const ARENA = { cx: 144, cy: 256, rx: 112, ry: 76 }
 const WAVE_SEC = 28
 const { createRig, dirOf, DIR_VEC } = require('./fighter')
+const { createOrbRenderer } = require('./orb-fx')
 // 普攻三段：时长（秒）、伤害倍率、近身范围、击退、顿帧、扇形半角、动作
 // 普攻只打身前：reach = 够得着的距离（短），arc = 扇形半角（宽，扇形里的敌人全打到）；不再打出远程拳劲
 const HITS = [
@@ -250,6 +251,7 @@ function elemMul (atk, def) {
 function createArena (opt) {
   const cv = opt.canvas
   const ctx = opt.ctx
+  const drawOrb = createOrbRenderer(ctx, opt.offscreen)
   const DPR = opt.dpr || 2
   const W = opt.width
   const H = opt.height
@@ -1201,14 +1203,15 @@ function createArena (opt) {
     if (SW.trail.length > (SW.mode === 'strike' ? 7 : 5)) SW.trail.length = SW.mode === 'strike' ? 7 : 5
   }
   // 连击数：人物头顶右边，2 连起显示，第 3 / 6 下放大变色
-  function drawCombo () {
-    const n = P.shownCombo || 0
-    if (n < 2 || !(P.shownT > 0)) return
+  function drawCombo (o) {
+    o = o || P
+    const n = (o === P ? P.shownCombo : o.shownN) || 0
+    if (n < 2 || !(o.shownT > 0)) return
     const hot = n === 3 || n === 6
-    const age = total - (P.shownAt || 0)
+    const age = total - (o.shownAt || 0)
     const pop = 1 + Math.max(0, 0.35 - age) * (hot ? 1.6 : 0.8)
     ctx.save()
-    ctx.translate(P.x + 18 * S, P.y - 66 * S)
+    ctx.translate(o.x + 18 * S, o.y - 66 * S)
     ctx.scale(pop, pop)
     ctx.font = 'bold ' + Math.round((hot ? 15 : 12) * S) + 'px sans-serif'
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle'
@@ -1219,9 +1222,38 @@ function createArena (opt) {
     ctx.fillText(str, 0, 0)
     ctx.restore()
   }
+  const splitColors = ['#63e8ff', '#ffd476', '#d19aff']
+  function drawSpiritBlade (x, y, angle, color, alpha) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(angle)
+    ctx.scale(S, S)
+    ctx.globalAlpha = alpha
+    ctx.beginPath()
+    ctx.moveTo(0, 17)
+    ctx.lineTo(-4, -4)
+    ctx.lineTo(0, -28)
+    ctx.lineTo(4, -4)
+    ctx.closePath()
+    ctx.fillStyle = color
+    ctx.fill()
+    ctx.fillStyle = '#fffbea'
+    ctx.fillRect(-1, -14, 2, 25)
+    ctx.fillRect(-6, -9, 12, 2)
+    ctx.restore()
+  }
   function drawSword () {
     if (!flyNow() || !SW.init) return
     const FW = RIGS.player.weapon
+    if (SW.mode === 'strike' && SW.cut && SW.cut.k === 'plunge' && !SW.cut.hit && jianFull()) {
+      const p = SW.cut.t / SW.cut.dur
+      const spread = Math.min(1, p / 0.35, Math.max(0, (0.8 - p) / 0.15))
+      for (let i = 0; i < 3; i++) {
+        const side = i - 1
+        drawSpiritBlade(SW.x + side * 34 * S * spread, SW.y - Math.abs(side) * 9 * S * spread,
+          side * 0.4 * spread, splitColors[i], spread)
+      }
+    }
     const wk = rigK(RIGS.player) * (FW.scale || 1) * 1.15
     const paint = (x, y, ang, alpha, add) => {
       ctx.save(); ctx.translate(x, y); ctx.rotate(ang)
@@ -1367,6 +1399,7 @@ function createArena (opt) {
     P.jyT = 0
     shout(n === 6 ? '天剑坠·剑分三光' : '剑分三光！', '#bfe8ff', true)
     P.shout.split = true
+    if (n === 6) FX.push({ k: 'splitImpact', x, y, t: 0, life: 0.52 })
     FX.push({ k: 'ring', x, y, r: 36 * S, c: 'rgba(190,230,255,', t: 0, life: 0.4 })
     sfx('sword_fly')
     stats2.splits = (stats2.splits || 0) + 1
@@ -1492,17 +1525,18 @@ function createArena (opt) {
   function screenX (wx) { return VIEW.sx + W / 2 + VIEW.kx + VIEW.z * (wx - VIEW.cx - W / 2) }
   function worldX (sx) { return VIEW.cx + W / 2 + (sx - VIEW.sx - W / 2 - VIEW.kx) / VIEW.z }
   function shout (str, color, big) { P.shout = { s: str, c: color || '#ffe08a', big: !!big, t: 0 } }
-  function drawShout () {
-    const sh = P.shout
+  function drawShout (o) {
+    o = o || P
+    const sh = o.shout
     if (!sh) return
     const life = 1.0
-    if (sh.t >= life) { P.shout = null; return }
+    if (sh.t >= life) { o.shout = null; return }
     const pop = 1 + Math.max(0, 0.12 - sh.t) / 0.12 * 0.6
     const a = sh.t < life - 0.25 ? 1 : (life - sh.t) / 0.25
     const fs = Math.round((sh.big ? 17 : 14) * Math.min(1.3, S) * pop)
     ctx.save(); ctx.globalAlpha = Math.max(0, a)
     ctx.font = 'bold ' + fs + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    const y = P.y - 86 * S - sh.t * 8 * S
+    const y = o.y - 86 * S - sh.t * 8 * S
     const lw = 4 * S
     // 平时居中悬在头顶；贴近左右边时只往里挪到整句（含描边）露出来，再留一点边
     // 宽度按这一帧的字号现量，乘上镜头冲击的缩放；震屏 / 镜头位移在 screenX / worldX 里算
@@ -1519,9 +1553,9 @@ function createArena (opt) {
     const sr = inkR * VIEW.z * k
     const lo = SHOUT_PAD + sl
     const hi = W - SHOUT_PAD - sr
-    const c0 = screenX(P.x)
+    const c0 = screenX(o.x)
     const c1 = lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, c0))
-    const x = c1 === c0 ? P.x : worldX(c1)
+    const x = c1 === c0 ? o.x : worldX(c1)
     SHOUT_BOX.l = c1 - sl; SHOUT_BOX.r = c1 + sr; SHOUT_BOX.c0 = c0; SHOUT_BOX.fs = fs; SHOUT_BOX.z = VIEW.z; SHOUT_BOX.t = sh.t; SHOUT_BOX.k = k
     // 以字的中心为轴缩放：字形和描边一起等比缩，位置不变
     ctx.translate(x, y); if (k < 1) ctx.scale(k, k)
@@ -2549,7 +2583,7 @@ function createArena (opt) {
       // 妖弹：五发扇形
       for (let i = -2; i <= 2; i++) {
         const a = Math.atan2(ay, ax) + i * 0.2
-        B.push({ x: e.x, y: e.y - e.size * 0.35, vx: Math.cos(a) * 150 * S, vy: Math.sin(a) * 150 * S * 0.85, r: 6 * S, dmg: base, mine: false, life: 2.4 })
+        B.push({ x: e.x, y: e.y - e.size * 0.35, vx: Math.cos(a) * 150 * S, vy: Math.sin(a) * 150 * S * 0.85, r: 6 * S, dmg: base, mine: false, life: 2.4, c: 'volley' })
       }
     } else if (sk.key === 'pounce') {
       e.ai.leap = { x0: e.x, y0: e.y, x1: aim.x, y1: aim.y }
@@ -3145,7 +3179,8 @@ function createArena (opt) {
     e.modeT -= dt
     const st = e.st || (e.st = { kite: 0, press: 0, recover: 0, seen: 0, dodged: 0, casts: {}, swings: 0 })
     st[e.mode] += dt
-    if (e.modeT <= 0) setMode(e, e.mode === 'kite' ? 'press' : (e.mode === 'press' ? 'recover' : 'kite'))
+    const chaining = e.pend || e.swingT > 0 || (e.combo > 0 && e.comboT > 0)
+    if (e.modeT <= 0 && !chaining) setMode(e, e.mode === 'kite' ? 'press' : (e.mode === 'press' ? 'recover' : 'kite'))
     // ---- 闪避：看到你的法球飞来，反应 0.3 秒、四成把握，冲刺过去；吟唱 / 出拳 / 收势时躲不了 ----
     if (e.cd.dash <= 0 && !e.cast && !e.pend && e.mode !== 'recover' && !(e.dodgeIn > 0) && !(e.dodgeT > 0)) {
       for (const b of B) {
@@ -3195,16 +3230,31 @@ function createArena (opt) {
       e.pend.t -= dt
       if (e.pend.t <= 0) {
         const H1 = e.pend.H
+        const C = stats2.clone || (stats2.clone = { swings: 0, hits: 0, chain: 0, best: 0, n3: 0, n6: 0 })
+        C.swings++
+        const n = e.pend.n
         if (dist(P, e) < H1.reach * S + P.r + 4 * S) {
-          hurtPlayer(e.atk * H1.dmg, 'basic', e.elem)
+          // 和你一样：第 3 / 6 下伤害加成，再炸一圈（第 6 下震晕）
+          hurtPlayer(e.atk * H1.dmg * (COMBO_BONUS[n] || 1), 'basic', e.elem)
           if (e.jian && e.jy < JIAN_MAX) e.jy++
-        } else if (e.jian) e.jy = 0
+          C.hits++; C.chain++; C.best = Math.max(C.best, C.chain)
+          e.shownN = n; e.shownT = 1.0; e.shownAt = total
+          if (COMBO_BONUS[n]) { cloneBurst(e, n); if (n === 3) C.n3++; else C.n6++ }
+        } else {
+          // 打空：连击断了，从第 1 下数（突进中就收势后撤）
+          if (e.jian) e.jy = 0
+          C.chain = 0
+          e.combo = 0; e.comboT = 0; e.shownN = 0
+          if (e.mode === 'press') setMode(e, 'recover')
+        }
         e.pend = null
       }
     }
     // 和你一样：出拳途中挨打不会被打断
     e.atkCd -= dt
-    if (e.comboT > 0) { e.comboT -= dt; if (e.comboT <= 0) { e.combo = 0; if (e.jian) e.jy = 0 } }
+    if (e.comboT > 0) { e.comboT -= dt; if (e.comboT <= 0) { e.combo = 0; e.shownN = 0; if (e.jian) e.jy = 0 } }
+    if (e.shownT > 0) e.shownT -= dt
+    if (e.shout) { e.shout.t += dt; if (e.shout.t > 1.0) e.shout = null }
     // 普攻只打身前：扑上来以后才出拳（够得着的距离里）
     const H0 = (OPP.weapon && WEAPONS[OPP.weapon.type] ? WEAPONS[OPP.weapon.type] : HITS)[(e.combo || 0) % 3]
     const reachNow = H0.reach * S + P.r + (e.mode === 'press' ? 14 * S : 0)
@@ -3213,7 +3263,7 @@ function createArena (opt) {
       const H = (OPP.weapon && WEAPONS[OPP.weapon.type] ? WEAPONS[OPP.weapon.type] : HITS)[i]
       const ux = (P.x - e.x) / (d || 1)
       const uy = (P.y - e.y) / (d || 1)
-      e.pend = { t: H.dur * 0.45, H }
+      e.pend = { t: H.dur * 0.45, H, n: (e.combo || 0) + 1 }
       if (e.st) e.st.swings++
       // 和你一样：差一点够不着就往前垫一步
       const want2 = H.reach * S + P.r
@@ -3234,10 +3284,10 @@ function createArena (opt) {
         text(e.x, e.y - 70 * S, '剑分三光！', '#bfe8ff', 13)
         sfx('sword_fly')
       }
-      e.combo = i + 1
+      // 和你一样：连到第 6 下从头来；每下打完留一个连击窗口（从这一下收招算起）
+      e.combo = (e.combo || 0) + 1
       e.atkCd = H.dur
-      e.comboT = i === 2 ? 0 : COMBO_WIN
-      if (i === 2) { e.combo = 0; if (e.mode === 'press') setMode(e, 'recover') }
+      if (e.combo >= COMBO_MAX) { e.combo = 0; e.comboT = 0; if (e.mode === 'press') setMode(e, 'recover') } else e.comboT = H.dur + COMBO_WIN
       if (e.rig) { e.act = H.dur; e.rig.play(H.anim, { dur: H.dur, restart: true }) }
       e.swingT = H.dur
     }
@@ -3296,6 +3346,21 @@ function createArena (opt) {
     return { x: e.x - (P.y - e.y) * e.strafe, y: e.y + (P.x - e.x) * e.strafe, k: 0.6 }
   }
   // 切换节奏；进入突进前头顶冒个「!」
+  // 分身连击第 3 / 6 下：和你的 comboBurst 一样，在你身上炸一圈，喊招式名
+  function cloneBurst (e, n) {
+    const big = n === 6
+    const sw = !!(OPP.weapon && OPP.weapon.type === 'sword')
+    const rgb = sw ? '190,230,255' : '255,214,120'
+    FX.push({ k: 'ring', x: P.x, y: P.y, r: (big ? 56 : 40) * S, c: 'rgba(' + rgb + ',', t: 0, life: big ? 0.45 : 0.3 })
+    hurtPlayer(e.atk * (big ? 0.5 : 0.2), 'basic', e.elem)
+    knockPlayer(e.x, e.y, big ? 60 : 36, big ? 0.16 : 0.1)
+    if (big) {
+      P.stunT = Math.max(P.stunT, 0.6)
+      shake = Math.max(shake, 0.3)
+      sfx('thump'); sfx('boom')
+    }
+    e.shout = { s: big ? (sw ? '天剑坠！' : '崩山！') : (sw ? '剑旋！' : '重拳！'), t: 0, big, c: big ? '#ffb347' : '#ffe08a' }
+  }
   function setMode (e, m) {
     const ranged = e.spells.some(x => ['fireball', 'ice', 'vine', 'sword'].indexOf(x.key) >= 0)
     e.mode = m
@@ -3538,6 +3603,8 @@ function createArena (opt) {
     drawJian()
     drawCombo()
     drawShout()
+    // 斗法分身：头顶连击数、喊招（和你同一套画法）
+    if (clone && !clone.dead) { drawCombo(clone); if (clone.shout) drawShout(clone) }
     drawEmote()
     // 弹道
     for (const b of B) {
@@ -3570,6 +3637,8 @@ function createArena (opt) {
         drawFx('fire_fly', b.x, b.y, total + (b.seed || 0), { ang: Math.atan2(b.vy, b.vx), scale: 0.8 })
       } else if ((b.ice || b.c2 === 'ice') && hasFx('ice_fly')) {
         drawFx('ice_fly', b.x, b.y, total + (b.seed || 0), { ang: Math.atan2(b.vy, b.vx), scale: 0.8 })
+      } else if (b.c === 'volley' || b.c === 'lazy') {
+        drawOrb(b, total)
       } else if (b.mine) {
         const c = b.fire ? '255,140,60' : (b.ice ? '126,200,255' : '255,230,150')
         ellipse(b.x, b.y, b.r * 1.8, b.r * 1.8, 'rgba(' + c + ',0.25)')
@@ -3584,7 +3653,18 @@ function createArena (opt) {
     for (const f of FX) {
       const p = f.t / f.life
       if (f.k === 'bolt') drawBolt(f.x, f.y, p, f.seed)
-      else if (f.k === 'roar') {
+      else if (f.k === 'splitImpact') {
+        const reach = 1 - Math.pow(1 - p, 3)
+        ctx.save()
+        ctx.globalAlpha = 1 - p
+        ellipse(f.x, f.y, (6 + 50 * reach) * S, (3 + 17 * reach) * S, null, splitColors[1], 2 * S)
+        ctx.restore()
+        for (let i = 0; i < 3; i++) {
+          const angle = Math.PI + (i - 1) * 0.88
+          drawSpiritBlade(f.x - Math.sin(angle) * 48 * S * reach, f.y + Math.cos(angle) * 48 * S * reach,
+            angle, splitColors[i], 1 - p)
+        }
+      } else if (f.k === 'roar') {
         // 声浪：三道往外扩到全场的弧环
         ctx.save()
         for (let i = 0; i < 3; i++) {
@@ -4335,7 +4415,7 @@ function createArena (opt) {
         return Object.assign({}, SHOUT_BOX, { W, sx: VIEW.sx })
       }
       if (cmd === 'cut') return SW.mode === 'strike' && SW.cut ? { k: SW.cut.k, n: SW.cut.n, p: SW.cut.t / SW.cut.dur, combo: P.combo } : null
-      if (cmd === 'clone') return clone ? Object.assign({ mode: clone.mode, hp: Math.round(clone.hp * 100 / clone.maxHp), php: Math.round(P.hp * 100 / P.maxHp) }, clone.st, clone.st ? { kite: +clone.st.kite.toFixed(1), press: +clone.st.press.toFixed(1), recover: +clone.st.recover.toFixed(1) } : {}) : null
+      if (cmd === 'clone') return clone ? Object.assign({ shownN: clone.shownN || 0, shownT: clone.shownT || 0, shout: clone.shout ? clone.shout.s : '', mode: clone.mode, hp: Math.round(clone.hp * 100 / clone.maxHp), php: Math.round(P.hp * 100 / P.maxHp) }, clone.st, clone.st ? { kite: +clone.st.kite.toFixed(1), press: +clone.st.press.toFixed(1), recover: +clone.st.recover.toFixed(1) } : {}) : null
       if (cmd === 'frozen') return E.filter(o => !o.dead && o.frozenT > 0).length
       if (cmd === 'clear') { for (const o of E) o.dead = true; E.length = 0 }
       if (cmd === 'push') { for (const o of E) { if (o.dead) continue; const l = dist(P, o) || 1; o.x = P.x + (o.x - P.x) / l * arg * S; o.y = P.y + (o.y - P.y) / l * arg * S; o.spd = 0; o.stunT = 99 } }
