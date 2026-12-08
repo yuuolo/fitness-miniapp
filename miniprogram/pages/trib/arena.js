@@ -184,6 +184,8 @@ const COMBO_WIN = 0.42   // 一段打完后多久内再按算连击
 // 连击数到 6 从头来：第 3 下、第 6 下是重击（额外效果 + 伤害加成，和招式表里第三段本身的伤害相乘）
 const COMBO_MAX = 6
 const ICE_FREEZE = 0.3   // 玄冰锥命中冻住的几率
+const FIST_MOVE = 0.3    // 空手出拳连招时的移速比例
+const HAND_NEAR = 40     // 御剑：怪贴到这么近（背景美术像素，算上怪的身形），就不放剑，手持着砍（手持三段够得着 52~60）
 const ICE_FREEZE_T = 3.5 // 小怪冻住多久（首领 0.6、斗法分身 1.2 不变）
 const HEAL_BASE = 0.20   // 回春术 5 秒回多少最大生命（每级 +15%，5 级 32%）
 const COMBO_BONUS = { 3: 1.15, 6: 1.5 }
@@ -916,6 +918,7 @@ function createArena (opt) {
   function tickAttack (dt) {
     if (P.atkBuf > 0) P.atkBuf -= dt
     if (P.comboT > 0) { P.comboT -= dt; if (P.comboT <= 0) { P.combo = 0; jianReset() } }
+    if (P.hand && !(P.act && P.act.kind === 'atk') && !(P.comboT > 0)) handOff()
     if (P.jyT > 0 && P.jyT < 1e8) { P.jyT -= dt; if (P.jyT <= 0) jianReset() }
     if (P.shownT > 0) { P.shownT -= dt; if (P.shownT <= 0) P.shownCombo = 0 }
     if (P.shout) P.shout.t += dt
@@ -992,13 +995,15 @@ function createArena (opt) {
     if (e) P.dir = dirOf(e.x - P.x, e.y - P.y)
     P.face = DIR_VEC[P.dir][0] < -0.1 ? -1 : (DIR_VEC[P.dir][0] > 0.1 ? 1 : P.face)
     const dur = H.dur
-    P.act = { kind: 'atk', i, n, t: 0, dur, hitAt: dur * (P.rig ? P.rig.hitFrac(H.anim) : 0.45), hit: false, tgt: e }
+    const hand = flyOn() && nearForHand(e)
+    if (flyOn()) { if (hand) handOn(); else handOff() }
+    P.act = { kind: 'atk', i, n, t: 0, dur, hitAt: dur * (P.rig ? P.rig.hitFrac(H.anim) : 0.45), hit: false, tgt: e, hand }
     P.combo = n
     P.comboT = 0
     P.atkBuf = 0
     if (P.rig) P.rig.play(H.anim, { dur, restart: true })
     // 目标就在拳头外一点：往前垫半步（御剑不用）
-    if (e && !flyOn()) {
+    if (e && !flyNow()) {
       const d = dist(P, e)
       const want = H.reach * S + e.r
       if (d > want && d < want + 44 * S) {
@@ -1021,6 +1026,23 @@ function createArena (opt) {
   function swLen () { const FW = RIGS.player && RIGS.player.weapon; return FW ? FW.w * rigK(RIGS.player) * (FW.scale || 1) * 1.15 : 30 * S }
   const SW = { arc: [], mode: 'hover', x: 0, y: 0, ang: -Math.PI / 2, tgt: null, queue: null, cut: null, idle: 0, trail: [], init: false }
   function flyOn () { return WTYPE === 'sword' && !!(RIGS.player && RIGS.player.weapon && RIGS.player.weapon.img) }
+  function flyNow () { return flyOn() && !P.hand }
+  // 怪贴得太近：剑收回手里，手持劈砍（连招不断）；打完连击窗口剑再浮回身后
+  function nearForHand (e) { return !!e && dist(P, e) <= HAND_NEAR * S + e.r }
+  function handOn () {
+    if (P.hand) return
+    P.hand = true
+    if (SW.mode !== 'hover') FX.push({ k: 'ring', x: SW.x, y: SW.y, r: 12 * S, c: 'rgba(' + SW_RGB + ',', t: 0, life: 0.2 })
+    SW.mode = 'hover'; SW.tgt = null; SW.queue = null; SW.cut = null; SW.trail.length = 0; SW.arc.length = 0
+    stats2.handOn = (stats2.handOn || 0) + 1
+  }
+  function handOff () {
+    if (!P.hand) return
+    P.hand = false
+    const h = swHome()
+    SW.x = h.x; SW.y = h.y; SW.mode = 'hover'
+    FX.push({ k: 'ring', x: h.x, y: h.y, r: 12 * S, c: 'rgba(' + SW_RGB + ',', t: 0, life: 0.25 })
+  }
   function swHome () { return { x: P.x - (P.face || 1) * 14 * S, y: P.y - 50 * S + Math.sin(total * 2.4) * 2.5 * S } }
   function swCenter (e) { return { x: e.x, y: e.y - (e.size || 30 * S) * 0.42 } }
   // 一招在目标身上怎么走：返回 t（0~1）时剑的位置和朝向
@@ -1090,7 +1112,7 @@ function createArena (opt) {
     const big = cut.i === 2
     const T = swCenter(e)
     const split = cut.i === 2 && jianFull()
-    if (split) jianSplit(T.x, T.y, e)
+    if (split) jianSplit(T.x, T.y, e, cut.n)
     let n = 0
     for (const o of E) {
       if (o.dead) continue
@@ -1114,6 +1136,7 @@ function createArena (opt) {
   function swTick (dt) {
     if (!flyOn()) return
     const home = swHome()
+    if (P.hand) { SW.init = true; SW.x = home.x; SW.y = home.y; SW.mode = 'hover'; SW.trail.length = 0; return }
     if (!SW.init) { SW.init = true; SW.x = home.x; SW.y = home.y }
     const x0 = SW.x
     const y0 = SW.y
@@ -1197,7 +1220,7 @@ function createArena (opt) {
     ctx.restore()
   }
   function drawSword () {
-    if (!flyOn() || !SW.init) return
+    if (!flyNow() || !SW.init) return
     const FW = RIGS.player.weapon
     const wk = rigK(RIGS.player) * (FW.scale || 1) * 1.15
     const paint = (x, y, ang, alpha, add) => {
@@ -1234,7 +1257,9 @@ function createArena (opt) {
   }
   function landHit (act) {
     const H = WHITS[act.i]
-    if (flyOn()) {
+    if (act.hand && act.tgt && !act.tgt.dead && dist(P, act.tgt) > (H.reach + 24) * S + act.tgt.r) { act.hand = false; handOff() }
+    if (WTYPE === 'sword') { const k = flyOn() && !act.hand ? 'flyHits' : 'handHits'; stats2[k] = (stats2[k] || 0) + 1 }
+    if (flyOn() && !act.hand) {
       // 御剑：剑飞到目标身上砍；附近没有怪就往身前刺一下再回来
       let e = act.tgt
       if (!e || e.dead) e = nearestEnemy(SW_RANGE * S)
@@ -1271,9 +1296,9 @@ function createArena (opt) {
     sfx(WTYPE === 'fist' ? 'whoosh' : 'swing')
     // 剑修满剑意的第三段：分出 3 柄飞剑（替代下面那一柄剑气）
     const split = act.i === 2 && jianFull()
-    if (split) jianSplit(fx, fy, e)
+    if (split) jianSplit(fx, fy, e, act.n)
     // 剑的第三段：真剑脱手飞出（同一把剑的样子），穿透沿途的敌人
-    else if (H.qi) { B.push({ x: fx, y: fy, vx: ux * 330 * S, vy: uy * 330 * S, r: 8 * S, dmg: P.atk * H.qi, mine: true, life: 0.4, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: true, hit: [] }); sfx('sword_fly') }
+    else if (H.qi && !act.hand) { B.push({ x: fx, y: fy, vx: ux * 330 * S, vy: uy * 330 * S, r: 8 * S, dmg: P.atk * H.qi, mine: true, life: 0.4, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: true, hit: [] }); sfx('sword_fly') }
     // 近身：扇形里的都打到
     let n = 0
     for (const o of E) {
@@ -1323,7 +1348,7 @@ function createArena (opt) {
     }
   }
   // 分剑：从 (x, y) 飞出 3 柄剑，各打一个目标（不够 3 个就多打最近那个）
-  function jianSplit (x, y, main) {
+  function jianSplit (x, y, main, n) {
     const pool = E.filter(o => !o.dead && !o.shielded && dist(P, o) < 300 * S).sort((a, b) => dist(P, a) - dist(P, b))
     if (main && !main.dead && pool.indexOf(main) > 0) { pool.splice(pool.indexOf(main), 1); pool.unshift(main) }
     const tg = []
@@ -1336,11 +1361,11 @@ function createArena (opt) {
       const ang = o ? Math.atan2((o.y - o.size * 0.35) - y, o.x - x) + (dup ? (dup === 1 ? 0.14 : -0.14) : 0) : base + (i - 1) * 0.35
       const sp = 420 * S
       const d = o ? Math.hypot(o.x - x, (o.y - o.size * 0.35) - y) : 160 * S
-      B.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 8 * S, dmg: P.atk * JIAN_SPLIT_DMG * (flyOn() ? FLY_K : 1), mine: true, life: d / sp + 0.25, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: false, hit: [] })
+      B.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 8 * S, dmg: P.atk * JIAN_SPLIT_DMG * (flyNow() ? FLY_K : 1), mine: true, life: d / sp + 0.25, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: false, hit: [] })
     })
     P.jy = 0
     P.jyT = 0
-    shout('剑分三光！', '#bfe8ff', true)
+    shout(n === 6 ? '天剑坠·剑分三光' : '剑分三光！', '#bfe8ff', true)
     P.shout.split = true
     FX.push({ k: 'ring', x, y, r: 36 * S, c: 'rgba(190,230,255,', t: 0, life: 0.4 })
     sfx('sword_fly')
@@ -1766,12 +1791,13 @@ function createArena (opt) {
       if (P.rootT > 0) P.rootT -= dt
       if (P.stunT > 0) P.stunT -= dt
       P.ivx = 0; P.ivy = 0
-    } else if (P.act && P.act.kind === 'atk') {
-      // 出拳时站定不动（扎稳马步，冰面也不滑）；要走开就等这一下打完、松开普攻，或者用身法闪开
+    } else if (P.act && P.act.kind === 'atk' && WTYPE !== 'fist') {
+      // 拿剑出招时站定不动（冰面也不滑）；要走开就等这一下打完、松开普攻，或者用身法闪开
       P.ivx = 0; P.ivy = 0
     } else {
-      // 施法不影响走位
-      const sp = P.spd * (P.slowT > 0 ? 0.6 : 1) * (ZH.length ? zhenSlowOf(P) : 1)
+      // 施法不影响走位；出拳连招时只能挪 30% 的速度（朝向仍对着目标）
+      const atkK = P.act && P.act.kind === 'atk' ? FIST_MOVE : 1
+      const sp = P.spd * atkK * (P.slowT > 0 ? 0.6 : 1) * (ZH.length ? zhenSlowOf(P) : 1)
       if (ICE) {
         // 冰面：速度慢慢跟上摇杆，松手还会滑一段
         const k = Math.min(1, 3.4 * dt)
@@ -3598,7 +3624,7 @@ function createArena (opt) {
         // 分身闪避的残影
         if (f.snap && clone && clone.rig) clone.rig.draw(ctx, f.x, f.y + 2 * S, rigK(RIGS.opp), { snap: f.snap, alpha: 0.35 * (1 - p) })
       } else if (f.k === 'after' && !f.mon) {
-        if (f.snap && P.rig) P.rig.draw(ctx, f.x, f.y + 2 * S, rigK(RIGS.player), { snap: f.snap, alpha: 0.4 * (1 - p), noWeapon: flyOn() })
+        if (f.snap && P.rig) P.rig.draw(ctx, f.x, f.y + 2 * S, rigK(RIGS.player), { snap: f.snap, alpha: 0.4 * (1 - p), noWeapon: flyNow() })
         else drawImg(IMG.player, f.x - 18 * S, f.y - 54 * S, 36 * S, 54 * S, P.face < 0, 0.35 * (1 - p))
       } else if (f.k === 'claw') {
         // 首领近战：三道爪痕 / 獠牙弧光
@@ -3927,7 +3953,7 @@ function createArena (opt) {
       const L = P.lean
       const lean = L ? L.dir * L.amp * Math.sin(Math.min(1, L.t / L.dur) * Math.PI) * Math.pow(1 - Math.min(1, L.t / L.dur), 0.5) : 0
       if (lean) { ctx.save(); ctx.translate(P.x, P.y + 2 * S); ctx.rotate(lean); ctx.translate(-P.x, -(P.y + 2 * S)) }
-      P.rig.draw(ctx, P.x, P.y + 2 * S, rigK(RIGS.player), { white: P.hurtFlash > 0.12 ? 0.6 : (blink ? 0.25 : 0), noWeapon: flyOn() })
+      P.rig.draw(ctx, P.x, P.y + 2 * S, rigK(RIGS.player), { white: P.hurtFlash > 0.12 ? 0.6 : (blink ? 0.25 : 0), noWeapon: flyNow() })
       if (lean) ctx.restore()
     } else if (!blink && !drawImg(IMG.player, P.x - w / 2, P.y - h + bob, w, h, P.face < 0)) {
       ellipse(P.x, P.y - h * 0.5, w * 0.35, h * 0.45, '#d9c7a3', '#2a1c08', 2)
@@ -4284,7 +4310,7 @@ function createArena (opt) {
     isEnded () { return ended },
     // 自测：卡住时看场上状态
     _dbg () { return { phase, floor, boss: boss && { hp: Math.round(boss.hp), shielded: boss.shielded, mode: boss.ai && boss.ai.mode, x: Math.round(boss.x), y: Math.round(boss.y), dead: boss.dead }, nodes: E.filter(e => e.kind === 'node' && !e.dead).map(e => [Math.round(e.x), Math.round(e.y), Math.round(e.hp)]), enemies: E.filter(e => !e.dead).length, P: [Math.round(P.x), Math.round(P.y)] } },
-    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, fly: E.filter(e => e.fly).length, lean: boss ? (boss.lean || 0) : 0, icy: E.filter(e => e.frozenT > 0 && !e.boss).length, shards: FX.filter(f => f.k === 'shard').length, corpses: FX.filter(f => f.k === 'corpse').length, stats: stats2 } }
+    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, fly: E.filter(e => e.fly).length, lean: boss ? (boss.lean || 0) : 0, icy: E.filter(e => e.frozenT > 0 && !e.boss).length, shards: FX.filter(f => f.k === 'shard').length, corpses: FX.filter(f => f.k === 'corpse').length, px: P.x, py: P.y, act: P.act ? P.act.kind : '', hand: !!P.hand, stats: stats2 } }
   }
 }
 

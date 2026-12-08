@@ -34,7 +34,7 @@
   <!-- 普攻键（最大）+ 法术键（第一个是身法） -->
   <view wx:if="{{stage === 'fight' && !choice}}" class="spells">
     <view class="atk" catchtouchstart="atkDown" catchtouchend="atkUp" catchtouchcancel="atkUp">
-      <text class="atk-l">拳</text>
+      <text class="atk-l">{{atkLabel}}</text>
       <text class="sp-n">连按三段</text>
     </view>
     <view wx:for="{{spellBtns}}" wx:key="k" class="sp sp-{{item.i}} {{item.cd > 0 ? 'cd' : ''}}" style="border-color:{{item.color}}" data-k="{{item.k}}" catchtouchstart="tapSpell">
@@ -43,7 +43,7 @@
       <text class="sp-n">{{item.name}}</text>
     </view>
   </view>
-  <view wx:if="{{stage === 'fight' && !choice}}" class="hint-move">按住拖动移动 · 点「拳」出手，连点三段连击，按住不放一直打</view>
+  <view wx:if="{{stage === 'fight' && !choice}}" class="hint-move">按住拖动移动 · 点「{{atkLabel}}」出手，连点三段连击，按住不放一直打</view>
   <view wx:if="{{stage === 'fight' && canAuto && !choice}}" class="auto {{auto ? 'on' : ''}}" style="top:{{safeTop + 96}}px" catchtap="toggleAuto">{{auto ? '自动中' : '自动'}}</view>
   <view wx:if="{{stage === 'fight'}}" class="snd" style="top:{{safeTop + (canAuto ? 140 : 96)}}px" catchtap="toggleSound">{{sound ? '🔊' : '🔇'}}</view>
 
@@ -118,7 +118,7 @@
       <view wx:if="{{info.elemHint}}" class="elem">{{info.elemHint}}<text class="link" catchtap="goSpells">调整携带的法术 ›</text></view>
       <view class="tips">
         <view>· 地上出现蓝色预警圈 1 秒后落雷，走开或用「遁」闪开</view>
-        <view>· 右下角大键「拳」出手，连点三段连击；旁边是你携带的法术，「遁」是闪避</view>
+        <view>· 右下角大键「{{atkLabel}}」出手，连点三段连击；旁边是你携带的法术，「遁」是闪避</view>
         <view>· {{info.reductionNote}}<text wx:if="{{info.reduction}}">（合计天雷 -{{info.reduction}}%）</text></view>
         <view wx:if="{{info.fails}}">· 已失败 {{info.fails}} 次<text wx:if="{{info.talisman}}">，获赠护体雷符一道</text></view>
       </view>

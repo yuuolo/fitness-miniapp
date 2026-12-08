@@ -22,6 +22,9 @@ const SFX_STEADY = { heal: 1, guard: 1, win: 1, lose: 1, coin: 1, shield: 1 }
 const SFX_DUCK = { pig: [0.35, 0.5], kill: [0.3, 0.7], boom: [0.6, 0.2], thunder: [0.5, 0.4], thump: [0.6, 0.15] }
 // 各首背景音乐的音量（寒潭那首本身偏轻）
 const BGM_VOL = { bgm_hantan: 0.52 }
+// 普攻键上的字：兵器简称（以后加刀枪在这里补）；空手 / 认不出的兵器都是「拳」
+const WEAPON_ABBR = { sword: '剑' }
+function atkLabelOf (w) { return (w && WEAPON_ABBR[w.type]) || '拳' }
 const BGM_BASE = 0.4
 // 同一个音效最短间隔（秒），一圈弹幕同时命中时不会叠成噪音
 const SFX_GAP = 0.06
@@ -61,6 +64,7 @@ function decodeKey(k) { try { return decodeURIComponent(String(k || '')) } catch
 
 Page({
   data: {
+    atkLabel: '拳',
     safeTop: 20,
     stage: 'intro',     // intro / loading / fight / result
     info: null,         // xiuMe.trib
@@ -431,6 +435,8 @@ Page({
       params.player.weapon = { type: String(this.query.weapon), q: Number(this.query.wq) || 0 }
       params.player.look = Object.assign({}, params.player.look, { weapon: params.player.weapon })
     }
+    // 普攻键名：空手「拳」，装了兵器换成兵器简称
+    this.setData({ atkLabel: atkLabelOf(params.player && params.player.weapon) })
     return new Promise((resolve, reject) => {
       const q = wx.createSelectorQuery()
       q.select('#arena').fields({ node: true, size: true }).exec(res => {
