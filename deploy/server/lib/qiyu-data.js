@@ -5,7 +5,7 @@
 //     lines 每项是一句话，或 { if: 条件, t: '句子' }（条件满足才出现，用来做 NPC 记得你的台词）
 //   选项 choice：{ label, req, cost, eff, text, go } 或 { label, req, fight: { foe, mul, win: {...}, lose: {...} } }
 //     req  条件（不满足时选项灰掉并说明差什么）：
-//          herbs / stones 持有灵草、灵石；week 本周练了几天；days7 近 7 天练了几天；
+//          herbs / stones 持有灵草、灵石；week 本周练了几天；days7 近 7 天练了几天；calm7 近 7 天静修了几天（不用锻炼）；
 //          grade 体测根骨品级（0 下品 1 中品 2 上品 3 天品）；karmaMin / karmaMax 善恶；mark / notMark 这个 NPC 记得的事
 //     cost 选了就扣（灵草、灵石）
 //     eff  后果：xp 修为、stones、herbs、scrolls 法术残卷、karma 善恶、rep { 势力: 增减 }、
@@ -22,14 +22,19 @@ const NPCS = {
   hanshuang: { name: '韩霜', title: '万剑山弟子', faction: 'wanjian' },
   zhao: { name: '赵三刀', title: '劫修', faction: 'sanxiu' },
   qian: { name: '钱九', title: '血煞门', faction: 'xuesha' },
-  laozhe: { name: '摆摊老者', title: '坊市', faction: 'sanxiu' }
+  laozhe: { name: '摆摊老者', title: '坊市', faction: 'sanxiu' },
+  xiaoqi: { name: '苏小七', title: '丹鼎阁外门弟子', faction: 'danding' },
+  yaogu: { name: '药姑', title: '丹鼎阁丹师', faction: 'danding' },
+  xuanwei: { name: '玄微道人', title: '紫霄峰守山人', faction: 'sanxiu' }
 }
 
 // 奇遇里的对手：强度按你自己的属性乘 mul，法术等级跟你的境界走
 const FOES = {
   hanshuang: { name: '韩霜', title: '万剑山弟子', elem: '金', spells: ['ice', 'guard'], weapon: 2, hair: 'topknot_silver', figure: 'f' },
   zhao: { name: '赵三刀', title: '劫修', elem: '土', spells: ['fireball'], weapon: 0, hair: 'topknot_brown', figure: 'm' },
-  qian: { name: '钱九', title: '血煞门', elem: '火', spells: ['fireball', 'heal'], weapon: 1, hair: 'topknot_navy', figure: 'm' }
+  qian: { name: '钱九', title: '血煞门', elem: '火', spells: ['fireball', 'heal'], weapon: 1, hair: 'topknot_navy', figure: 'm' },
+  // 心魔：你自己的影子——法术、兵器、样子都和你一样（mirror）
+  xinmo: { name: '心魔', title: '你的影子', mirror: true }
 }
 
 const CHAINS = {
@@ -348,6 +353,357 @@ const CHAINS = {
             eff: { karma: 8, npc: { id: 'zhao', rel: 30, mark: 'repaid' } },
             text: ['钱九接过灵石，挑了挑眉：「倒是个讲理的。」', '赵三刀低着头，没敢看你。'],
             go: { end: 'repaid' }
+          }
+        ]
+      }
+    }
+  },
+
+  // ---------- 坊市假丹（青石坊市）：揭穿 / 搭伙 / 袖手；不用锻炼的路一样走得通 ----------
+  jiadan: {
+    title: '坊市假丹', region: 'fangshi', realm: 1, npc: 'xiaoqi', start: 'n1',
+    endings: {
+      passby: '路过', profit: '倒卖发财', left: '袖手旁观', herbs: '丹鼎阁的谢礼', apprentice: '结缘丹鼎阁',
+      modest: '分文不取', betrayer: '坑害同门', turncoat: '反戈一击', dumped: '一倒了之'
+    },
+    scenes: {
+      n1: {
+        title: '坊市卖丹',
+        lines: [
+          '青石坊市今天格外热闹，人都挤在一个小摊前。',
+          '摊主是个十四五岁的少年，穿着丹鼎阁的外门袍子，嗓子都喊哑了：「筑基丹！丹鼎阁的筑基丹！八十灵石一颗，今天最后十颗！」',
+          '筑基丹在坊市里少说也要五百灵石。你看了一眼他手里的瓷瓶，瓶口的封蜡是新的，还没干透。'
+        ],
+        choices: [
+          {
+            label: '买一颗试试',
+            req: { stones: 80 }, cost: { stones: 80 },
+            eff: { npc: { mark: 'bought' } },
+            text: ['少年飞快地把一颗丹塞进你手里，又转身去招呼下一个人。', '那颗丹黑得发亮，闻着有一股淡淡的香火味。'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '掐一点灵草，和丹药比一比药性',
+            req: { herbs: 1 }, cost: { herbs: 1 },
+            eff: { karma: 2, npc: { mark: 'tested' } },
+            text: ['你借口看货，把一点灵草汁抹在丹药上。灵草汁碰到丹药，「嗤」地冒起一缕黑烟。', '少年脸色一白，一把把丹药收了回去。'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '不买，问他丹从哪来',
+            eff: { npc: { rel: 5, mark: 'asked' } },
+            text: ['少年支支吾吾：「是……是一位钱前辈托我卖的，卖一颗给我一成。」', '他说完就后悔了，低下头不再看你。'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '不关我的事，走开',
+            text: ['你从人堆边上挤了过去。身后还在喊：「最后九颗！」'],
+            go: { end: 'passby' }
+          }
+        ]
+      },
+      n2: {
+        title: '丹里有灰',
+        lines: [
+          { if: { mark: 'bought' }, t: '回到洞府，你把那颗丹掰开——里头是香灰和泥捏的，外面裹了一层血红的粉。' },
+          { if: { mark: 'tested' }, t: '你认出了那缕黑烟：血煞门的「蚀灵粉」，吃下去灵气只出不进。' },
+          { if: { mark: 'asked' }, t: '「钱前辈」——坊市里姓钱、又敢冒丹鼎阁名头的，只有血煞门的钱九。' },
+          '第二天，坊市里已经有好几个散修吃坏了身子，嚷嚷着要去砸丹鼎阁的招牌。',
+          '那个卖丹的少年不见了。'
+        ],
+        choices: [
+          {
+            label: '去坊市后巷找那个少年',
+            eff: { npc: { mark: 'confront' } },
+            text: ['你打听了一圈，有人说看见那少年被两个黑衣人带进了后巷。'],
+            go: { scene: 'n3', gap: 1 }
+          },
+          {
+            label: '把这事告诉坊市执事，请他们去查',
+            eff: { karma: 3, rep: { sanxiu: 5 }, npc: { mark: 'reported' } },
+            text: ['坊市执事听完，脸色沉了下来：「血煞门的手伸到这里来了？你先去后巷看看，我召集人手，随后就到。」'],
+            go: { scene: 'n3', gap: 1 }
+          },
+          {
+            label: '趁乱低价收一批，转手卖去别处',
+            req: { karmaMax: 10 },
+            eff: { stones: 60, karma: -10, rep: { danding: -10 } },
+            text: ['你用三十灵石收下了少年剩下的丹，转手在落霞古道卖给了过路的散修。', '一来一回，赚了六十灵石。没有人知道是你。'],
+            go: { end: 'profit' }
+          }
+        ]
+      },
+      n3: {
+        title: '后巷',
+        lines: [
+          '后巷尽头，那个少年被按在墙上。一个精瘦的黑衣人捏着他的下巴，正是钱九。',
+          '「卖不完的丹，就拿你的命抵。」',
+          { if: { mark: 'confront' }, t: '少年看见你，眼泪一下涌了出来：「道友……我也是被骗的。」' },
+          { if: { mark: 'reported' }, t: '巷口传来脚步声，坊市执事带的人还在路上。' },
+          '钱九转过头，上下打量你：「炼体宗的？别多管闲事。」'
+        ],
+        choices: [
+          {
+            label: '拔剑救人',
+            fight: {
+              foe: 'qian', mul: 1,
+              win: {
+                text: ['钱九被你一掌拍在墙上，捂着胸口翻墙跑了，跑之前丢下一袋灵石想买条路。', '少年扑通一声跪下：「我叫苏小七！道友的恩情，丹鼎阁一定记着！」'],
+                eff: { stones: 40, karma: 8, rep: { danding: 15, xuesha: -10 }, npc: { rel: 30, mark: 'saved' } },
+                go: { scene: 'n4a', gap: 1 }
+              },
+              lose: {
+                text: ['你被钱九一脚踹翻，他从你身上摸走三十灵石，冷笑着走了。', '少年把你扶起来，哭着说：「我叫苏小七……道友是为我挨的打。」'],
+                eff: { stones: -30, karma: 5, npc: { rel: 25, mark: 'saved' } },
+                go: { scene: 'n4a', gap: 1 }
+              }
+            }
+          },
+          {
+            label: '一把揪住钱九，扔出巷子',
+            req: { week: 3 },
+            eff: { xp: 40, karma: 8, rep: { danding: 15, xuesha: -10 }, npc: { rel: 30, mark: 'saved' } },
+            text: ['这一周练下来，你浑身是劲。你揪住钱九的后领，像扔一袋米似的把他扔出了巷口。', '少年愣了半天才回过神：「我、我叫苏小七！」'],
+            go: { scene: 'n4a', gap: 1 }
+          },
+          {
+            label: '替少年还上这笔账',
+            req: { stones: 60 }, cost: { stones: 60 },
+            eff: { karma: 5, npc: { rel: 25, mark: 'paid' } },
+            text: ['你数出六十灵石丢给钱九。他掂了掂，松开了手：「算你识相。」', '少年红着眼说：「我叫苏小七，这笔钱我一定还你。」'],
+            go: { scene: 'n4a', gap: 1 }
+          },
+          {
+            label: '拖住钱九，等坊市执事赶到',
+            req: { mark: 'reported' },
+            eff: { karma: 5, rep: { sanxiu: 10, xuesha: -5 }, npc: { rel: 25, mark: 'saved' } },
+            text: ['你和钱九东拉西扯，拖了一盏茶的工夫。执事带着十几个散修冲进巷子，钱九见势不妙，翻墙跑了。', '少年拉着你的袖子：「我叫苏小七！」'],
+            go: { scene: 'n4a', gap: 1 }
+          },
+          {
+            label: '「这买卖，带我一个。」',
+            req: { karmaMax: 0 },
+            eff: { stones: 50, karma: -10, rep: { xuesha: 15 }, npc: { rel: -30, mark: 'joined' } },
+            text: ['钱九松开少年，眯着眼笑了：「炼体宗也有明白人。」他丢给你五十灵石：「过两天，有桩差事给你。」'],
+            go: { scene: 'n4b', gap: 2 }
+          },
+          {
+            label: '管不了，悄悄退出去',
+            eff: { karma: -2 },
+            text: ['你退出了后巷。身后传来少年的一声闷哼。'],
+            go: { end: 'left' }
+          }
+        ]
+      },
+      n4a: {
+        title: '丹鼎阁来人',
+        npc: 'yaogu',
+        lines: [
+          '苏小七带着一位青衣女子找到了你的洞府。女子腰间挂着丹鼎阁的玉牌。',
+          '「我是小七的师父，丹鼎阁药姑。这孩子贪那一成抽成，差点把命都搭进去。多谢道友。」',
+          '「丹鼎阁有恩必报。道友想要什么？」'
+        ],
+        choices: [
+          {
+            label: '要几株好灵草',
+            eff: { herbs: 3, xp: 30, rep: { danding: 10 }, npc: { rel: 15 } },
+            text: ['药姑从袖里取出三株灵草，株株带着露水：「丹鼎阁药圃里最好的。」'],
+            go: { end: 'herbs' }
+          },
+          {
+            label: '「我想学一点炼丹。」',
+            eff: { xp: 60, rep: { danding: 20 }, npc: { rel: 25, mark: 'student' } },
+            text: ['药姑笑了：「体修学炼丹，倒是少见。」她教了你一套辨药的法子，又说：「丹鼎阁的门，随时为你开着。」', '（丹修开放后，你可以直接拜入丹鼎阁）'],
+            go: { end: 'apprentice' }
+          },
+          {
+            label: '「举手之劳，不必了。」',
+            eff: { karma: 5, rep: { danding: 15 }, npc: { rel: 20 }, item: { slot: 'waist', q: 2, name: '丹鼎阁玉坠' } },
+            text: ['药姑执意把一枚玉坠塞进你手里：「那就收下这个。丹鼎阁的人见了它，会把你当自己人。」'],
+            go: { end: 'modest' }
+          }
+        ]
+      },
+      n4b: {
+        title: '血煞门的差事',
+        npc: 'qian',
+        lines: [
+          '钱九把一只木箱放在你的洞府门口，里头整整齐齐码着几十颗「筑基丹」。',
+          '「拿回炼体宗，卖给你那些师兄弟。卖完了，三成归你。」'
+        ],
+        choices: [
+          {
+            label: '照他说的办',
+            eff: { stones: 120, karma: -15, rep: { lianti: -15, xuesha: 10 } },
+            text: ['你在山门里悄悄卖了半个月，箱子空了，灵石袋鼓了。', '那个月，宗门里好几个师弟闭关时灵气倒流，躺了好些天。'],
+            go: { end: 'betrayer' }
+          },
+          {
+            label: '抱着箱子去丹鼎阁揭发他',
+            eff: { xp: 40, karma: 10, rep: { danding: 15, xuesha: -20 } },
+            text: ['丹鼎阁的人看了箱子，当夜就去坊市拿人。钱九跑了，可他在坊市的几处暗桩被连根拔起。', '你再走过坊市，有人朝你点头致意。'],
+            go: { end: 'turncoat' }
+          },
+          {
+            label: '把丹全倒进溪里，谁也不帮',
+            eff: { karma: 3 },
+            text: ['你把整箱丹药倒进灵谷的溪水，看着那层红粉被冲散。钱九再也没来找过你。'],
+            go: { end: 'dumped' }
+          }
+        ]
+      }
+    }
+  },
+
+  // ---------- 云海心魔（紫霄峰）：修身也修心；静修过的人有自己的路 ----------
+  xinmo: {
+    title: '云海心魔', region: 'zixiao', realm: 2, npc: 'xuanwei', start: 'n1',
+    endings: {
+      declined: '下山', conquered: '斩心魔', reconciled: '与心魔和解', fled: '落荒而逃', haunted: '心魔未除', disciple: '拜入门下'
+    },
+    scenes: {
+      n1: {
+        title: '云海问心',
+        lines: [
+          '紫霄峰顶，云海就在脚下翻涌。',
+          '崖边坐着一个白发道人，膝上横着一根竹杖。他没回头：「炼体宗的？筋骨不错。」',
+          '「你修的是身。可曾修过心？」他拍了拍身边的蒲团。'
+        ],
+        choices: [
+          {
+            label: '坐下，跟着他调息',
+            eff: { npc: { rel: 10, mark: 'sat' } },
+            text: ['你在蒲团上坐了一个时辰。云海起落，道人的呼吸和云一样慢。', '临走时他说：「这几天夜里若睡不着，再上来找我。我叫玄微。」'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '留一株灵草作供奉，再坐下',
+            req: { herbs: 1 }, cost: { herbs: 1 },
+            eff: { karma: 2, npc: { rel: 20, mark: 'sat' } },
+            text: ['道人接过灵草闻了闻，笑道：「有心了。」你们一起看了一下午的云。', '「这几天夜里若睡不着，再上来找我。我叫玄微。」'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '「我只练身，不修心。」',
+            eff: { npc: { mark: 'proud' } },
+            text: ['道人哈哈大笑：「好！那就过几天，看看心来不来找你。」'],
+            go: { scene: 'n2', gap: 2 }
+          },
+          {
+            label: '告辞下山',
+            text: ['你拱拱手，转身下山。云海在身后合拢，再看时，崖边已经没有人了。'],
+            go: { end: 'declined' }
+          }
+        ]
+      },
+      n2: {
+        title: '夜半杂念',
+        lines: [
+          '夜里你躺在洞府的石床上，怎么也睡不着。',
+          '脑子里有个声音，一件一件数你的不是：「那天为什么偷懒？说好的练满一周呢？」',
+          { if: { karmaMax: -10 }, t: '它还提起了你做过的那些亏心事，一桩一桩，说得清清楚楚。' },
+          { if: { mark: 'proud' }, t: '你想起玄微道人的话：看看心来不来找你。' },
+          '那声音越来越像你自己。'
+        ],
+        choices: [
+          {
+            label: '起身打一套拳，把杂念打散',
+            req: { days7: 3 },
+            eff: { xp: 30, npc: { mark: 'fist' } },
+            text: ['这几天练得勤，拳头一出，气血就热了。一套拳打完，那声音小了许多。', '可第二天夜里，它又来了。'],
+            go: { scene: 'n3', gap: 1 }
+          },
+          {
+            label: '照玄微教的法子静坐',
+            req: { calm7: 2 },
+            eff: { xp: 30, npc: { rel: 10, mark: 'still' } },
+            text: ['这几天你静修过，呼吸很快就慢了下来。那声音还在，可你能听着它，不跟它走。', '天快亮时，你决定再上一趟紫霄峰。'],
+            go: { scene: 'n3', gap: 1 }
+          },
+          {
+            label: '咬着牙硬撑，不理它',
+            eff: { npc: { mark: 'ignore' } },
+            text: ['你睁着眼熬到天亮。那声音说了一夜，你一句也没回。', '早上照镜子，镜子里的人好像比你晚眨了一下眼。'],
+            go: { scene: 'n3', gap: 1 }
+          }
+        ]
+      },
+      n3: {
+        title: '心魔现形',
+        lines: [
+          '你再上紫霄峰。玄微道人看了你一眼：「它已经成形了。」',
+          '他用竹杖在地上一点。你的影子慢慢立了起来，长出了脸——和你一模一样。',
+          { if: { karmaMax: -10 }, t: '它比你还高半个头，眼里全是你做过的恶事。' },
+          { if: { mark: 'still' }, t: '你发现自己并不怕它。它也没有急着动手。' },
+          '「打得赢它，它就散了。」道人说，「打不赢……也有别的法子。」'
+        ],
+        choices: [
+          {
+            label: '与它一战',
+            fight: {
+              foe: 'xinmo', mul: 1,
+              win: {
+                text: ['最后一拳打在它胸口，它像墨汁滴进水里一样散开了。', '玄微道人点点头，把头上的冠摘下来扣在你头上：「心魔斩了一回，往后还会来。来了，就再斩。」'],
+                eff: { xp: 100, karma: 3, npc: { rel: 20, mark: 'conquered' }, item: { slot: 'head', q: 2, name: '紫霄静心冠' } },
+                go: { end: 'conquered' }
+              },
+              lose: {
+                text: ['它的每一招你都认得，可就是快你半拍。你被打倒在地，它弯下腰，钻回了你的影子里。', '玄微道人扶你起来：「不急。过几天再来。」'],
+                eff: { npc: { mark: 'lost' } },
+                go: { scene: 'n4', gap: 2 }
+              }
+            }
+          },
+          {
+            label: '不打。坐下来，听它把话说完',
+            req: { calm7: 3 },
+            eff: { xp: 120, karma: 5, npc: { rel: 30, mark: 'accepted' } },
+            text: ['你在它对面盘腿坐下。它数落你的懒、你的怕、你半途而废的每一件事。', '你一件一件点头认了。它说完最后一句，安静了很久，然后慢慢矮下去，变回了你的影子。', '玄微道人轻声说：「认得，就放下了。」'],
+            go: { end: 'reconciled' }
+          },
+          {
+            label: '转身就跑',
+            text: ['你一路跑下紫霄峰。回头看，影子好好地跟在你脚下，什么也没发生。', '可你知道，它还在。'],
+            go: { end: 'fled' }
+          }
+        ]
+      },
+      n4: {
+        title: '再上紫霄',
+        lines: [
+          '玄微道人在崖边等你：「心魔就是你自己。你哪里没练到，它就从哪里打你。」',
+          '你的影子在脚下微微晃动，像在等你开口。'
+        ],
+        choices: [
+          {
+            label: '再战一次',
+            fight: {
+              foe: 'xinmo', mul: 0.9,
+              win: {
+                text: ['这一回，你看穿了它的每一招。它散开时，像是松了一口气。', '玄微道人把头上的冠扣在你头上：「好。往后它来了，你就知道怎么办了。」'],
+                eff: { xp: 100, karma: 3, npc: { rel: 20, mark: 'conquered' }, item: { slot: 'head', q: 2, name: '紫霄静心冠' } },
+                go: { end: 'conquered' }
+              },
+              lose: {
+                text: ['你又一次倒下。影子钻回脚下，你躺在地上看了很久的云。', '玄微道人说：「它不会走的。等你哪天准备好了，它也就打不过你了。」'],
+                eff: { xp: 30 },
+                go: { end: 'haunted' }
+              }
+            }
+          },
+          {
+            label: '先静坐几日，把心养稳',
+            req: { calm7: 2 },
+            eff: { xp: 100, karma: 5, npc: { rel: 30, mark: 'accepted' } },
+            text: ['你在崖边静坐了三天。第三天傍晚，影子自己伏了下去，再也没有立起来。', '玄微道人说：「不战而胜，是上乘。」'],
+            go: { end: 'reconciled' }
+          },
+          {
+            label: '献上两株灵草，拜玄微为师',
+            req: { herbs: 2 }, cost: { herbs: 2 },
+            eff: { xp: 80, npc: { rel: 40, mark: 'disciple' } },
+            text: ['玄微道人收下灵草，受了你三拜：「我教你修心，你教心魔认输。」', '从那以后，你每月都上一趟紫霄峰。'],
+            go: { end: 'disciple' }
           }
         ]
       }

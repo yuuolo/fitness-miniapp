@@ -2886,14 +2886,17 @@ function createArena (opt) {
     const bob = Math.sin(total * 4 + 1) * 1.2 * S
     if (e.rig) e.rig.drawShadow(ctx, e.x, e.y + 2 * S, rigK(RIGS.opp))
     else ellipse(e.x, e.y + 2 * S, 14 * S, 4.5 * S, 'rgba(0,0,0,0.35)')
-    // 分身：外圈一层淡紫色灵光，和真人区分
-    ellipse(e.x, e.y - h * 0.45, w * 0.8, h * 0.6, 'rgba(201,184,255,0.12)', 'rgba(201,184,255,0.5)', 1.2)
+    // 分身：外圈一层淡紫色灵光，和真人区分；心魔（OPP.shadow）是一团翻涌的黑气
+    if (OPP.shadow) {
+      const pulse = 0.5 + 0.5 * Math.sin(total * 3)
+      ellipse(e.x, e.y - h * 0.45, w * (0.85 + 0.08 * pulse), h * (0.64 + 0.05 * pulse), 'rgba(40,12,60,' + (0.32 + 0.12 * pulse).toFixed(3) + ')', 'rgba(150,80,200,0.55)', 1.4)
+    } else ellipse(e.x, e.y - h * 0.45, w * 0.8, h * 0.6, 'rgba(201,184,255,0.12)', 'rgba(201,184,255,0.5)', 1.2)
     if (e.eshield > 0 && !drawFx('shield', e.x, e.y + 2 * S, total, { alpha: 0.85 })) ellipse(e.x, e.y - h * 0.45, w * 0.95, h * 0.7, 'rgba(126,200,255,0.14)', 'rgba(126,200,255,0.8)', 1.5)
     if (e.guardT > 0 && !drawFx('guard', e.x, e.y + 2 * S, total, { scale: 0.85 })) ellipse(e.x, e.y - h * 0.45, w * 0.85, h * 0.62, 'rgba(255,214,107,0.16)', 'rgba(255,214,107,0.85)', 2)
     if (e.healT > 0) healGlow(e.x, e.y, h)
     const sqc = sqScale(e)
     if (sqc) { ctx.save(); ctx.translate(e.x, e.y); ctx.scale(sqc[0], sqc[1]); ctx.translate(-e.x, -e.y) }
-    if (e.rig) e.rig.draw(ctx, e.x, e.y + 2 * S, rigK(RIGS.opp), { alpha: 0.92, white: e.white > 0 ? 0.6 : (e.flash > 0 ? 0.3 : 0) })
+    if (e.rig) e.rig.draw(ctx, e.x, e.y + 2 * S, rigK(RIGS.opp), { alpha: OPP.shadow ? 0.7 : 0.92, white: e.white > 0 ? 0.6 : (e.flash > 0 ? 0.3 : 0) })
     else if (!drawImg(IMG.opp, e.x - w / 2, e.y - h + bob, w, h, e.face < 0, e.flash > 0 ? 0.55 : 0.95)) {
       ellipse(e.x, e.y - h * 0.5, w * 0.35, h * 0.45, '#b9a6e0', '#2a1c38', 2)
     }

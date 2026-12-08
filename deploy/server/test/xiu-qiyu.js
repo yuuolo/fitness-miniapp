@@ -277,6 +277,83 @@ async function main() {
   assert.ok(duel.top.find(x => x.isMe).title === '亦正亦邪', '榜单上同门也看得到')
   ok('地图区域带奇遇、洞府带角标数、斗法台显示善恶称号')
 
+  // ---------- 9. 内容检查：所有事件链、单次奇遇 ----------
+  const TRAIN_REQ = ['week', 'days7']
+  const KNOWN_REQ = ['herbs', 'stones', 'week', 'days7', 'calm7', 'grade', 'karmaMin', 'karmaMax', 'mark', 'notMark']
+  const checkGo = (go, C, where) => {
+    assert.ok(go, where + ' 没有 go')
+    if (go.scene) assert.ok(C && C.scenes[go.scene], where + ' 去了不存在的场景 ' + go.scene)
+    if (go.end && C) assert.ok(C.endings[go.end], where + ' 结局没登记 ' + go.end)
+  }
+  const checkScene = (S, C, where, npc) => {
+    assert.ok(S.title && S.lines && S.lines.length && S.choices && S.choices.length, where + ' 缺标题 / 台词 / 选项')
+    const open = S.choices.filter(ch => !ch.req || !Object.keys(ch.req).some(k => TRAIN_REQ.includes(k)))
+    assert.ok(open.length, where + ' 每一幕都要有不靠训练的选项')
+    for (const [i, ch] of S.choices.entries()) {
+      const w = where + ' 选项' + i
+      assert.ok(ch.label, w + ' 没有文字')
+      Object.keys(ch.req || {}).forEach(k => assert.ok(KNOWN_REQ.includes(k), w + ' 未知条件 ' + k))
+      ;(S.lines || []).forEach(l => { if (typeof l !== 'string') Object.keys(l.if).forEach(k => assert.ok(KNOWN_REQ.includes(k), where + ' 台词未知条件 ' + k)) })
+      if (ch.fight) {
+        assert.ok(Q.FOES[ch.fight.foe], w + ' 对手不存在 ' + ch.fight.foe)
+        checkGo(ch.fight.win.go, C, w + ' 胜')
+        checkGo(ch.fight.lose.go, C, w + ' 负')
+      } else checkGo(ch.go, C, w)
+      const effs = [ch.eff, ch.fight && ch.fight.win.eff, ch.fight && ch.fight.lose.eff].filter(Boolean)
+      effs.forEach(e => {
+        if (e.npc && e.npc.id) assert.ok(Q.NPCS[e.npc.id], w + ' NPC 不存在 ' + e.npc.id)
+        Object.keys(e.rep || {}).forEach(f => assert.ok(Q.FACTIONS[f], w + ' 势力不存在 ' + f))
+        if (e.item) assert.ok(X.ITEM_SLOTS.some(s => s.id === e.item.slot), w + ' 法宝部位不对 ' + e.item.slot)
+      })
+    }
+    if (npc) assert.ok(Q.NPCS[npc], where + ' NPC 不存在 ' + npc)
+  }
+  for (const [k, C] of Object.entries(Q.CHAINS)) {
+    assert.ok(X.MAP_REGIONS.some(r => r.key === C.region), k + ' 区域不存在')
+    assert.ok(C.scenes[C.start], k + ' 起点不存在')
+    for (const [sid, S] of Object.entries(C.scenes)) checkScene(S, C, k + '.' + sid, S.npc || C.npc)
+    // 每一幕都走得到、每个结局都有路通到
+    const seen = new Set([C.start])
+    const ends = new Set()
+    const q = [C.start]
+    while (q.length) {
+      const S = C.scenes[q.shift()]
+      for (const ch of S.choices) {
+        for (const go of ch.fight ? [ch.fight.win.go, ch.fight.lose.go] : [ch.go]) {
+          if (go.scene && !seen.has(go.scene)) { seen.add(go.scene); q.push(go.scene) }
+          if (go.end) ends.add(go.end)
+        }
+      }
+    }
+    assert.deepStrictEqual([...seen].sort(), Object.keys(C.scenes).sort(), k + ' 有走不到的场景')
+    assert.deepStrictEqual([...ends].sort(), Object.keys(C.endings).sort(), k + ' 有没路通到的结局')
+  }
+  for (const [k, O] of Object.entries(Q.ONCE)) checkScene({ title: O.title, lines: O.lines, choices: O.choices }, null, 'once:' + k, O.npc)
+  ok('内容检查：' + Object.keys(Q.CHAINS).length + ' 条链、' + Object.keys(Q.ONCE).length + ' 个单次奇遇，场景都走得到、结局都通、每幕有不靠训练的选项')
+
+  // ---------- 10. 新链：坊市假丹（一阶）、云海心魔（二阶，静修条件、心魔照着你打） ----------
+  const ctx1 = await qy.internal.ctxOf(mp, Date.now())
+  const ev1 = qy.internal.eventsOf(ctx1).list
+  assert.ok(ev1.some(e => e.key === 'jiadan' && e.region === 'fangshi'), '一阶能在青石坊市遇到坊市假丹')
+  assert.ok(!ev1.some(e => e.key === 'xinmo'), '一阶还上不了紫霄峰')
+  const st2 = await X.stateOf(P)
+  const ctx2 = await qy.internal.ctxOf(mp, Date.now(), { st: st2, realm: 2 })
+  assert.ok(qy.internal.eventsOf(ctx2).list.some(e => e.key === 'xinmo' && e.region === 'zixiao'), '二阶能在紫霄峰遇到云海心魔')
+  await query('delete from xiu_calm where openid = $1', [P])
+  const xc0 = await qy.internal.ctxOf(mp, Date.now(), { st: st2, realm: 2 })
+  assert.ok(qy.internal.missing({ calm7: 2 }, xc0, 'xuanwei').includes('静修'), '没静修过：静修选项灰掉')
+  await query('insert into xiu_calm (openid, date, kind, created_at) values ($1, $2, $3, $4), ($1, $5, $3, $4)', [P, TODAY, 'meditate', Date.now(), addDays(TODAY, -3)])
+  const xc2 = await qy.internal.ctxOf(mp, Date.now(), { st: st2, realm: 2 })
+  assert.strictEqual(xc2.calm7, 2)
+  assert.strictEqual(qy.internal.missing({ calm7: 2 }, xc2, 'xuanwei'), '', '近 7 天静修 2 天：可以选')
+  const xfp = await qy.internal.fightParams(xc2, 'xinmo', 1)
+  assert.ok(xfp.opp.shadow && xfp.opp.name === '心魔')
+  assert.deepStrictEqual(xfp.opp.spells.map(s => s.key), xfp.player.spells.map(s => s.key), '心魔带的法术和你一样')
+  assert.strictEqual(xfp.opp.maxHp, xfp.player.maxHp, '心魔和你一样强（mul 1）')
+  const xfq = await qy.internal.fightParams(xc2, 'qian', 1)
+  assert.ok(!xfq.opp.shadow && xfq.opp.spells.map(s => s.key).join() === 'fireball,heal')
+  ok('坊市假丹按一阶开放、云海心魔按二阶开放；静修条件；心魔照着你打')
+
   console.log('\n全部 ' + passed + ' 项断言通过')
 }
 

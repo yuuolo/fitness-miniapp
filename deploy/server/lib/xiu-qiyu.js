@@ -108,6 +108,7 @@ async function ctxOf(me, now, pre) {
     trainedRecent: dates.some(d => d >= addDays(today, -1)),
     fuel,
     calmToday: calmRow ? calmRow.kind : '',
+    calm7: calmDates.filter(d => d >= addDays(today, -6)).length,
     cheerToday: cheerDates.includes(today),
     testToday: testDates.includes(today),
     injured: !!st.injured_since,
@@ -148,6 +149,7 @@ function missing(req, ctx, npcId) {
   if (req.stones && ctx.wallet.stones < req.stones) return '需要灵石 ' + req.stones + '（现有 ' + ctx.wallet.stones + '）'
   if (req.week && ctx.week < req.week) return '本周练满 ' + req.week + ' 天才能选（已练 ' + ctx.week + ' 天）'
   if (req.days7 && ctx.days7 < req.days7) return '近 7 天练满 ' + req.days7 + ' 天才能选（已练 ' + ctx.days7 + ' 天）'
+  if (req.calm7 && ctx.calm7 < req.calm7) return '近 7 天静修 ' + req.calm7 + ' 天才能选（已静修 ' + ctx.calm7 + ' 天，洞府里点「静修」）'
   if (req.grade !== undefined && ctx.grade < req.grade) {
     return '体测根骨' + GRADE_NAMES[req.grade] + '以上才能选（你' + (ctx.gradeName ? '是' + ctx.gradeName : '还没有体测') + '）'
   }
@@ -408,7 +410,7 @@ async function xiuQiyu({ me, data }) {
   if (e.state === 'fight') {
     const f = run.fight || {}
     const F = Q.FOES[f.foe] || {}
-    out.fight = { foe: F.name, title: F.title, elem: F.elem }
+    out.fight = { foe: F.name, title: F.title, elem: F.mirror ? '与你相同' : F.elem }
     out.choices = []
     return out
   }
@@ -425,19 +427,27 @@ async function fightParams(ctx, foeKey, mul) {
   const chances = await X.chancesOf(me._id, ctx.now, ctx.st.cap_at)
   const a = await X.fighterStats(me._id, ctx.realm, chances, ctx.st)
   const lv = Math.max(1, Math.min(5, ctx.realm))
-  const b = {
-    maxHp: Math.round(a.maxHp * mul), atk: Math.round(a.atk * mul),
-    cdMul: 1, spdMul: 1, elemPlus: 0, critPct: 5,
-    weapon: { type: 'sword', q: F.weapon || 0 }, glow: '', outfit: 0, outfitQ: Math.min(4, F.weapon || 0),
-    spells: F.spells.map(k => ({ key: k, lv }))
-  }
+  const fig = X.figureOf(ctx.st, me.gender)
+  const b = F.mirror
+    // 心魔：照着你自己——同样的法术、兵器、衣着和样子
+    ? Object.assign({}, a, {
+      maxHp: Math.round(a.maxHp * mul), atk: Math.round(a.atk * mul),
+      spells: a.spells.map(s => Object.assign({}, s))
+    })
+    : {
+      maxHp: Math.round(a.maxHp * mul), atk: Math.round(a.atk * mul),
+      cdMul: 1, spdMul: 1, elemPlus: 0, critPct: 5,
+      weapon: { type: 'sword', q: F.weapon || 0 }, glow: '', outfit: 0, outfitQ: Math.min(4, F.weapon || 0),
+      spells: F.spells.map(k => ({ key: k, lv }))
+    }
   a.maxHp *= 4
   b.maxHp *= 4
-  const fig = X.figureOf(ctx.st, me.gender)
   return {
     mode: 'duel', qiyu: true, name: F.title + ' · ' + F.name, timeLimit: 90, crossTier: false, canSwap: false,
     player: Object.assign(a, { name: memberLabel(me), elem: X.mainElem(a.spells), portrait: X.artOf(ctx.realm, fig === 'f' ? 'female' : 'male').portrait, look: X.lookOf(fig, a, ctx.st) }),
-    opp: Object.assign(b, { name: F.name, realmName: F.title, elem: F.elem, portrait: X.artOf(ctx.realm, F.figure === 'f' ? 'female' : 'male').portrait, look: X.lookOf(F.figure, b, { hair: F.hair }) }),
+    opp: F.mirror
+      ? Object.assign(b, { name: F.name, realmName: F.title, elem: X.mainElem(b.spells), shadow: true, portrait: X.artOf(ctx.realm, fig === 'f' ? 'female' : 'male').portrait, look: X.lookOf(fig, b, ctx.st) })
+      : Object.assign(b, { name: F.name, realmName: F.title, elem: F.elem, portrait: X.artOf(ctx.realm, F.figure === 'f' ? 'female' : 'male').portrait, look: X.lookOf(F.figure, b, { hair: F.hair }) }),
     art: { bg: '/xiu/duel/bg.png?v=' + X.ART_VERSION }
   }
 }
@@ -601,5 +611,5 @@ async function noteCheer(openid, ref, kind, now) {
 
 module.exports = {
   xiuQiyu, xiuQiyuChoose, xiuQiyuFightStart, xiuQiyuFightFinish, xiuCalm, xiuInjury,
-  internal: { summary, titleOf, ctxOf, eventsOf, noteCheer, DAILY, DAILY_REST, HEAL_ONCE }
+  internal: { summary, titleOf, ctxOf, eventsOf, noteCheer, fightParams, missing, DAILY, DAILY_REST, HEAL_ONCE }
 }
