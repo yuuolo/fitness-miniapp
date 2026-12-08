@@ -1485,6 +1485,12 @@ function createArena (opt) {
     shout(n === 6 ? (WTYPE === 'sword' ? '天剑坠！' : '崩山！') : (WTYPE === 'sword' ? '剑旋！' : '重拳！'), n === 6 ? '#ffb347' : '#ffe08a', n === 6)
   }
   // 人物喊招：头顶冒出招式名（先放大再落定，停 0.9 秒淡出），新喊的顶掉旧的
+  // 世界 x ↔ 屏幕 x（按 render 记下的这一帧换算）
+  const VIEW = { sx: 0, z: 1, kx: 0, cx: 0 }
+  const SHOUT_BOX = {}  // 上一帧喊招字在屏幕上的左右边（验证用）
+  const SHOUT_PAD = 6   // 喊招字离屏幕左右边至少留这么多（屏幕像素）
+  function screenX (wx) { return VIEW.sx + W / 2 + VIEW.kx + VIEW.z * (wx - VIEW.cx - W / 2) }
+  function worldX (sx) { return VIEW.cx + W / 2 + (sx - VIEW.sx - W / 2 - VIEW.kx) / VIEW.z }
   function shout (str, color, big) { P.shout = { s: str, c: color || '#ffe08a', big: !!big, t: 0 } }
   function drawShout () {
     const sh = P.shout
@@ -1497,8 +1503,19 @@ function createArena (opt) {
     ctx.save(); ctx.globalAlpha = Math.max(0, a)
     ctx.font = 'bold ' + fs + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     const y = P.y - 86 * S - sh.t * 8 * S
-    ctx.lineWidth = 4 * S; ctx.strokeStyle = 'rgba(20,12,6,0.85)'; ctx.strokeText(sh.s, P.x, y)
-    ctx.fillStyle = sh.c; ctx.fillText(sh.s, P.x, y)
+    const lw = 4 * S
+    // 平时居中悬在头顶；贴近左右边时只往里挪到整句（含描边）露出来，再留一点边
+    // 宽度按这一帧的字号现量，乘上镜头冲击的缩放；震屏 / 镜头位移在 screenX / worldX 里算
+    const m = ctx.measureText && ctx.measureText(sh.s)
+    const half = (((m && m.width) || fs * sh.s.length) + lw) / 2 * VIEW.z
+    const lo = SHOUT_PAD + half
+    const hi = W - SHOUT_PAD - half
+    const c0 = screenX(P.x)
+    const c1 = lo > hi ? W / 2 : Math.max(lo, Math.min(hi, c0))
+    const x = c1 === c0 ? P.x : worldX(c1)
+    SHOUT_BOX.l = c1 - half; SHOUT_BOX.r = c1 + half; SHOUT_BOX.c0 = c0; SHOUT_BOX.fs = fs; SHOUT_BOX.z = VIEW.z; SHOUT_BOX.t = sh.t
+    ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(20,12,6,0.85)'; ctx.strokeText(sh.s, x, y)
+    ctx.fillStyle = sh.c; ctx.fillText(sh.s, x, y)
     ctx.restore()
   }
   // 连击第 3 / 6 下的额外效果（在 (x, y) 炸开）：
@@ -3432,13 +3449,20 @@ function createArena (opt) {
     ctx.fillStyle = '#120e1c'
     ctx.fillRect(0, 0, W, H)
     ctx.save()
-    if (shake > 0) ctx.translate((rnd() - 0.5) * 6 * S * shake * 4, (rnd() - 0.5) * 6 * S * shake * 4)
+    // VIEW：这一帧世界坐标 → 屏幕的换算（震屏 + 镜头冲击 + 镜头位置），贴边的字按它往里挪
+    VIEW.sx = 0; VIEW.z = 1; VIEW.kx = 0
+    if (shake > 0) {
+      VIEW.sx = (rnd() - 0.5) * 6 * S * shake * 4
+      ctx.translate(VIEW.sx, (rnd() - 0.5) * 6 * S * shake * 4)
+    }
     // 镜头冲击：以屏幕中间为轴推近一点 + 顺着打击方向顶一下
     if (camKick.zoom > 0.001 || Math.abs(camKick.kx) + Math.abs(camKick.ky) > 0.3) {
       const z = 1 + camKick.zoom
+      VIEW.z = z; VIEW.kx = camKick.kx
       ctx.translate(W / 2 + camKick.kx, H * 0.55 + camKick.ky); ctx.scale(z, z); ctx.translate(-W / 2, -H * 0.55)
     }
     // 镜头：以下都在世界坐标里画
+    VIEW.cx = Math.round(cam.x)
     ctx.translate(-Math.round(cam.x), -Math.round(cam.y))
     drawLayers(false)
     // 有分层图：画抠好的地面层（远景 / 中景从天空和浮岛下面透出来）；没有就整张背景
@@ -4287,6 +4311,8 @@ function createArena (opt) {
         if (e && sk) { eliteAi(e, 0); Object.assign(e.ai, { mode: 'wind', t: 0, sk, dur: eliteWind(sk), aim: { x: P.x, y: P.y } }) }
       }
       if (cmd === 'cast') { CD[arg] = 0; cast(arg) }
+      if (cmd === 'place') { P.x = arg.x * WW; if (arg.y != null) P.y = arg.y * WH; if (!arg.raw) clampToArena(P, P.r); updateCam(0, true); if (arg.raw) { cam.x = arg.camx != null ? arg.camx : cam.x } return { x: P.x, W, WW, S, camx: cam.x } }
+      if (cmd === 'shout') { shout(arg.s, '#bfe8ff', true); P.shout.t = arg.t || 0; if (arg.shake != null) shake = arg.shake; if (arg.zoom != null) { camKick.zoom = arg.zoom; camKick.kx = arg.kx || 0 } render(); return Object.assign({}, SHOUT_BOX, { W }) }
       if (cmd === 'cut') return SW.mode === 'strike' && SW.cut ? { k: SW.cut.k, n: SW.cut.n, p: SW.cut.t / SW.cut.dur, combo: P.combo } : null
       if (cmd === 'clone') return clone ? Object.assign({ mode: clone.mode, hp: Math.round(clone.hp * 100 / clone.maxHp), php: Math.round(P.hp * 100 / P.maxHp) }, clone.st, clone.st ? { kite: +clone.st.kite.toFixed(1), press: +clone.st.press.toFixed(1), recover: +clone.st.recover.toFixed(1) } : {}) : null
       if (cmd === 'frozen') return E.filter(o => !o.dead && o.frozenT > 0).length

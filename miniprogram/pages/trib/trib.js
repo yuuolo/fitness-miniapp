@@ -490,6 +490,8 @@ Page({
             onChoice: c => this.setData({ choice: c })
           })
           if (isDevelop() && this.query.bot) this.arena.setBot(true)
+          // 开发版：留一份素材，自动化测试能在别的尺寸的离屏画布上重建战场
+          if (isDevelop()) this._devAssets = { params, images, rigs, fx, mon }
           this.arena.start()
           this.initAudio()
           // 斗法一开场就是一对一，直接用紧张的那首
