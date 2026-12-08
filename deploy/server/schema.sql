@@ -644,6 +644,10 @@ alter table xiu_state add column if not exists injured_since text not null defau
 alter table xiu_state add column if not exists injured_by    text not null default '';
 alter table xiu_state add column if not exists heal_ready    boolean not null default false;
 
+-- 2026-12 二期流派：主修（'' / jian 剑修 / zhen 阵修，筑基起可选）+ 修过的流派（转修时保留）
+alter table xiu_state add column if not exists school  text  not null default '';
+alter table xiu_state add column if not exists schools jsonb not null default '[]'::jsonb;
+
 -- 2026-12 客户端错误报告：脚本报错、卡顿（JS 线程停住几秒）、内存告警、登录超时……
 -- 带当时的页面、最近 20 步操作（换页 / 请求）、机型和版本，用来查真机上才出现的问题
 create table if not exists client_logs (

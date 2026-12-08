@@ -42,7 +42,8 @@ const SPELL_UI = {
   vine: { label: '藤', name: '缚灵藤' },
   palm: { label: '雷', name: '掌心雷' },
   shield: { label: '罩', name: '玄水罩' },
-  sword: { label: '剑', name: '御剑术' }
+  sword: { label: '剑', name: '御剑术' },
+  zhen: { label: '阵', name: '布阵' }
 }
 const ELEM_COLOR = { 金: '#ffd66b', 木: '#8fd48a', 水: '#7ec8ff', 火: '#ff9a4d', 土: '#d9a86a' }
 
@@ -121,6 +122,23 @@ Page({
       player: { maxHp: 300 + 60 * realm, atk, spells: this.query.spells ? String(this.query.spells).split(',') : (tier >= 3 ? ['fireball', 'heal', 'guard'] : ['fireball', 'heal']), portrait: (st.art && st.art.portrait) || '/xiu/realms/2.png' },
       art: { bg: '/xiu/trib/bg.png', boss: '/xiu/trib/' + T.boss + '.png', minion: '/xiu/trib/minion.png' }
     })
+  },
+
+  // 开发版演示的流派（?school=jian|zhen&zmax=2&jianyi=1&oppschool=zhen）：剑修演示顺带配一把剑
+  devSchool(params) {
+    const q = this.query
+    const set = (p, k) => {
+      if (!p || (k !== 'jian' && k !== 'zhen')) return
+      p.school = k
+      p.zhenMax = k === 'zhen' ? Math.max(1, Math.min(3, Number(q.zmax) || 2)) : 0
+      p.jianyi = k === 'jian' && !!q.jianyi
+      if (k === 'jian' && !p.weapon) {
+        p.weapon = { type: 'sword', q: 2 }
+        p.look = Object.assign({ body: 'm' }, p.look, { weapon: p.weapon })
+      }
+    }
+    set(params.player, q.school)
+    set(params.opp, q.oppschool)
   },
 
   // 开发版秘境演示（?mode=mijing&chapter=1&demo=1）
@@ -392,6 +410,7 @@ Page({
     else if (this.MJ) ticket = demo ? Promise.resolve(this.mjDemoParams(this.chapter)) : api.call('xiuMijingStart', { chapter: this.chapter }, { silent: true })
     else ticket = demo ? Promise.resolve(this.demoParams(demo === 4 ? 4 : (demo === 3 ? 3 : 2))) : api.call('xiuTribStart', {}, { silent: true })
     ticket.then(params => {
+      if (demo) this.devSchool(params)
       this.ticket = params
       // 秘境首通：先讲两三句剧情
       const intro = (params.story && params.story.intro) || []
@@ -443,6 +462,8 @@ Page({
           // 保险：同一页再开一场前，把上一场的循环停掉（不留后台循环）
           if (this.arena) { try { this.arena.destroy() } catch (e) {} this.arena = null }
           const spells = ['dash'].concat(((params.player && params.player.spells) || []).map(x => (typeof x === 'string' ? x : x.key)))
+          // 阵修：多一个「布阵」键（引擎里同样按 school / zhenMax 加）
+          if (params.player && params.player.school === 'zhen' && params.player.zhenMax > 0) spells.push('zhen')
           const info = this.data.info || {}
           this.setData({
             stage: 'fight',
@@ -575,7 +596,8 @@ Page({
       }, 6000)
     }
     if (h.phase !== 'win' && h.phase !== 'lose') this._bgmStopped = false
-    const btns = this.data.spellBtns.map(b => Object.assign({}, b, { cd: (h.cds && h.cds[b.k]) || 0 }))
+    const btns = this.data.spellBtns.map(b => Object.assign({}, b, { cd: (h.cds && h.cds[b.k]) || 0 },
+      b.k === 'zhen' && h.zhenLeft >= 0 ? { name: '布阵 ' + h.zhenLeft } : null))
     this.setData({ hud: h, spellBtns: btns })
   },
 

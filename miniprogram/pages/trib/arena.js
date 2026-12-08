@@ -200,8 +200,23 @@ const SPELL_DEF = {
   vine: { name: '缚灵藤', elem: '木', cd: 9 },
   palm: { name: '掌心雷', elem: '木', cd: 8 },   // 雷为震卦，震属木
   shield: { name: '玄水罩', elem: '水', cd: 16 },
-  sword: { name: '御剑术', elem: '金', cd: 14 }
+  sword: { name: '御剑术', elem: '金', cd: 14 },
+  // 阵修：不是法术，是战斗里的「布阵」键（在脚下落阵眼）；cd 只防连点
+  zhen: { name: '布阵', elem: '', cd: 1 }
 }
+// ---- 二期流派（设定见草案「文字修仙玩法方案」；规则 2026-12-08 定）----
+// 剑修：装备剑时，普攻每次打中叠 1 层剑意（一下打中几个都只算 1 层），御剑术法术不叠；连招断了清零。
+//   满 JIAN_MAX 层后，下一个第三段分出 3 柄飞剑，各打一个目标，然后清零。坟前悟过剑意（jianyi）开局自带 1 层。
+const JIAN_MAX = 5
+const JIAN_SPLIT_DMG = 0.6   // 每柄分剑的伤害倍率（和第三段剑气同档）
+// 阵修：「布阵」键在脚下落阵眼，持续到这一场结束；数量按境界（服务端 zhenMax：筑基 1、金丹 2、元婴 3）。
+//   阵内：布阵的一方每秒回 1% 生命，对方减速 30%。对方站在阵眼上会把它踩碎（小怪每秒磨掉 10%，首领 / 分身 / 你 25%），
+//   对方的弹道打到阵眼也算。首领护体时的阵眼（kind: 'node'，蓝色）是另一回事，不受影响。
+const ZHEN_R = 90
+const ZHEN_CORE = 30
+const ZHEN_REGEN = 0.01
+const ZHEN_SLOW = 0.7
+const ZHEN_HP = 0.2          // 阵眼耐久 = 布阵者生命上限的 20%
 // 五行相克：金克木、木克土、土克水、水克火、火克金
 const BEATS = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' }
 const ELEM_COLOR = { 金: '#ffd66b', 木: '#8fd48a', 水: '#7ec8ff', 火: '#ff9a4d', 土: '#d9a86a' }
@@ -276,6 +291,13 @@ function createArena (opt) {
   let botDanger = false
   const WTYPE = (stats.weapon && WEAPONS[stats.weapon.type]) ? stats.weapon.type : 'fist'
   const WHITS = WEAPONS[WTYPE]
+  // 流派：剑修要拿着剑才有剑意；阵修按境界能布几个阵眼
+  const SCHOOL = stats.school || ''
+  const JIAN_ON = SCHOOL === 'jian' && WTYPE === 'sword'
+  P.jy = JIAN_ON && stats.jianyi ? 1 : 0
+  P.jyT = P.jy ? 1e9 : 0
+  const ZHEN_MAX = SCHOOL === 'zhen' ? Math.max(0, Math.min(3, Math.floor(Number(stats.zhenMax) || 0))) : 0
+  const ZH = []     // 阵眼：{ own: 'p' 你 / 'c' 分身, x, y, hp, maxHp, t }
   // ---- 音效：引擎只发事件，页面去播（opt.onSfx(name)）----
   function sfx (name) { if (opt.onSfx) { try { opt.onSfx(name) } catch (e) {} } }
   // 换背景音乐（首领二阶段换更紧的那首）
@@ -339,6 +361,7 @@ function createArena (opt) {
     spells.push(k)
     LV[k] = Math.max(1, Math.min(5, Number(it && it.lv) || 1))
   }
+  if (ZHEN_MAX) spells.push('zhen')
   const pw = k => 1 + 0.15 * ((LV[k] || 1) - 1)
   const CD = {}
   spells.forEach(k => { CD[k] = 0 })
@@ -702,6 +725,7 @@ function createArena (opt) {
   function cast (k) {
     if (ended || phase === 'intro' || !(k in CD) || CD[k] > 0) return false
     if (P.stunT > 0) return false
+    if (k === 'zhen') return placeZhen()
     if (k === 'dash') {
       let dx = moveX
       let dy = moveY
@@ -803,7 +827,8 @@ function createArena (opt) {
   }
   function tickAttack (dt) {
     if (P.atkBuf > 0) P.atkBuf -= dt
-    if (P.comboT > 0) { P.comboT -= dt; if (P.comboT <= 0) P.combo = 0 }
+    if (P.comboT > 0) { P.comboT -= dt; if (P.comboT <= 0) { P.combo = 0; jianReset() } }
+    if (P.jyT > 0 && P.jyT < 1e8) { P.jyT -= dt; if (P.jyT <= 0) jianReset() }
     if (P.shownT > 0) { P.shownT -= dt; if (P.shownT <= 0) P.shownCombo = 0 }
     if (P.shout) P.shout.t += dt
     if (P.emote) P.emote.t += dt
@@ -976,6 +1001,8 @@ function createArena (opt) {
     const color = cut.i === 2 ? '#ffb347' : '#ffe08a'
     const big = cut.i === 2
     const T = swCenter(e)
+    const split = cut.i === 2 && jianFull()
+    if (split) jianSplit(T.x, T.y, e)
     let n = 0
     for (const o of E) {
       if (o.dead) continue
@@ -984,6 +1011,7 @@ function createArena (opt) {
       impact(o, cut.u.x, cut.u.y, H.kb, big)
       n++
     }
+    if (n && !split) jianAdd()
     if (n) {
       comboShow(cut.n)
       if (cut.k) { comboCall(cut.n); comboBurst(cut.n, e.x, e.y, cut.e) }
@@ -1153,9 +1181,11 @@ function createArena (opt) {
       FX.push({ k: 'swoosh', x: fx, y: fy, ang, big: act.i === 2, t: 0, life: act.i === 2 ? 0.22 : 0.14 })
     }
     sfx(WTYPE === 'fist' ? 'whoosh' : 'swing')
-    // 剑的第三段：一道剑气直飞出去，穿透沿途的敌人
+    // 剑修满剑意的第三段：分出 3 柄飞剑（替代下面那一柄剑气）
+    const split = act.i === 2 && jianFull()
+    if (split) jianSplit(fx, fy, e)
     // 剑的第三段：真剑脱手飞出（同一把剑的样子），穿透沿途的敌人
-    if (H.qi) { B.push({ x: fx, y: fy, vx: ux * 330 * S, vy: uy * 330 * S, r: 8 * S, dmg: P.atk * H.qi, mine: true, life: 0.4, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: true, hit: [] }); sfx('sword_fly') }
+    else if (H.qi) { B.push({ x: fx, y: fy, vx: ux * 330 * S, vy: uy * 330 * S, r: 8 * S, dmg: P.atk * H.qi, mine: true, life: 0.4, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: true, hit: [] }); sfx('sword_fly') }
     // 近身：扇形里的都打到
     let n = 0
     for (const o of E) {
@@ -1176,6 +1206,7 @@ function createArena (opt) {
     }
     stats2.swings = (stats2.swings || 0) + 1
     if (!n) stats2.whiffs = (stats2.whiffs || 0) + 1
+    if (n && !split) jianAdd()
     if (n) {
       comboShow(act.n)
       if (COMBO_BONUS[act.n]) { comboCall(act.n); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null) }
@@ -1189,9 +1220,155 @@ function createArena (opt) {
   }
   // 头顶「N 连」只显示真打中的；打空 / 断了清零
   function comboShow (n) { P.shownCombo = n; P.shownT = 1.0; P.shownAt = total }
-  function comboBreak () { P.combo = 0; P.comboT = 0; P.shownCombo = 0; P.shownT = 0 }
+  function comboBreak () { P.combo = 0; P.comboT = 0; P.shownCombo = 0; P.shownT = 0; jianReset() }
+  // ---------- 剑修：剑意 ----------
+  function jianFull () { return JIAN_ON && P.jy >= JIAN_MAX }
+  function jianReset () { P.jy = 0; P.jyT = 0 }
+  function jianAdd () {
+    if (!JIAN_ON) return
+    P.jyT = COMBO_WIN + 0.6
+    if (P.jy >= JIAN_MAX) return
+    P.jy++
+    if (P.jy === JIAN_MAX) {
+      text(P.x, P.y - 70 * S, '剑意圆满', '#bfe8ff', 13)
+      FX.push({ k: 'ring', x: P.x, y: P.y, r: 30 * S, c: 'rgba(190,230,255,', t: 0, life: 0.35 })
+    }
+  }
+  // 分剑：从 (x, y) 飞出 3 柄剑，各打一个目标（不够 3 个就多打最近那个）
+  function jianSplit (x, y, main) {
+    const pool = E.filter(o => !o.dead && !o.shielded && dist(P, o) < 300 * S).sort((a, b) => dist(P, a) - dist(P, b))
+    if (main && !main.dead && pool.indexOf(main) > 0) { pool.splice(pool.indexOf(main), 1); pool.unshift(main) }
+    const tg = []
+    for (let i = 0; i < 3; i++) tg.push(pool[i] || pool[0] || null)
+    const base = main ? Math.atan2(main.y - y, main.x - x) : Math.atan2(DIR_VEC[P.dir][1], DIR_VEC[P.dir][0])
+    const elem = DUEL ? P.elem : ''
+    tg.forEach((o, i) => {
+      // 几柄剑打同一个目标时稍微错开一点角度，看得出是三柄
+      const dup = tg.slice(0, i).filter(q => q === o).length
+      const ang = o ? Math.atan2((o.y - o.size * 0.35) - y, o.x - x) + (dup ? (dup === 1 ? 0.14 : -0.14) : 0) : base + (i - 1) * 0.35
+      const sp = 420 * S
+      const d = o ? Math.hypot(o.x - x, (o.y - o.size * 0.35) - y) : 160 * S
+      B.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 8 * S, dmg: P.atk * JIAN_SPLIT_DMG * (flyOn() ? FLY_K : 1), mine: true, life: d / sp + 0.25, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: false, hit: [] })
+    })
+    P.jy = 0
+    P.jyT = 0
+    shout('剑分三光！', '#bfe8ff', true)
+    P.shout.split = true
+    FX.push({ k: 'ring', x, y, r: 36 * S, c: 'rgba(190,230,255,', t: 0, life: 0.4 })
+    sfx('sword_fly')
+    stats2.splits = (stats2.splits || 0) + 1
+  }
+  // 头顶的剑意：一排小菱形，亮几个就是几层
+  function drawJian () {
+    if (!JIAN_ON || P.hp <= 0) return
+    const y = P.y - 76 * S
+    for (let i = 0; i < JIAN_MAX; i++) {
+      const x = P.x + (i - (JIAN_MAX - 1) / 2) * 8 * S
+      const on = i < P.jy
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4)
+      ctx.fillStyle = on ? (P.jy >= JIAN_MAX ? 'rgba(255,240,170,0.95)' : 'rgba(170,225,255,0.95)') : 'rgba(30,40,60,0.55)'
+      ctx.fillRect(-2.4 * S, -2.4 * S, 4.8 * S, 4.8 * S)
+      ctx.restore()
+    }
+  }
+
+  // ---------- 阵修：阵眼 ----------
+  function zhenTip (s2) { if (!(P.zhTipT > 0)) { P.zhTipT = 1.2; text(P.x, P.y - 62 * S, s2, '#ffe08a', 12) } }
+  function addZhen (own, x, y, maxHp) {
+    ZH.push({ own, x, y, hp: maxHp * ZHEN_HP, maxHp: maxHp * ZHEN_HP, t: 0, hitT: 0 })
+    FX.push({ k: 'ring', x, y, r: ZHEN_R * S, c: own === 'p' ? 'rgba(255,214,120,' : 'rgba(255,120,150,', t: 0, life: 0.5 })
+  }
+  function placeZhen () {
+    const mine = ZH.filter(z => z.own === 'p')
+    if (mine.length >= ZHEN_MAX) { zhenTip('阵眼已布满（' + ZHEN_MAX + ' 个）'); return false }
+    if (mine.some(z => Math.hypot(z.x - P.x, z.y - P.y) < ZHEN_CORE * 2 * S)) { zhenTip('离上一个阵眼太近'); return false }
+    addZhen('p', P.x, P.y + 2 * S, P.maxHp)
+    CD.zhen = SPELL_DEF.zhen.cd
+    shout('布阵！', '#ffe08a')
+    sfx('guard')
+    stats2.zhen = (stats2.zhen || 0) + 1
+    pushHud(true)
+    return true
+  }
+  function inZhen (z, o) { return Math.hypot(o.x - z.x, (o.y - z.y) / 0.72) < ZHEN_R * S }
+  // 被对方的阵罩住：移速 ×0.7
+  function zhenSlowOf (o) {
+    const foe = o === P ? 'c' : 'p'
+    return ZH.some(z => z.own === foe && inZhen(z, o)) ? ZHEN_SLOW : 1
+  }
+  function zhenBreak (z, i) {
+    ZH.splice(i, 1)
+    text(z.x, z.y - 40 * S, '阵眼碎了', z.own === 'p' ? '#ffb08a' : '#ffe08a', 12)
+    for (let k = 0; k < 6; k++) {
+      const a = k / 6 * Math.PI * 2
+      FX.push({ k: 'dust', x: z.x, y: z.y - 10 * S, vx: Math.cos(a) * 60 * S, vy: Math.sin(a) * 40 * S, t: 0, life: 0.4, r: 4 * S })
+    }
+    sfx('shatter')
+  }
+  function updateZhen (dt) {
+    if (P.zhTipT > 0) P.zhTipT -= dt
+    for (let i = ZH.length - 1; i >= 0; i--) {
+      const z = ZH[i]
+      z.t += dt
+      if (z.hitT > 0) z.hitT -= dt
+      // 对方站在阵眼上：一点点踩碎
+      const foes = z.own === 'p' ? E.filter(o => !o.dead && o.kind !== 'node') : [P]
+      let wear = 0
+      for (const o of foes) if (Math.hypot(o.x - z.x, (o.y - z.y) / 0.85) < ZHEN_CORE * S + o.r) wear += (o.boss || o === P) ? 0.25 : 0.1
+      if (wear) { z.hp -= z.maxHp * wear * dt; z.hitT = 0.15 }
+      if (z.hp <= 0) zhenBreak(z, i)
+    }
+    // 阵内回血：同一方几个阵眼叠在一起也只算一份
+    if (!ended && P.hp > 0 && ZH.some(z => z.own === 'p' && inZhen(z, P))) {
+      P.hp = Math.min(P.maxHp, P.hp + P.maxHp * ZHEN_REGEN * dt)
+      P.zhMoteT = (P.zhMoteT || 0) - dt
+      if (P.zhMoteT <= 0) { P.zhMoteT = 0.35; healMote(P.x, P.y, 40 * S) }
+    }
+    if (clone && !clone.dead && ZH.some(z => z.own === 'c' && inZhen(z, clone))) clone.hp = Math.min(clone.maxHp, clone.hp + clone.maxHp * ZHEN_REGEN * dt)
+  }
+  // 弹道打到对方的阵眼：mine 的打分身的阵眼，不是 mine 的打你的
+  function zhenBullet (b) {
+    const foe = b.mine ? 'c' : 'p'
+    for (let i = ZH.length - 1; i >= 0; i--) {
+      const z = ZH[i]
+      if (z.own !== foe || Math.hypot(b.x - z.x, (b.y - (z.y - 16 * S)) / 0.85) > ZHEN_CORE * 0.6 * S + b.r) continue
+      z.hp -= b.dmg
+      z.hitT = 0.15
+      if (z.hp <= 0) zhenBreak(z, i)
+      return true
+    }
+    return false
+  }
+  // 地上一圈符文阵（你：金色，分身：赤色）+ 中间一根小石柱 + 耐久条；首领护体阵眼是蓝色石柱，不一样
+  function drawZhenGround () {
+    for (const z of ZH) {
+      const c = z.own === 'p' ? '255,214,120' : '255,120,150'
+      const a = Math.min(1, z.t / 0.4)
+      const pulse = 0.5 + 0.5 * Math.sin(total * 3 + z.x)
+      ellipse(z.x, z.y, ZHEN_R * S, ZHEN_R * 0.72 * S, 'rgba(' + c + ',' + (0.06 * a).toFixed(3) + ')', 'rgba(' + c + ',' + ((0.35 + 0.25 * pulse) * a).toFixed(3) + ')', 1.5)
+      ellipse(z.x, z.y, ZHEN_R * 0.8 * S, ZHEN_R * 0.58 * S, null, 'rgba(' + c + ',' + (0.25 * a).toFixed(3) + ')', 1)
+      ctx.fillStyle = 'rgba(' + c + ',' + (0.8 * a).toFixed(3) + ')'
+      for (let k = 0; k < 8; k++) {
+        const ang = total * (z.own === 'p' ? 0.6 : -0.6) + k * Math.PI / 4
+        ctx.fillRect(z.x + Math.cos(ang) * ZHEN_R * 0.9 * S - 2 * S, z.y + Math.sin(ang) * ZHEN_R * 0.65 * S - 2 * S, 4 * S, 4 * S)
+      }
+    }
+  }
+  function drawZhenStone (z) {
+    const c = z.own === 'p' ? '255,214,120' : '255,120,150'
+    const glow = 0.5 + 0.4 * Math.sin(total * 5 + z.x)
+    ellipse(z.x, z.y + 2 * S, 10 * S, 3.5 * S, 'rgba(0,0,0,0.35)')
+    ctx.fillStyle = z.hitT > 0 ? '#ffffff' : (z.own === 'p' ? '#6b5a3a' : '#5e3a46')
+    ctx.fillRect(z.x - 6 * S, z.y - 26 * S, 12 * S, 26 * S)
+    ctx.fillStyle = 'rgba(' + c + ',' + (0.6 + 0.4 * glow).toFixed(3) + ')'; ctx.fillRect(z.x - 1.5 * S, z.y - 23 * S, 3 * S, 18 * S)
+    const w = 22 * S
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(z.x - w / 2, z.y - 32 * S, w, 3 * S)
+    ctx.fillStyle = 'rgb(' + c + ')'; ctx.fillRect(z.x - w / 2, z.y - 32 * S, w * Math.max(0, z.hp) / z.maxHp, 3 * S)
+  }
   // 连击第 3 / 6 下：喊一声
   function comboCall (n) {
+    // 同一下刚喊过「剑分三光」：不顶掉它
+    if (P.shout && P.shout.split && P.shout.t < 0.5) return
     shout(n === 6 ? (WTYPE === 'sword' ? '天剑坠！' : '崩山！') : (WTYPE === 'sword' ? '剑旋！' : '重拳！'), n === 6 ? '#ffb347' : '#ffe08a', n === 6)
   }
   // 人物喊招：头顶冒出招式名（先放大再落定，停 0.9 秒淡出），新喊的顶掉旧的
@@ -1415,6 +1592,8 @@ function createArena (opt) {
     if (nd < 250 * S) { cast('vine'); cast('sword') }
     if (nd < 95 * S) cast('spike')
     if (nd < 58 * S) cast('palm')
+    // 阵修：有怪在附近、脚下没有自己的阵时布一个
+    if (ZHEN_MAX && nd < 160 * S && !ZH.some(z => z.own === 'p' && inZhen(z, P))) cast('zhen')
   }
 
   // ---------- 更新 ----------
@@ -1504,7 +1683,7 @@ function createArena (opt) {
       P.ivx = 0; P.ivy = 0
     } else {
       // 施法不影响走位
-      const sp = P.spd * (P.slowT > 0 ? 0.6 : 1)
+      const sp = P.spd * (P.slowT > 0 ? 0.6 : 1) * (ZH.length ? zhenSlowOf(P) : 1)
       if (ICE) {
         // 冰面：速度慢慢跟上摇杆，松手还会滑一段
         const k = Math.min(1, 3.4 * dt)
@@ -1580,6 +1759,7 @@ function createArena (opt) {
 
     updateEnemies(dt)
     updateBullets(dt)
+    updateZhen(dt)
     updateFruit(dt)
     updateLava(dt)
     updateFx(dt)
@@ -1643,6 +1823,7 @@ function createArena (opt) {
       if (e.kind === 'node') continue
       // 秘境首领护体时站桩维持护体，不追人
       if (MJ && e.boss && e.shielded) { tx = e.x; ty = e.y }
+      if (ZH.length) spd *= zhenSlowOf(e)
       const d = Math.hypot(tx - e.x, ty - e.y)
       const ex0 = e.x
       const ey0 = e.y
@@ -1707,6 +1888,7 @@ function createArena (opt) {
       b.y += b.vy * dt
       b.life -= dt
       let gone = b.life <= 0
+      if (!gone && ZH.length && zhenBullet(b)) { B.splice(i, 1); continue }
       if (b.mine) {
         for (const e of E) {
           // 护体中的首领：法球 / 拳劲直接穿过去（好打它身后的阵眼）
@@ -2729,6 +2911,13 @@ function createArena (opt) {
     }
     sp.forEach(s2 => { clone.cd[s2.key] = 1 + rnd() * 2 })
     if (RIGS.opp) { clone.rig = createRig(RIGS.opp); clone.dir = 0; clone.act = 0 }
+    // 分身的流派：剑修拿剑时有剑意；阵修守擂，一开场阵眼就布在它身边
+    clone.jian = OPP.school === 'jian' && !!(OPP.weapon && OPP.weapon.type === 'sword')
+    clone.jy = clone.jian && OPP.jianyi ? 1 : 0
+    const zm = OPP.school === 'zhen' ? Math.max(0, Math.min(3, Math.floor(Number(OPP.zhenMax) || 0))) : 0
+    const at = [[0, 0], [-72, 20], [72, 20]]
+    for (let i = 0; i < zm; i++) addZhen('c', clone.x + at[i][0] * S, clone.y + (at[i][1] + 2) * S, clone.maxHp)
+    if (zm) text(clone.x, clone.y - 70 * S, '守擂阵法', '#ff9ab0', 13)
     boss = clone
     E.push(clone)
     P.x = A.cx; P.y = A.cy + A.ry * 0.45
@@ -2808,13 +2997,16 @@ function createArena (opt) {
       e.pend.t -= dt
       if (e.pend.t <= 0) {
         const H1 = e.pend.H
-        if (dist(P, e) < H1.reach * S + P.r + 4 * S) hurtPlayer(e.atk * H1.dmg, 'basic', e.elem)
+        if (dist(P, e) < H1.reach * S + P.r + 4 * S) {
+          hurtPlayer(e.atk * H1.dmg, 'basic', e.elem)
+          if (e.jian && e.jy < JIAN_MAX) e.jy++
+        } else if (e.jian) e.jy = 0
         e.pend = null
       }
     }
     // 和你一样：出拳途中挨打不会被打断
     e.atkCd -= dt
-    if (e.comboT > 0) { e.comboT -= dt; if (e.comboT <= 0) e.combo = 0 }
+    if (e.comboT > 0) { e.comboT -= dt; if (e.comboT <= 0) { e.combo = 0; if (e.jian) e.jy = 0 } }
     // 普攻只打身前：扑上来以后才出拳（够得着的距离里）
     const H0 = (OPP.weapon && WEAPONS[OPP.weapon.type] ? WEAPONS[OPP.weapon.type] : HITS)[(e.combo || 0) % 3]
     const reachNow = H0.reach * S + P.r + (e.mode === 'press' ? 14 * S : 0)
@@ -2833,6 +3025,17 @@ function createArena (opt) {
         clampToArena(e, e.r)
       }
       FX.push({ k: 'swoosh', x: e.x + ux * 16 * S, y: e.y - 24 * S + uy * 10 * S, ang: Math.atan2(uy, ux), big: i === 2, t: 0, life: 0.16 })
+      // 分身是剑修、剑意满了：第三段分出 3 柄飞剑朝你飞来（看到就闪）
+      if (i === 2 && e.jian && e.jy >= JIAN_MAX) {
+        const a0 = Math.atan2((P.y - 18 * S) - (e.y - 24 * S), P.x - e.x)
+        for (let k = -1; k <= 1; k++) {
+          const a = a0 + k * 0.22
+          B.push({ x: e.x, y: e.y - 24 * S, vx: Math.cos(a) * 360 * S, vy: Math.sin(a) * 360 * S, r: 7 * S, dmg: e.atk * JIAN_SPLIT_DMG, life: 0.9, basic: true, flysword: true, wave: true, qi: true, big: true, ang: a, elem: e.elem })
+        }
+        e.jy = 0
+        text(e.x, e.y - 70 * S, '剑分三光！', '#bfe8ff', 13)
+        sfx('sword_fly')
+      }
       e.combo = i + 1
       e.atkCd = H.dur
       e.comboT = i === 2 ? 0 : COMBO_WIN
@@ -3101,6 +3304,7 @@ function createArena (opt) {
       ellipse(f.x, f.y, f.r, f.r * 0.7, 'rgba(160,220,255,' + (0.22 * a).toFixed(3) + ')', 'rgba(200,240,255,' + (0.7 * a).toFixed(3) + ')', 1.5)
     }
     drawPatches()
+    drawZhenGround()
     // 地上的灵石
     for (const o of ORBS) {
       const by = Math.sin(o.t * 4) * 1.5 * S
@@ -3117,12 +3321,14 @@ function createArena (opt) {
       ellipse(f.x + 2 * S, f.y - 12 * S + by, 3 * S, 1.6 * S, '#6fcf6a')
     }
     // 实体按 y 排序
-    const list = E.filter(e => !e.dead || e.boss).concat([P]).sort((a, b) => a.y - b.y)
+    const list = E.filter(e => !e.dead || e.boss).concat([P], ZH).sort((a, b) => a.y - b.y)
     for (const o of list) {
       if (o === P) drawPlayer()
+      else if (o.own) drawZhenStone(o)
       else if (!o.dead) drawEnemy(o)
     }
     drawSword()
+    drawJian()
     drawCombo()
     drawShout()
     drawEmote()
@@ -3848,7 +4054,8 @@ function createArena (opt) {
         guard: P.guardT > 0, heal: P.healT > 0, shield: P.shield > 0, swords: P.swordsT > 0,
         bossElem: ENEMY_ELEM,
         floor, loot, doubled, chest, shielded: !!(boss && boss.shielded),
-        rooted: P.rootT > 0, stunned: P.stunT > 0, myElem: P.elem, oppElem: clone ? clone.elem : ''
+        rooted: P.rootT > 0, stunned: P.stunT > 0, myElem: P.elem, oppElem: clone ? clone.elem : '',
+        jy: JIAN_ON ? P.jy : -1, zhenLeft: ZHEN_MAX ? ZHEN_MAX - ZH.filter(z => z.own === 'p').length : -1
       }, !!force)
     } catch (e) {}
   }

@@ -61,6 +61,10 @@
       <view class="sh-note">今天还能进 {{mijingLeft}} 次秘境{{sel.cleared ? '；已通关，再打可得法宝' : ''}}。</view>
       <view class="sh-acts"><view class="btn main" bindtap="goMijing">进入秘境</view></view>
     </block>
+    <block wx:elif="{{sel.kind === 'school'}}">
+      <view class="sh-note">{{sel.mySchool ? '你正在修剑，剑阁里能看本命剑和剑意。' : (sel.schoolOpen ? '剑阁里可修《青莲剑歌》，入门剑修。' : '剑阁要到筑基才肯放人进去。')}}</view>
+      <view class="sh-acts"><view class="btn main" bindtap="goSchool">进剑阁</view></view>
+    </block>
     <block wx:elif="{{!sel.events || !sel.events.length}}">
       <view class="sh-note">今天这里没有奇遇。到别处走走，或者明天再来。</view>
     </block>

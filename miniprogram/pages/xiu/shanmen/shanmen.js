@@ -245,6 +245,11 @@ Page({
       else wx.navigateTo({ url: '/pages/xiu/map/map' })
     }
   },
+  goZhen() {
+    this.tapSound()
+    this.setData({ sheet: null })
+    wx.navigateTo({ url: '/pages/xiu/school/school?s=zhen' })
+  },
   goTasks() {
     this.tapSound()
     this.setData({ sheet: null })

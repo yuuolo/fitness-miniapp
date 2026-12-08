@@ -1,0 +1,35 @@
+<!-- 炼体宗 · 流派（剑修 / 阵修） -->
+<view class="page-sc">
+  <view wx:if="{{err}}" class="msg">{{err}}</view>
+  <view wx:elif="{{!loaded}}" class="msg">……</view>
+  <block wx:elif="{{v}}">
+    <view class="head">
+      <view class="h-t">主修流派</view>
+      <view class="h-s">{{v.realmName}} · 灵石 {{v.stones}}</view>
+      <view wx:if="{{!v.open}}" class="flavor">到{{v.needName}}才能选流派。先把修为练上去。</view>
+      <view wx:else class="flavor">同时只修一门。入门 100 灵石，之后转修 200 灵石；修过的流派会记着。</view>
+    </view>
+
+    <view wx:for="{{list}}" wx:key="key" class="card {{item.mine ? 'mine' : ''}}">
+      <view class="c-top">
+        <text class="c-n">{{item.name}}</text>
+        <text class="c-r">{{item.role}}</text>
+        <text wx:if="{{item.mine}}" class="tag on">主修中</text>
+        <text wx:elif="{{item.learned}}" class="tag">修过</text>
+      </view>
+      <view class="c-art">{{item.art}} · {{item.where}}</view>
+      <view class="c-d">{{item.desc}}</view>
+      <!-- 现在这一门能拿到的加成 -->
+      <view wx:if="{{v.open && item.key === 'jian'}}" class="c-b">本命剑：暴击率 +{{item.benming}}%<text wx:if="{{!item.hasSword}}" class="warn">（还没装备剑，剑意和本命剑都要拿着剑才有）</text></view>
+      <view wx:if="{{v.open && item.key === 'zhen'}}" class="c-b">能布 {{item.zhenMax}} 个阵眼 · 护山大阵：闭关产出 +{{item.idleBonus}}%</view>
+      <view wx:if="{{item.note}}" class="c-note">{{item.note}}</view>
+      <view class="c-bot">
+        <view wx:if="{{item.mine}}" class="sc-btn off">正在修</view>
+        <view wx:elif="{{!v.open}}" class="sc-btn off">到{{v.needName}}开放</view>
+        <view wx:else class="sc-btn main {{busy === item.key ? 'busy' : ''}}" data-k="{{item.key}}" bindtap="join">
+          {{item.switching ? '转修' : '入门'}}{{item.cost ? ' · ' + item.cost + ' 灵石' : ' · 免费'}}
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

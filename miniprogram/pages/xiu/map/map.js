@@ -120,6 +120,14 @@ Page({
     wx.navigateTo({ url: '/pages/xiu/qiyu/qiyu?key=' + encodeURIComponent(k) })
   },
 
+  goSchool() {
+    const g = this.data.sel
+    if (!g || !g.school) return
+    this.tapSound()
+    this.setData({ sel: null })
+    wx.navigateTo({ url: '/pages/xiu/school/school?s=' + g.school })
+  },
+
   goMijing() {
     const g = this.data.sel
     if (!g || !g.chapter) return

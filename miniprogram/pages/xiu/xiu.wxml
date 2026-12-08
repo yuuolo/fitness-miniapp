@@ -86,7 +86,7 @@
     <!-- 洞府闭关：头顶气泡，点一下收取 -->
     <view wx:if="{{idle}}" class="idle {{idle.full ? 'full' : ''}} {{idle.xp >= 1 || idle.stones >= 1 ? 'ready' : ''}}"
       style="top:{{hero.top - 130}}rpx" bindtap="claimIdle">
-      <view class="idle-t">{{idle.full ? '闭关已满 ' + idle.cap + ' 小时' : '闭关 ' + idle.hours + ' 小时'}}</view>
+      <view class="idle-t">{{idle.full ? '闭关已满 ' + idle.cap + ' 小时' : '闭关 ' + idle.hours + ' 小时'}}<text wx:if="{{idle.bonus}}"> · 护山大阵 +{{idle.bonus}}%</text></view>
       <view wx:if="{{idle.xp >= 1 || idle.stones >= 1}}" class="idle-v">修为 +{{idle.xp}} · 灵石 +{{idle.stones}}<text wx:if="{{idle.herbs}}"> · 灵草 +{{idle.herbs}}</text></view>
       <view wx:else class="idle-v">打坐中，离线也在涨修为</view>
       <view wx:if="{{idle.xp >= 1 || idle.stones >= 1}}" class="idle-btn">{{claiming ? '收取中…' : '收取'}}</view>

@@ -187,6 +187,34 @@ const SPELLS = [
   { key: 'sword', name: '御剑术', elem: '金', realm: 3, cd: 14, desc: '三柄飞剑环绕 8 秒，自动追击' }
 ]
 const SPELL_BY_KEY = new Map(SPELLS.map(s => [s.key, s]))
+
+// ---------- 二期流派：剑修、阵修（2026-12-08 定）----------
+// 筑基起自选主修一门，同时只修一门。剑修在万剑山修《青莲剑歌》、阵修在山门藏经阁修《八门金锁阵图》，入门各 SCHOOL_JOIN 灵石；
+// 残剑客奇遇拜过师（沈青崖的 master 标记）的剑修免费入门；转修 SCHOOL_SWITCH 灵石，修过的流派记在 schools 里（进度保留）。
+// 战斗规则在 arena.js（剑意 JIAN_MAX、阵眼 ZHEN_*）；这里只给 fighterStats 带上 school / jianyi / zhenMax。
+const SCHOOLS = {
+  jian: { key: 'jian', name: '剑修', art: '《青莲剑歌》', where: '万剑山', role: '近身爆发',
+    desc: '装备剑时，普攻每打中一下叠 1 层剑意（最多 5 层），连招断了清零。剑意满了，下一个第三段分出 3 柄飞剑各打一个目标。兵器升为本命剑，随境界温养，暴击率更高。' },
+  zhen: { key: 'zhen', name: '阵修', art: '《八门金锁阵图》', where: '藏经阁', role: '守擂、控场',
+    desc: '战斗里多一个「布阵」键，在脚下落阵眼，持续整场（筑基 1 个、金丹 2 个、元婴 3 个）。阵内你每秒回 1% 生命，敌人减速 30%；敌人能踩碎阵眼。斗法守擂时分身自动布阵。洞府护山大阵让闭关产出更多。' }
+}
+const SCHOOL_REALM = 2      // 筑基
+const SCHOOL_JOIN = 100
+const SCHOOL_SWITCH = 200
+const BENMING_CRIT = 3      // 本命剑：剑修装备剑，筑基 +3% 暴击率，之后每个大境界再 +3%（数值待策划定）
+function schoolOf(st, realm) {
+  const k = st && st.school
+  return realm >= SCHOOL_REALM && SCHOOLS[k] ? k : ''
+}
+function zhenMaxOf(realm) { return realm >= 4 ? 3 : (realm === 3 ? 2 : (realm === 2 ? 1 : 0)) }
+// 阵修洞府护山大阵：闭关产出 +10% / +20% / +30%（筑基 / 金丹 / 元婴及以上）
+function idleBonusOf(st, realm) { return schoolOf(st, realm) === 'zhen' ? zhenMaxOf(realm) * 10 : 0 }
+// 残剑客那条奇遇的老记录：拜师（master）→ 剑修免费入门；坟前静坐（jianyi）→ 开局自带 1 层剑意
+async function jianMarks(openid) {
+  const r = (await query("select marks from xiu_npc where openid = $1 and npc = 'shen'", [openid])).rows[0]
+  const m = (r && Array.isArray(r.marks)) ? r.marks : []
+  return { master: m.includes('master'), jianyi: m.includes('jianyi') }
+}
 const SPELL_MAX_LV = 5
 // 法术槽：淬体 1、练气 2、筑基 3、金丹起 4（身法「缩地成寸」不占槽，人人都有）
 function slotsOf(realm) { return realm <= 0 ? 1 : Math.min(4, realm + 1) }
@@ -819,15 +847,18 @@ function statusView(st, rules, gender, sessionXp) {
 
 // ---------- 洞府闭关 / 钱包 ----------
 
-function idleView(idleFrom, realm, rules, now) {
-  if (!idleFrom) return { hours: 0, xp: 0, stones: 0, herbs: 0, full: false, cap: rules.idleCapHours, since: 0 }
+// bonus：阵修护山大阵的产出加成（%），修为 / 灵石 / 灵草都乘
+function idleView(idleFrom, realm, rules, now, bonus) {
+  const k = 1 + (Number(bonus) || 0) / 100
+  if (!idleFrom) return { hours: 0, xp: 0, stones: 0, herbs: 0, full: false, cap: rules.idleCapHours, since: 0, bonus: bonus || 0 }
   const hours = Math.max(0, Math.min(rules.idleCapHours, (now - idleFrom) / HOUR))
   const rate = rules.idleXpPerHour * (1 + rules.idleRealmBonus * realm / 100)
   return {
     hours: Math.floor(hours * 10) / 10,
-    xp: Math.floor(hours * rate),
-    stones: Math.floor(hours * rules.idleStonesPerHour),
-    herbs: Math.floor(hours / rules.idleHerbHours),
+    xp: Math.floor(hours * rate * k),
+    stones: Math.floor(hours * rules.idleStonesPerHour * k),
+    herbs: Math.floor(hours / rules.idleHerbHours * k),
+    bonus: bonus || 0,
     full: hours >= rules.idleCapHours,
     cap: rules.idleCapHours,
     since: idleFrom,
@@ -861,11 +892,11 @@ async function xiuIdleClaim({ me }) {
   await ensureIdleStart(me._id, now)
   const rules = await rulesGet()
   const got = await tx(async c => {
-    const st = (await c.query('select total, idle_from, realm_cap from xiu_state where openid = $1 for update', [me._id])).rows[0]
+    const st = (await c.query('select total, idle_from, realm_cap, school from xiu_state where openid = $1 for update', [me._id])).rows[0]
     const realm = realmCapped(st.total, st.realm_cap, rules.thresholds).realm
-    const v = idleView(Number(st.idle_from) || 0, realm, rules, now)
+    const v = idleView(Number(st.idle_from) || 0, realm, rules, now, idleBonusOf(st, realm))
     if (v.xp < 1 && v.stones < 1 && v.herbs < 1) fail('刚收过，再闭关一会儿')
-    const note = '闭关 ' + v.hours + ' 小时' + (v.full ? '（已攒满）' : '')
+    const note = '闭关 ' + v.hours + ' 小时' + (v.full ? '（已攒满）' : '') + (v.bonus ? '，护山大阵 +' + v.bonus + '%' : '')
     await c.query(
       `insert into xiu_claims (id, openid, kind, xp, stones, herbs, note, ref, created_at)
        values ($1, $2, 'idle', $3, $4, $5, $6, $7, $8)`,
@@ -1069,6 +1100,10 @@ function loadoutOf(st, realm) {
 async function fighterStats(openid, realm, chances, st) {
   const [g, rec] = await Promise.all([gearTotals(openid), bodyLatest(openid)])
   const body = bodyStatsOf(rec)
+  const school = schoolOf(st, realm)
+  const marks = school === 'jian' ? await jianMarks(openid) : { jianyi: false }
+  // 本命剑：剑修拿着剑才有
+  const benming = school === 'jian' && g.weaponQ >= 0 ? BENMING_CRIT * (realm - SCHOOL_REALM + 1) : 0
   const hp = 300 + 60 * realm
   const atk = 20 + 5 * realm
   return {
@@ -1079,8 +1114,13 @@ async function fighterStats(openid, realm, chances, st) {
     spdMul: Math.round((1 + g.spd / 100) * 100) / 100,
     elemPlus: Math.round(g.elem) / 100,
     // 兵器：暴击率（引擎里暴击伤害 ×1.8）；拿着什么兵器决定普攻招式，空手是拳
-    critPct: Math.round(g.crit),
+    critPct: Math.round(g.crit) + benming,
     weapon: g.weaponQ >= 0 ? { type: 'sword', q: g.weaponQ } : null,
+    // 流派：'' / jian / zhen；剑修带坟前剑意（开局 1 层），阵修带能布几个阵眼
+    school,
+    jianyi: school === 'jian' && marks.jianyi,
+    zhenMax: school === 'zhen' ? zhenMaxOf(realm) : 0,
+    benming,
     glow: g.best >= 2 ? QUALITY_COLOR[g.best] : '',
     // 纸娃娃衣着档：法袍凡/灵品 0、玄/地品 1、天品 2（没穿按 0）
     outfit: g.bodyQ >= 4 ? 2 : (g.bodyQ >= 2 ? 1 : 0),
@@ -1163,7 +1203,11 @@ function practiceOf(me, data) {
 function applyPractice(player, pr) {
   if (!pr) return player
   const look = Object.assign({}, player.look)
-  if (pr.weapon !== undefined) { player.weapon = pr.weapon; look.weapon = pr.weapon }
+  if (pr.weapon !== undefined) {
+    player.weapon = pr.weapon; look.weapon = pr.weapon
+    // 试炼换成空手：本命剑的暴击也跟着没了
+    if (!pr.weapon && player.benming) { player.critPct -= player.benming; player.benming = 0 }
+  }
   if (pr.q !== undefined) look.q = pr.q
   if (pr.hair !== undefined) look.hair = pr.hair
   player.look = look
@@ -1392,7 +1436,7 @@ const MAP_REGIONS = [
   { key: 'wentian', name: '问天峰', dir: '山门主峰', realm: 0, kind: 'trib', desc: '峰顶天劫台。修为圆满、备好破境机缘，便来此渡劫。' },
   { key: 'lingu', name: '后山灵谷', dir: '东 · 木', realm: MIJING[1].realm, kind: 'mijing', chapter: 1, desc: '灵草遍地，木气最盛。秘境「后山灵谷」：赤鬃猪王。' },
   { key: 'beiming', name: '北冥寒潭', dir: '北 · 水', realm: MIJING[2].realm, kind: 'mijing', chapter: 2, desc: '潭底沉着北海龙宫的残殿。秘境「寒潭水府」：玄冰蛟。' },
-  { key: 'wanjian', name: '万剑山', dir: '西 · 金', realm: 1, kind: 'soon', desc: '古剑插满山岩，剑修由此入门。练力量的日子，这里多半会冒出奇遇。' },
+  { key: 'wanjian', name: '万剑山', dir: '西 · 金', realm: 1, kind: 'school', school: 'jian', desc: '古剑插满山岩，剑修由此入门：筑基起可在剑阁修《青莲剑歌》。练力量的日子，这里多半会冒出奇遇。' },
   { key: 'luoxia', name: '落霞古道', dir: '西南', realm: 1, kind: 'soon', desc: '散修往来的古道，常有劫修拦路。跑步、骑车、走路的日子，这里多半会冒出奇遇。' },
   { key: 'zixiao', name: '紫霄峰', dir: '东北', realm: 2, kind: 'soon', desc: '云海之上的静修之地。日后拉伸、练瑜伽，这里会有顿悟与心魔。' },
   { key: 'fangshi', name: '青石坊市', dir: '南 · 山脚', realm: 1, kind: 'soon', desc: '山脚下的坊市。日后可在这里和商人、同门交易。' },
@@ -1450,6 +1494,7 @@ async function xiuMap({ me }) {
         out.cleared = p.wins > 0
       }
       if (r.key === 'shanmen') out.duelNews = news || 0
+      if (r.kind === 'school') { out.school = r.school; out.schoolOpen = status.realm >= SCHOOL_REALM; out.mySchool = schoolOf(st, status.realm) === r.school }
       if (r.kind === 'trib') out.trib = trib ? { name: trib.name, xpReady: !!trib.xpReady, ready: !!trib.ready } : null
       out.events = qy.list.filter(e => e.region === r.key)
       return out
@@ -1956,7 +2001,9 @@ async function xiuMe({ me, data }) {
     status,
     week: { start: week, gain: wk.gain, rank: wk.rank, players: wk.players },
     wallet,
-    idle: idleView(Number(st.idle_from) || 0, status.realm, rules, now),
+    idle: idleView(Number(st.idle_from) || 0, status.realm, rules, now, idleBonusOf(st, status.realm)),
+    // 主修流派（筑基起才有）
+    school: (() => { const k = schoolOf(st, status.realm); return k ? { key: k, name: SCHOOLS[k].name } : null })(),
     body: (() => { const b = bodyStatsOf(bodyRec); return b.has ? Object.assign({ atkPct: b.atkPct, hpPct: b.hpPct, gradeName: b.gradeName, gradePct: b.gradePct, byScore: b.byScore }, b.raw) : null })(),
     // 有没突破动画要播：首次进入（补算历史修为）或境界 / 层提升了
     levelUp: (!st.welcomed || status.level > seen) ? {
@@ -2155,6 +2202,7 @@ module.exports = {
   internal: {
     REALMS, LAYERS, MAX_LEVEL, DEFAULT_RULES, SOURCE_NAMES,
     rulesGet, rulesSet, rulesDescribe, normalizeRules, checkinValue, checkinNote, realmOf, levelName, mondayOf,
+    SCHOOLS, SCHOOL_REALM, SCHOOL_JOIN, SCHOOL_SWITCH, BENMING_CRIT, schoolOf, zhenMaxOf, idleBonusOf, jianMarks,
     computeEntries, syncMembers, bodyStatsOf, bodyLatest, needBody, stateOf, artOf, lookOf, figureOf, grantItem, itemView, ART_VERSION, BODY_STD, MAP_REGIONS, MAP_ART, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
   }
 }

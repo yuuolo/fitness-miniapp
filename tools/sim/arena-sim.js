@@ -20,13 +20,19 @@ function play (params, maxSec) {
     params.player.weapon = { type: 'sword', q: 0 }
     rigs = { player: { body: { height: 60, cell: [1, 1], pivot: [0, 0] }, anims: {}, weapon: { img: {}, w: 10, h: 40, grip: [5, 35] } } }
   }
+  // SCHOOL=jian|zhen：玩家的流派（阵修按 ZMAX 个阵眼，默认 2）；OPP_SCHOOL 同理给斗法分身（分身剑修要 OPP_SWORD=1）
+  if (process.env.SCHOOL && params.player) Object.assign(params.player, { school: process.env.SCHOOL, zhenMax: Number(process.env.ZMAX || 2), jianyi: !!process.env.JIANYI })
+  if (process.env.OPP_SCHOOL && params.opp) {
+    Object.assign(params.opp, { school: process.env.OPP_SCHOOL, zhenMax: Number(process.env.ZMAX || 2) })
+    if (process.env.OPP_SWORD) params.opp.weapon = { type: 'sword', q: 0 }
+  }
   const a = createArena({ canvas, ctx, dpr: 2, width: 375, height: 700, params, images: {}, rigs, onHud: noop, onEnd: r => { res = r } })
   a.setBot(true)
   a.start()
   let ts = 0
   for (let i = 0; i < 60 * (maxSec || 600) && !a.isEnded(); i++) { ts += 1000 / 60; if (cb) cb(ts) }
   const d = a.debug()
-  return { win: d.phase === 'win', t: Math.round(d.total), hp: Math.round(d.hp * 100 / d.maxHp), phase: d.phase, wave: d.wave, boss: d.boss, by: d.stats.by, res }
+  return { win: d.phase === 'win', t: Math.round(d.total), hp: Math.round(d.hp * 100 / d.maxHp), phase: d.phase, wave: d.wave, boss: d.boss, by: d.stats.by, splits: d.stats.splits || 0, zhen: d.stats.zhen || 0, res }
 }
 const L = (...k) => k.map(x => ({ key: x, lv: 1 }))
 function summary (label, rs) {
@@ -39,6 +45,7 @@ function summary (label, rs) {
   const top = Object.keys(by).sort((a, b) => by[b] - by[a]).slice(0, 5).map(k => k + ' ' + Math.round(by[k] / rs.length))
   console.log(label.padEnd(26), '胜', w.length + '/' + rs.length, '用时', avg(r => r.t) + 's', '剩血', avg(r => r.hp) + '%', lose.length ? '败: ' + lose.join(', ') : '')
   console.log(''.padEnd(26), '平均受伤来源：', top.join(' · '))
+  if (process.env.SCHOOL) console.log(''.padEnd(26), '平均分剑', (rs.reduce((a, r) => a + r.splits, 0) / rs.length).toFixed(1), '次 · 布阵', (rs.reduce((a, r) => a + r.zhen, 0) / rs.length).toFixed(1), '个')
 }
 
 // 渡劫：和服务端 TRIBS 一致

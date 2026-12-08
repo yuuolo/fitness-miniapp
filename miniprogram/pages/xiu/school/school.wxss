@@ -1,0 +1,25 @@
+page { background: #15110d; }
+.page-sc { min-height: 100vh; padding: 0 32rpx calc(48rpx + env(safe-area-inset-bottom)); color: #f4ead8; box-sizing: border-box; }
+.msg { padding: 160rpx 40rpx; text-align: center; color: #b5a58c; font-size: 28rpx; }
+.head { padding: 36rpx 8rpx 24rpx; }
+.h-t { font-size: 44rpx; font-weight: bold; letter-spacing: 8rpx; color: #ffcc66; }
+.h-s { margin-top: 6rpx; font-size: 22rpx; color: #a38f6e; letter-spacing: 2rpx; }
+.flavor { margin-top: 18rpx; font-size: 26rpx; line-height: 1.75; color: #e8dcc4; }
+
+.card { margin-bottom: 24rpx; padding: 28rpx; border: 2rpx solid #2f2820; border-radius: 12rpx; background: #1d1813; }
+.card.mine { border-color: #ffcc66; background: rgba(255, 204, 102, 0.08); }
+.c-top { display: flex; align-items: baseline; gap: 16rpx; }
+.c-n { font-size: 36rpx; font-weight: bold; letter-spacing: 6rpx; color: #ffcc66; }
+.c-r { flex: 1; font-size: 22rpx; color: #a38f6e; }
+.tag { padding: 4rpx 14rpx; border-radius: 6rpx; background: #2f2820; color: #7d7468; font-size: 21rpx; }
+.tag.on { background: #ffcc66; color: #15110d; font-weight: bold; }
+.c-art { margin-top: 8rpx; font-size: 24rpx; color: #c9a35a; }
+.c-d { margin-top: 14rpx; font-size: 25rpx; line-height: 1.7; color: #d8ccb4; }
+.c-b { margin-top: 14rpx; font-size: 24rpx; color: #5fd3c0; line-height: 1.6; }
+.warn { color: #e59a4a; }
+.c-note { margin-top: 12rpx; padding: 14rpx 18rpx; border-left: 4rpx solid #8fb8e0; font-size: 24rpx; line-height: 1.6; color: #bfd8f0; background: rgba(143, 184, 224, 0.08); }
+.c-bot { display: flex; margin-top: 22rpx; }
+.sc-btn { flex: 1; padding: 20rpx 0; text-align: center; border: 2rpx solid #5fd3c0; border-radius: 8rpx; color: #5fd3c0; font-size: 28rpx; }
+.sc-btn.main { background: #5fd3c0; color: #15110d; font-weight: bold; }
+.sc-btn.off { border-color: #4a443c; color: #7d7468; }
+.sc-btn.busy { opacity: 0.5; }
