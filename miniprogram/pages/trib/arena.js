@@ -33,7 +33,7 @@ const ART_H = 512
 // 背景图里祭坛台面的位置（美术像素）
 const ARENA = { cx: 144, cy: 256, rx: 112, ry: 76 }
 const WAVE_SEC = 28
-const { createRig, dirOf, DIR_VEC } = require('./fighter')
+const { createRig, dirOf, DIR_VEC, silhouette } = require('./fighter')
 const { createOrbRenderer } = require('./orb-fx')
 // 普攻三段：时长（秒）、伤害倍率、近身范围、击退、顿帧、扇形半角、动作
 // 普攻只打身前：reach = 够得着的距离（短），arc = 扇形半角（宽，扇形里的敌人全打到）；不再打出远程拳劲
@@ -121,7 +121,7 @@ const BOSS_KIT = {
   },
   jiao: {
     range: [130, 200], walk: 0.95,
-    basic: { name: '霜息', type: 'frostSpray', wind: 0.5, cd: 1.6, dmg: 0.55 },
+    basic: { name: '霜息', type: 'frostSpray', wind: 0.5, cd: 3.6, dmg: 0.55 },   // cd 含扫射本身的 1.8 秒
     skills: [
       { key: 'breath', name: '寒潮吐息', cd: 5, wind: 0.7 },
       { key: 'pool', name: '冰封领域', cd: 7, wind: 0.6 },
@@ -187,6 +187,10 @@ const COMBO_MAX = 6
 const ICE_FREEZE = 0.3   // 玄冰锥命中冻住的几率
 const ATK_MOVE = 0.2     // 近身普攻（空手出拳 / 手持剑砍）连招时的移速比例；御剑出手时站定
 const HAND_NEAR = 40     // 御剑：怪贴到这么近（背景美术像素，算上怪的身形），就不放剑，手持着砍（手持三段够得着 52~60）
+// 玄冰蛟霜息：一次扫射多久（秒）、冰雾团初速（背景美术像素 / 秒）和减速系数（初速 / 系数 ≈ 能喷多远）
+const FROST_SWEEP_T = 1.8
+const MIST_SPEED = 380
+const MIST_DRAG = 1.1
 const ICE_FREEZE_T = 3.5 // 小怪冻住多久（首领 0.6、斗法分身 1.2 不变）
 const HEAL_BASE = 0.20   // 回春术 5 秒回多少最大生命（每级 +15%，5 级 32%）
 const COMBO_BONUS = { 3: 1.15, 6: 1.5 }
@@ -302,6 +306,14 @@ function createArena (opt) {
   const SWORD_LIGHT = { cyan: '#46e6db', gold: '#ffd25e', violet: '#bc83ff' }
   const swordLights = [SWORD_LIGHT.cyan, SWORD_LIGHT.gold, SWORD_LIGHT.violet]   // 不用 Object.values：编译成 ES5 时要的 babel helper 包里可能没有
   function rollSwordLight () { return swordLights[Math.floor(rnd() * swordLights.length)] }
+  // 剑影：剑图染成剑光色的剪影（按颜色缓存）；做不了离屏画布时返回 null，退回剑身一圈光晕
+  const SWORD_SHADOW = {}
+  function swordShadow (light) {
+    const W = light && RIGS.player && RIGS.player.weapon
+    if (!W || !W.img) return null
+    if (SWORD_SHADOW[light] === undefined) SWORD_SHADOW[light] = silhouette(W.img, opt.offscreen, light)
+    return SWORD_SHADOW[light]
+  }
   const JIAN_ON = SCHOOL === 'jian' && WTYPE === 'sword'
   P.jy = JIAN_ON && stats.jianyi ? 1 : 0
   P.jyT = P.jy ? 1e9 : 0
@@ -443,6 +455,8 @@ function createArena (opt) {
   let trialT = 0
   const ORBS = []         // 掉在地上的灵石
   const FROST = []        // 寒气池
+  const MIST = []         // 玄冰蛟喷出的冰雾团
+  const FROST_KIT = !!(BOSS_KIT[P0.boss] && BOSS_KIT[P0.boss].basic.type === 'frostSpray')
   // 法宝加成（服务端 fighterStats 给）：冷却、克制伤害作为基础值，秘境顿悟在这上面叠
   const MOD = { atk: 1, cd: stats.cdMul || 1, leech: 0, crit: Math.max(0, Math.min(40, Number(stats.critPct) || 0)) / 100, elem: stats.elemPlus || 0 }
   if (MJ) banner = { t1: P0.name || '秘境', t2: '第一层', life: 2.6 }
@@ -1235,15 +1249,18 @@ function createArena (opt) {
     if (!flyNow() || !SW.init) return
     const FW = RIGS.player.weapon
     const wk = rigK(RIGS.player) * (FW.scale || 1) * 1.15
+    // 天剑坠这一剑带剑光色：残影换成那个颜色的剑影（做不了剑影时剑身一圈该色光晕）
+    const lt = SW.mode === 'strike' && SW.cut && SW.cut.light
+    const SH = swordShadow(lt)
     const paint = (x, y, ang, alpha, add) => {
       ctx.save(); ctx.translate(x, y); ctx.rotate(ang)
-      ctx.globalAlpha = alpha
-      if (!add && SW.mode === 'strike' && SW.cut && SW.cut.light) {
-        ctx.shadowColor = SW.cut.light
+      ctx.globalAlpha = add && SH ? Math.min(1, alpha * 1.4) : alpha
+      if (!add && lt && !SH) {
+        ctx.shadowColor = lt
         ctx.shadowBlur = 7 * S
       }
-      if (add) ctx.globalCompositeOperation = 'lighter'
-      try { ctx.drawImage(FW.img, -FW.w * wk / 2, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
+      if (add && !SH) ctx.globalCompositeOperation = 'lighter'
+      try { ctx.drawImage(add && SH ? SH : FW.img, -FW.w * wk / 2, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
       ctx.restore()
     }
     // 剑弧：剑尖走过的路径连成一条渐隐的光带（外层品阶色、里层白芯），越早越淡越细
@@ -2068,6 +2085,7 @@ function createArena (opt) {
 
   function updateBullets (dt) {
     for (const e of E) if (e.spray) updateFrostSpray(e, dt)
+    updateMist(dt)
     for (let i = B.length - 1; i >= 0; i--) {
       const b = B[i]
       b.x += b.vx * dt
@@ -2816,7 +2834,8 @@ function createArena (opt) {
       return stay
     }
     if (ai.mode === 'act') return bossActing(e, ai, dt) || stay
-    if (ai.mode === 'recover') { if (ai.t > 0.45) { ai.mode = 'move'; ai.t = 0 } return stay }
+    // 霜息扫射中原地不动，喷完才收势
+    if (ai.mode === 'recover') { if (ai.t > 0.45 && !e.spray) { ai.mode = 'move'; ai.t = 0 } return stay }
     return stay
   }
   // 吟唱开始时的预警（地上的圈 / 线）
@@ -2855,44 +2874,184 @@ function createArena (opt) {
       startFrostSpray(e, aim, base, false)
     }
   }
+  // ---- 玄冰蛟的冰雾 ----
+  // 嘴的位置：蛟的序列帧里嘴大约在格子的 (59%, 39%)，朝右；图翻转（你在它左边）时嘴在左边
+  function jiaoMouth (e, flip) {
+    const sz = e.size
+    return { x: e.x + (flip ? -1 : 1) * sz * 0.09, y: e.y - sz * 0.63 }
+  }
+  // wide = 寒潮吐息（一道宽锥形冰雾，朝你喷）；否则是普攻「霜息」：
+  //   嘴里喷出一股冰雾，从场地一侧慢慢扫到另一侧（左→右或右→左，随机），扫的那条横线对着你所在的高度
   function startFrostSpray (e, aim, dmg, wide) {
-    const angle = Math.atan2(aim.y - 18 * S - (e.y - e.size * 0.35), aim.x - e.x)
-    e.spray = {
-      ux: Math.cos(angle), uy: Math.sin(angle), angle, dmg, t: 0, hit: false,
-      reach: (wide ? 320 : 264) * S, width: (wide ? (e.phase2 ? 60 : 43) : 16) * S,
-      duration: wide ? 0.95 : 0.55, length: 0
+    const flip = P.x < e.x
+    const m = jiaoMouth(e, flip)
+    const angle = Math.atan2(aim.y - 18 * S - m.y, aim.x - m.x)
+    const f = { wide, flip, dmg, t: 0, hit: false, x: m.x, y: m.y }
+    if (wide) {
+      Object.assign(f, { ux: Math.cos(angle), uy: Math.sin(angle), angle, reach: 320 * S, width: (e.phase2 ? 60 : 43) * S, duration: 0.95, length: 0 })
+    } else {
+      // 扫的那条横线：在你脚下这一高度；离嘴太近（和蛟差不多高）时往下挪，免得冰雾原地打转
+      let ly = aim.y - 18 * S
+      if (Math.abs(ly - m.y) < 70 * S) ly = m.y + 70 * S * (ly >= m.y ? 1 : -1)
+      const half = A.rx * shrink * 1.1
+      const dir = rnd() < 0.5 ? 1 : -1
+      Object.assign(f, { ly, x0: A.cx - dir * half, x1: A.cx + dir * half, dir, duration: FROST_SWEEP_T, emit: 0, angle })
     }
+    e.spray = f
+    monAct(e, 'attack')
     sfx('ice_cast')
     const C = stats2.spray || (stats2.spray = { basic: 0, breath: 0, hits: 0 })
     C[wide ? 'breath' : 'basic']++
   }
-
+  // 扫射进度：两头慢、中间快一点（缓起缓收）
+  function sweepX (f) {
+    const p = Math.min(1, f.t / f.duration)
+    const q = p * p * (3 - 2 * p)
+    return f.x0 + (f.x1 - f.x0) * q
+  }
+  function frostHitPlayer (f) {
+    if (f.hit) return
+    f.hit = true
+    stats2.spray.hits++
+    hurtPlayer(f.dmg, 'frost')
+    P.slowT = Math.max(P.slowT, 2)
+    playFx('ice_hit', P.x, P.y - 18 * S, { scale: 0.6 })
+  }
   function updateFrostSpray (e, dt) {
     const f = e.spray
     f.t += dt
-    if (e.dead || e.hp <= 0 || e.shielded || e.sleepT > 0 || e.stunT > 0 || f.t >= f.duration) {
+    if (e.dead || e.hp <= 0 || e.shielded || e.sleepT > 0 || e.stunT > 0 || e.frozenT > 0 || f.t >= f.duration) {
       e.spray = null
       return
     }
-    f.x = e.x + f.ux * e.r * 0.8
-    f.y = e.y - e.size * 0.35 + f.uy * e.r * 0.8
-    f.length = f.reach * Math.min(1, f.t / 0.32)
-    const dx = P.x - f.x
-    const dy = P.y - 18 * S - f.y
-    const along = dx * f.ux + dy * f.uy
-    const across = Math.abs(dy * f.ux - dx * f.uy)
-    if (!f.hit && along >= -P.r && along <= f.length + P.r &&
-        across <= P.r + 3 * S + f.width * Math.max(0, Math.min(1, along / f.reach))) {
-      f.hit = true
-      stats2.spray.hits++
-      hurtPlayer(f.dmg, 'frost')
-      P.slowT = Math.max(P.slowT, 2)
-      playFx('ice_hit', P.x, P.y - 18 * S, { scale: 0.6 })
+    const m = jiaoMouth(e, f.flip)
+    f.x = m.x; f.y = m.y
+    if (f.wide) {
+      f.length = f.reach * Math.min(1, f.t / 0.32)
+      const dx = P.x - f.x
+      const dy = P.y - 18 * S - f.y
+      const along = dx * f.ux + dy * f.uy
+      const across = Math.abs(dy * f.ux - dx * f.uy)
+      if (along >= -P.r && along <= f.length + P.r && across <= P.r + 3 * S + f.width * Math.max(0, Math.min(1, along / f.reach))) frostHitPlayer(f)
+      return
+    }
+    // 霜息：嘴朝扫射点喷，一团团冰雾按当时的方向飞出去（嘴一转，后面的冰雾还沿老方向飞，整股雾像水管甩出来一样弯）
+    const tx = sweepX(f)
+    f.angle = Math.atan2(f.ly - f.y, tx - f.x)
+    const ramp = Math.min(1, f.t / 0.2) * Math.min(1, (f.duration - f.t) / 0.15)
+    f.emit += dt * 90 * Math.max(0.3, ramp)
+    while (f.emit >= 1) {
+      f.emit -= 1
+      const a = f.angle + (rnd() - 0.5) * 0.12
+      const sp = MIST_SPEED * S * (0.9 + rnd() * 0.2)
+      MIST.push({ x: f.x, y: f.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, life: 0.9 + rnd() * 0.15, r0: 3 * S, r1: (13 + rnd() * 6) * S, s: f, seed: rnd() * 6.28 })
+      if (rnd() < 0.5) MIST.push({ spark: true, x: f.x, y: f.y, vx: Math.cos(a + (rnd() - 0.5) * 0.4) * sp * 1.05, vy: Math.sin(a + (rnd() - 0.5) * 0.4) * sp * 1.05, t: 0, life: 0.6 + rnd() * 0.3, s: f, seed: rnd() * 6.28 })
+    }
+  }
+  // 冰雾团：往前飞、越飞越慢、越飞越大，最后淡掉；碰到你就算霜息打中（一次喷射只算一次）
+  function updateMist (dt) {
+    const drag = Math.exp(-MIST_DRAG * dt)
+    const py = P.y - 18 * S
+    for (let i = MIST.length - 1; i >= 0; i--) {
+      const m = MIST[i]
+      m.t += dt
+      if (m.t >= m.life) { MIST.splice(i, 1); continue }
+      m.vx *= drag; m.vy *= drag
+      m.vy -= 14 * S * dt
+      m.x += m.vx * dt; m.y += m.vy * dt
+      if (m.spark || m.s.hit || m.t > m.life * 0.8 || P.invul > 0 || ended) continue
+      const r = m.r0 + (m.r1 - m.r0) * Math.min(1, m.t / m.life * 1.4)
+      if (Math.hypot(P.x - m.x, py - m.y) < r * 0.8 + P.r * 0.6) frostHitPlayer(m.s)
+    }
+  }
+  // 软边雾团贴图（离屏画一次）；没有离屏画布就画实心圆
+  let PUFF = null
+  function puffImg () {
+    if (PUFF !== null) return PUFF
+    PUFF = false
+    try {
+      const c = opt.offscreen && opt.offscreen(64, 64)
+      if (c) {
+        const g = c.getContext('2d')
+        const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+        gr.addColorStop(0, 'rgba(244,254,255,1)')
+        gr.addColorStop(0.4, 'rgba(196,238,255,0.75)')
+        gr.addColorStop(1, 'rgba(150,215,250,0)')
+        g.fillStyle = gr
+        g.fillRect(0, 0, 64, 64)
+        PUFF = c
+      }
+    } catch (er) { PUFF = false }
+    return PUFF
+  }
+  function drawMist () {
+    if (!MIST.length) return
+    ctx.save()
+    // 冰雾的芯：同一股里挨着的两团连成一条带子（越新越亮越细），看着是一股连续的气流
+    ctx.lineCap = 'round'
+    let prev = null
+    for (const m of MIST) {
+      if (m.spark) continue
+      const p = m.t / m.life
+      if (prev && prev.s === m.s && p < 0.55 && Math.hypot(prev.x - m.x, prev.y - m.y) < 30 * S) {
+        const r = m.r0 + (m.r1 - m.r0) * Math.min(1, p * 1.4)
+        ctx.globalAlpha = 0.4 * (1 - p / 0.55)
+        ctx.strokeStyle = 'rgb(225,250,255)'
+        ctx.lineWidth = r * 0.8
+        ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(m.x, m.y); ctx.stroke()
+      }
+      prev = m
+    }
+    // 一团团翻滚的雾（软边雾团贴图，比判定圈画大一圈），边上随时间鼓一鼓；刚喷出时几乎立刻显出来，看着是从嘴里出来的
+    const PF = puffImg()
+    for (const m of MIST) {
+      if (m.spark) continue
+      const p = m.t / m.life
+      const r = (m.r0 + (m.r1 - m.r0) * Math.min(1, p * 1.4)) * 1.5 * (1 + 0.12 * Math.sin(m.seed + m.t * 14))
+      const a = p < 0.04 ? p / 0.04 : (1 - p) / 0.96
+      if (PF) {
+        ctx.globalAlpha = 0.5 * a
+        ctx.drawImage(PF, m.x - r, m.y - r, r * 2, r * 2)
+      } else {
+        ctx.globalAlpha = 0.3 * a
+        ctx.fillStyle = 'rgb(190,236,255)'
+        ctx.beginPath(); ctx.arc(m.x, m.y, r * 0.7, 0, Math.PI * 2); ctx.fill()
+      }
+    }
+    // 冰晶碎光：小方块一闪一闪
+    for (const m of MIST) {
+      if (!m.spark) continue
+      const p = m.t / m.life
+      ctx.globalAlpha = (1 - p) * (0.6 + 0.4 * Math.sin(m.seed + m.t * 30))
+      ctx.fillStyle = '#ffffff'
+      const z = (p < 0.5 ? 2 : 1.4) * S
+      ctx.fillRect(m.x - z / 2, m.y - z / 2, z, z)
+    }
+    ctx.restore()
+  }
+  // 嘴边：蓄力时一团冷光越聚越亮，喷的时候嘴前一团亮雾
+  function drawMouthGlow (e) {
+    const f = e.spray
+    const winding = !f && e.ai && e.ai.mode === 'wind'
+    if (!f && !winding) return
+    const m = f ? { x: f.x, y: f.y } : jiaoMouth(e, P.x < e.x)
+    const k = f ? 1 : Math.min(1, e.ai.t / 0.5)
+    glow(m.x, m.y, (8 + 10 * k) * S, '200,240,255', 0.25 + 0.35 * k)
+    if (winding) {
+      // 往嘴里吸的冷气：几颗小光点往嘴收
+      ctx.save(); ctx.fillStyle = '#e8fbff'
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.047 + total * 2
+        const d = (1 - ((total * 2.2 + i * 0.17) % 1)) * 26 * S
+        ctx.globalAlpha = 0.8 * k
+        ctx.fillRect(m.x + Math.cos(a) * d - S, m.y + Math.sin(a) * d * 0.7 - S, 2 * S, 2 * S)
+      }
+      ctx.restore()
     }
   }
 
   function drawFrostSpray (f) {
-    if (!f.length) return
+    if (!f.wide || !f.length) return
     ctx.save()
     ctx.translate(f.x, f.y)
     ctx.rotate(f.angle)
@@ -3655,6 +3814,8 @@ function createArena (opt) {
     if (clone && !clone.dead) { drawCombo(clone); if (clone.shout) drawShout(clone) }
     drawEmote()
     for (const e of E) if (e.spray) drawFrostSpray(e.spray)
+    drawMist()
+    if (boss && !boss.dead && FROST_KIT) drawMouthGlow(boss)
     // 弹道
     for (const b of B) {
       const FW = b.flysword && RIGS.player && RIGS.player.weapon
@@ -3664,13 +3825,22 @@ function createArena (opt) {
         const ang2 = Math.atan2(b.vy, b.vx)
         ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(ang2)
         ctx.globalAlpha = Math.min(1, b.life * 4)
-        ctx.globalCompositeOperation = 'lighter'
-        for (let g = 3; g >= 1; g--) {
-          ctx.globalAlpha = Math.min(1, b.life * 4) * (0.34 - g * 0.08)
-          try { ctx.drawImage(FW.img, -FW.w * wk / 2 - g * 9 * S, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
+        // 天剑坠的三柄剑：身后拖一串该颜色的剑影；普通分剑拖三道加亮残影
+        const SH = swordShadow(b.light)
+        if (SH) {
+          for (let g = 4; g >= 1; g--) {
+            ctx.globalAlpha = Math.min(1, b.life * 4) * (0.64 - g * 0.12)
+            try { ctx.drawImage(SH, -FW.w * wk / 2 - g * 12 * S, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
+          }
+        } else {
+          ctx.globalCompositeOperation = 'lighter'
+          for (let g = 3; g >= 1; g--) {
+            ctx.globalAlpha = Math.min(1, b.life * 4) * (0.34 - g * 0.08)
+            try { ctx.drawImage(FW.img, -FW.w * wk / 2 - g * 9 * S, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
+          }
+          ctx.globalCompositeOperation = 'source-over'
+          if (b.light) { ctx.shadowColor = b.light; ctx.shadowBlur = 7 * S }
         }
-        ctx.globalCompositeOperation = 'source-over'
-        if (b.light) { ctx.shadowColor = b.light; ctx.shadowBlur = 7 * S }
         ctx.globalAlpha = Math.min(1, b.life * 4)
         try { ctx.drawImage(FW.img, -FW.w * wk / 2, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
         ctx.restore()
@@ -4108,7 +4278,7 @@ function createArena (opt) {
       const L = P.lean
       const lean = L ? L.dir * L.amp * Math.sin(Math.min(1, L.t / L.dur) * Math.PI) * Math.pow(1 - Math.min(1, L.t / L.dur), 0.5) : 0
       if (lean) { ctx.save(); ctx.translate(P.x, P.y + 2 * S); ctx.rotate(lean); ctx.translate(-P.x, -(P.y + 2 * S)) }
-      P.rig.draw(ctx, P.x, P.y + 2 * S, rigK(RIGS.player), { white: P.hurtFlash > 0.12 ? 0.6 : (blink ? 0.25 : 0), noWeapon: flyNow(), weaponLight: P.act && P.act.light })
+      P.rig.draw(ctx, P.x, P.y + 2 * S, rigK(RIGS.player), { white: P.hurtFlash > 0.12 ? 0.6 : (blink ? 0.25 : 0), noWeapon: flyNow(), weaponShadow: swordShadow(P.act && P.act.light), weaponLight: P.act && P.act.light && !swordShadow(P.act.light) ? P.act.light : null })
       if (lean) ctx.restore()
     } else if (!blink && !drawImg(IMG.player, P.x - w / 2, P.y - h + bob, w, h, P.face < 0)) {
       ellipse(P.x, P.y - h * 0.5, w * 0.35, h * 0.45, '#d9c7a3', '#2a1c08', 2)
@@ -4238,7 +4408,7 @@ function createArena (opt) {
     if (e.kind === 'node') { drawNode(e); return }
     if (e.kind === 'clone') { drawClone(e); return }
     const img = e.boss ? IMG.boss : (IMG['m_' + e.kind] || IMG.minion)
-    const flip = P.x < e.x
+    const flip = e.spray ? e.spray.flip : P.x < e.x   // 冰雾喷着时不转身（嘴不跳）
     if (e.boss && e.lunge && e.lunge.t < e.lunge.wind && P0.boss === 'zhuwang') {
       // 蛮牛冲蓄力：后蹄刨地扬起尘土，鼻孔喷气（不画线，看它朝哪边刨）
       if (rnd() < 0.5) {
@@ -4460,6 +4630,7 @@ function createArena (opt) {
       if (cmd === 'push') { for (const o of E) { if (o.dead) continue; const l = dist(P, o) || 1; o.x = P.x + (o.x - P.x) / l * arg * S; o.y = P.y + (o.y - P.y) / l * arg * S; o.spd = 0; o.stunT = 99 } }
       if (cmd === 'p') return { x: P.x, y: P.y, act: P.act && P.act.kind, combo: P.combo, shown: P.shownCombo || 0, near: (() => { const e = nearestEnemy(); return e ? Math.round(dist(P, e) / S) : -1 })(), emote: P.emote && P.emote.k, lean: !!P.lean }
       if (cmd === 'hurt') { P.invul = 0; hurtPlayer(P.maxHp * 0.03, 'bullet'); if (arg) knockPlayer(P.x + 20 * S, P.y, arg, arg >= 60 ? 0.3 : 0) }
+      if (cmd === 'jy') { P.jy = JIAN_MAX; P.jyT = 1e9; return P.jy }
       if (cmd === 'sw') return SW.mode + (SW.tgt ? ':' + Math.round(dist(P, SW.tgt) / S) : '')
       return { floor, phase, boss: boss && { hp: boss.hp, shielded: !!boss.shielded, ai: boss.ai && boss.ai.mode, jump: boss.ai && boss.ai.jump && boss.ai.jump.ph }, elites: E.filter(o => o.elite && !o.dead).map(o => o.ai && o.ai.mode) }
     },
@@ -4476,7 +4647,7 @@ function createArena (opt) {
     isEnded () { return ended },
     // 自测：卡住时看场上状态
     _dbg () { return { phase, floor, boss: boss && { hp: Math.round(boss.hp), shielded: boss.shielded, mode: boss.ai && boss.ai.mode, x: Math.round(boss.x), y: Math.round(boss.y), dead: boss.dead }, nodes: E.filter(e => e.kind === 'node' && !e.dead).map(e => [Math.round(e.x), Math.round(e.y), Math.round(e.hp)]), enemies: E.filter(e => !e.dead).length, P: [Math.round(P.x), Math.round(P.y)] } },
-    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, fly: E.filter(e => e.fly).length, lean: boss ? (boss.lean || 0) : 0, icy: E.filter(e => e.frozenT > 0 && !e.boss).length, shards: FX.filter(f => f.k === 'shard').length, corpses: FX.filter(f => f.k === 'corpse').length, px: P.x, py: P.y, act: P.act ? P.act.kind : '', actHand: !!(P.act && P.act.hand), hand: !!P.hand, sw: SW.mode, spray: boss && boss.spray ? { t: boss.spray.t, wide: boss.spray.duration > 0.6, len: boss.spray.length } : null, stats: stats2 } }
+    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, fly: E.filter(e => e.fly).length, lean: boss ? (boss.lean || 0) : 0, icy: E.filter(e => e.frozenT > 0 && !e.boss).length, shards: FX.filter(f => f.k === 'shard').length, corpses: FX.filter(f => f.k === 'corpse').length, px: P.x, py: P.y, act: P.act ? P.act.kind : '', actHand: !!(P.act && P.act.hand), hand: !!P.hand, sw: SW.mode, spray: boss && boss.spray ? { t: boss.spray.t, wide: !!boss.spray.wide, len: boss.spray.length || 0, ang: boss.spray.angle, flip: boss.spray.flip } : null, mist: MIST.length, lightB: B.filter(b => b.light).length, cutLight: SW.mode === 'strike' && SW.cut ? SW.cut.light || '' : '', handLight: P.act && P.act.light || '', stats: stats2 } }
   }
 }
 

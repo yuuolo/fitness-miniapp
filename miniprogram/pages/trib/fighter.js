@@ -24,7 +24,8 @@ const SWINGS = { slash: 1, stab: 1, rising: 1, jab: 1, cross: 1, upper: 1 }
 const SHADOW = { squash: 0.32, skew: -0.55, alpha: 0.34 }
 
 /** 一张图的纯黑剪影（离屏 canvas），做影子用；不支持离屏 canvas 时返回 null */
-function silhouette (img, mk) {
+// color：剪影填什么色（默认黑，做影子；天剑坠的三色剑影用剑光色）
+function silhouette (img, mk, color) {
   if (!img || !mk) return null
   try {
     const w = img.width
@@ -35,7 +36,7 @@ function silhouette (img, mk) {
     g.clearRect(0, 0, w, h)
     g.drawImage(img, 0, 0)
     g.globalCompositeOperation = 'source-in'
-    g.fillStyle = '#000'
+    g.fillStyle = color || '#000'
     g.fillRect(0, 0, w, h)
     return c
   } catch (e) {
@@ -139,12 +140,14 @@ function createRig (pack) {
       const paintWeapon = (h, alpha) => {
         h = h || hd2
         ctx.save()
-        if (alpha !== undefined) { ctx.globalAlpha = alpha; ctx.globalCompositeOperation = 'lighter' }
+        // 残影：平时是加亮的剑；带剑光色（天剑坠）时是那个颜色的剑影
+        const SH = alpha !== undefined && o.weaponShadow
+        if (alpha !== undefined) { ctx.globalAlpha = SH ? Math.min(1, alpha * 2) : alpha; if (!SH) ctx.globalCompositeOperation = 'lighter' }
         ctx.translate(dx + h[0] * k, dy + h[1] * k)
         ctx.rotate(h[2])
         const wk = k * (W.scale || 1)
         if (o.weaponLight && alpha === undefined) { ctx.shadowColor = o.weaponLight; ctx.shadowBlur = 7 * k }
-        ctx.drawImage(W.img, -W.grip[0] * wk, -W.grip[1] * wk, W.w * wk, W.h * wk)
+        ctx.drawImage(SH || W.img, -W.grip[0] * wk, -W.grip[1] * wk, W.w * wk, W.h * wk)
         ctx.restore()
       }
       // 剑的残影：出招时把前两帧之间的几个位置叠上去（越早越淡），挥剑就有一道弧光
