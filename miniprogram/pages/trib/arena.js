@@ -1506,16 +1506,27 @@ function createArena (opt) {
     const lw = 4 * S
     // 平时居中悬在头顶；贴近左右边时只往里挪到整句（含描边）露出来，再留一点边
     // 宽度按这一帧的字号现量，乘上镜头冲击的缩放；震屏 / 镜头位移在 screenX / worldX 里算
+    // 量字：有实际字形边界（actualBoundingBox）就用它，没有退回排版宽度；两边各加半个描边宽
     const m = ctx.measureText && ctx.measureText(sh.s)
-    const half = (((m && m.width) || fs * sh.s.length) + lw) / 2 * VIEW.z
-    const lo = SHOUT_PAD + half
-    const hi = W - SHOUT_PAD - half
+    const adv = (m && m.width) || fs * sh.s.length
+    const inkL = (m && m.actualBoundingBoxLeft > 0 ? m.actualBoundingBoxLeft : adv / 2) + lw / 2
+    const inkR = (m && m.actualBoundingBoxRight > 0 ? m.actualBoundingBoxRight : adv / 2) + lw / 2
+    // 超窄屏：这一帧整句（含描边、乘镜头缩放）比屏幕可用宽度还宽，才整体等比缩小到两边各留 SHOUT_PAD；放得下就是原字号
+    const full = (inkL + inkR) * VIEW.z
+    const avail = W - SHOUT_PAD * 2
+    const k = full > avail ? avail / full : 1
+    const sl = inkL * VIEW.z * k   // 字的锚点（中心）到左 / 右墨迹边的屏幕距离
+    const sr = inkR * VIEW.z * k
+    const lo = SHOUT_PAD + sl
+    const hi = W - SHOUT_PAD - sr
     const c0 = screenX(P.x)
-    const c1 = lo > hi ? W / 2 : Math.max(lo, Math.min(hi, c0))
+    const c1 = lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, c0))
     const x = c1 === c0 ? P.x : worldX(c1)
-    SHOUT_BOX.l = c1 - half; SHOUT_BOX.r = c1 + half; SHOUT_BOX.c0 = c0; SHOUT_BOX.fs = fs; SHOUT_BOX.z = VIEW.z; SHOUT_BOX.t = sh.t
-    ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(20,12,6,0.85)'; ctx.strokeText(sh.s, x, y)
-    ctx.fillStyle = sh.c; ctx.fillText(sh.s, x, y)
+    SHOUT_BOX.l = c1 - sl; SHOUT_BOX.r = c1 + sr; SHOUT_BOX.c0 = c0; SHOUT_BOX.fs = fs; SHOUT_BOX.z = VIEW.z; SHOUT_BOX.t = sh.t; SHOUT_BOX.k = k
+    // 以字的中心为轴缩放：字形和描边一起等比缩，位置不变
+    ctx.translate(x, y); if (k < 1) ctx.scale(k, k)
+    ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(20,12,6,0.85)'; ctx.strokeText(sh.s, 0, 0)   // 圆角描边：笔画尖角不往外刺
+    ctx.fillStyle = sh.c; ctx.fillText(sh.s, 0, 0)
     ctx.restore()
   }
   // 连击第 3 / 6 下的额外效果（在 (x, y) 炸开）：
@@ -3450,19 +3461,20 @@ function createArena (opt) {
     ctx.fillRect(0, 0, W, H)
     ctx.save()
     // VIEW：这一帧世界坐标 → 屏幕的换算（震屏 + 镜头冲击 + 镜头位置），贴边的字按它往里挪
-    VIEW.sx = 0; VIEW.z = 1; VIEW.kx = 0
+    VIEW.sx = 0; VIEW.sy = 0; VIEW.z = 1; VIEW.kx = 0; VIEW.ky = 0
     if (shake > 0) {
       VIEW.sx = (rnd() - 0.5) * 6 * S * shake * 4
-      ctx.translate(VIEW.sx, (rnd() - 0.5) * 6 * S * shake * 4)
+      VIEW.sy = (rnd() - 0.5) * 6 * S * shake * 4
+      ctx.translate(VIEW.sx, VIEW.sy)
     }
     // 镜头冲击：以屏幕中间为轴推近一点 + 顺着打击方向顶一下
     if (camKick.zoom > 0.001 || Math.abs(camKick.kx) + Math.abs(camKick.ky) > 0.3) {
       const z = 1 + camKick.zoom
-      VIEW.z = z; VIEW.kx = camKick.kx
+      VIEW.z = z; VIEW.kx = camKick.kx; VIEW.ky = camKick.ky
       ctx.translate(W / 2 + camKick.kx, H * 0.55 + camKick.ky); ctx.scale(z, z); ctx.translate(-W / 2, -H * 0.55)
     }
     // 镜头：以下都在世界坐标里画
-    VIEW.cx = Math.round(cam.x)
+    VIEW.cx = Math.round(cam.x); VIEW.cy = Math.round(cam.y)
     ctx.translate(-Math.round(cam.x), -Math.round(cam.y))
     drawLayers(false)
     // 有分层图：画抠好的地面层（远景 / 中景从天空和浮岛下面透出来）；没有就整张背景
@@ -4312,7 +4324,16 @@ function createArena (opt) {
       }
       if (cmd === 'cast') { CD[arg] = 0; cast(arg) }
       if (cmd === 'place') { P.x = arg.x * WW; if (arg.y != null) P.y = arg.y * WH; if (!arg.raw) clampToArena(P, P.r); updateCam(0, true); if (arg.raw) { cam.x = arg.camx != null ? arg.camx : cam.x } return { x: P.x, W, WW, S, camx: cam.x } }
-      if (cmd === 'shout') { shout(arg.s, '#bfe8ff', true); P.shout.t = arg.t || 0; if (arg.shake != null) shake = arg.shake; if (arg.zoom != null) { camKick.zoom = arg.zoom; camKick.kx = arg.kx || 0 } render(); return Object.assign({}, SHOUT_BOX, { W }) }
+      if (cmd === 'shout') { shout(arg.s, '#bfe8ff', true); P.shout.t = arg.t || 0; if (arg.shake != null) shake = arg.shake; if (arg.zoom != null) { camKick.zoom = arg.zoom; camKick.kx = arg.kx || 0 } render()
+        return Object.assign({}, SHOUT_BOX, { W, sx: VIEW.sx }) }
+      // ink：不重算这一帧，清空画布后用上一帧同样的换算只重画喊招字（验证字实际落到哪些像素）
+      if (cmd === 'ink') {
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H); ctx.save()
+        ctx.translate(VIEW.sx, VIEW.sy)
+        if (VIEW.z !== 1 || VIEW.kx || VIEW.ky) { ctx.translate(W / 2 + VIEW.kx, H * 0.55 + VIEW.ky); ctx.scale(VIEW.z, VIEW.z); ctx.translate(-W / 2, -H * 0.55) }
+        ctx.translate(-VIEW.cx, -VIEW.cy); drawShout(); ctx.restore()
+        return Object.assign({}, SHOUT_BOX, { W, sx: VIEW.sx })
+      }
       if (cmd === 'cut') return SW.mode === 'strike' && SW.cut ? { k: SW.cut.k, n: SW.cut.n, p: SW.cut.t / SW.cut.dur, combo: P.combo } : null
       if (cmd === 'clone') return clone ? Object.assign({ mode: clone.mode, hp: Math.round(clone.hp * 100 / clone.maxHp), php: Math.round(P.hp * 100 / P.maxHp) }, clone.st, clone.st ? { kite: +clone.st.kite.toFixed(1), press: +clone.st.press.toFixed(1), recover: +clone.st.recover.toFixed(1) } : {}) : null
       if (cmd === 'frozen') return E.filter(o => !o.dead && o.frozenT > 0).length
