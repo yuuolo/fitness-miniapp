@@ -214,6 +214,25 @@ def main(src, out):
                     print('skip (missing directions):', body, of, an)
                     continue
                 frames_all[(of, an)] = [p[:n] for p in per]
+        # 模板动作和站姿是 88px 画布，skeleton-v3 动作（施法、剑招、倒地、女修跑 / 直拳 / 上勾拳）是 128px 画布，
+        # 人物都在画布正中。以前按左上角叠，128 那些动作整个人往右下偏 20px，一换动作人就「退一步」。
+        # 统一补成最大画布、居中对齐；skel_char.py 的手腕坐标是按 88 缩放的，按原画布宽度换算后再加上补边
+        side = max(max(a.shape[0], a.shape[1]) for per in frames_all.values() for p in per for a in p)
+        side = max(side, max(max(a.shape[:2]) for r in rots.values() for a in r.values()))
+
+        def center(a):
+            h, w = a.shape[:2]
+            if h == side and w == side:
+                return a
+            big = np.zeros((side, side, 4), dtype=a.dtype)
+            oy, ox = (side - h) // 2, (side - w) // 2
+            big[oy:oy + h, ox:ox + w] = a
+            return big
+        src_w = {k: per[0][0].shape[1] for k, per in frames_all.items()}
+        for k, per in frames_all.items():
+            frames_all[k] = [[center(a) for a in p] for p in per]
+        for of in rots:
+            rots[of] = {d: center(a) for d, a in rots[of].items()}
         # 所有动作、所有方向共用一个格子：取不透明区域的并集
         x0 = y0 = 10 ** 6
         x1 = y1 = -1
@@ -291,6 +310,10 @@ def main(src, out):
             hp = os.path.join(bdir, body, of, 'hand', an + '.json')
             if os.path.exists(hp):
                 hj = json.load(open(hp))
+                hs = src_w[(of, an)] / 88.0
+                hp0 = (side - src_w[(of, an)]) // 2
+                hj = {d: [[v[0] * hs + hp0, v[1] * hs + hp0, v[2] * hs + hp0, v[3] * hs + hp0, v[4]] if v else None for v in vs]
+                      for d, vs in hj.items()}
                 hand = []
                 for d in DIRS:
                     vs = [(hj.get(d) or [])[i] if i < len(hj.get(d) or []) else None for i in range(n)]
