@@ -575,7 +575,8 @@ Page({
   loadMon(canvas, params) {
     if (params.mode === 'duel') return Promise.resolve({})
     const base = api.base()
-    const want = [params.boss]
+    // <首领>_q：首领的另一套姿势图（赤鬃猪王四蹄着地的蓄力 / 冲锋），帧比站姿宽，单独一张
+    const want = [params.boss, params.boss && params.boss + '_q']
     if (params.mode === 'mijing') (params.minionKinds || []).forEach(k => want.push(k === 'lazy' ? 'minion' : k))
     else want.push('minion')
     return this.getJson('/xiu/mon/mon.json', d => !!d.mon).then(m => {

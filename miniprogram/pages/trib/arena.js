@@ -329,6 +329,8 @@ function createArena (opt) {
   // 场景灯光用哪一套：按背景图判断
   const ARTBG = String((P0.art && P0.art.bg) || '')
   const SCENE = /lingu/.test(ARTBG) ? 'lingu' : (/hantan/.test(ARTBG) ? 'hantan' : (/duel/.test(ARTBG) || P0.mode === 'duel' ? 'duel' : 'trib'))
+  // 后山灵谷首领赤鬃猪王：獠牙挑 / 蛮牛冲 / 撼山跺 有自己的动作和画面（zwPose、quakeCracks），其它首领不受影响
+  const ZW = P0.boss === 'zhuwang'
   // ---- 怪物动作 ----
   const MON = opt.mon || {}
   function monOf (e) {
@@ -342,6 +344,101 @@ function createArena (opt) {
     if (!M || !M.anims[name]) return
     if (name === 'hurt' && e.ma && e.ma.name === 'attack' && e.ma.t < M.anims.attack.n * M.anims.attack.ms / 1000) return
     e.ma = { name, t: 0 }
+  }
+  // ---- 赤鬃猪王的专属动作 ----
+  // 四蹄着地的姿势图（zhuwang_q：160×128，比站姿宽；stomp 原地跺脚、gallop 狂奔，都是朝右画的）
+  function QM () { const q = MON.zhuwang_q; return q && q.img ? q : null }
+  // 四只脚在图上的位置（朝右，按身高 sz 算）：近侧前、远侧前、近侧后、远侧后 —— 蓄力时按这个顺序依次跺
+  const ZW_FEET = [[0.34, 1], [0.09, -3], [-0.41, 1], [-0.16, -3]]
+  const ZW_LIFT = 0.05      // 四蹄图的脚底离图底还有一点，往下挪这么多才踩到地
+  function puffAt (x, y, n, k) {
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * Math.PI * 2
+      FX.push({ k: 'dust', x: x + Math.cos(a) * 10 * S, y: y + Math.sin(a) * 4 * S, vx: Math.cos(a) * (25 + rnd() * 25) * S * k, vy: -(6 + rnd() * 10) * S, t: 0, life: 0.4, r: (3 + rnd() * 2.5) * S * k })
+    }
+  }
+  function zwFootDust (e, foot, back, n) {
+    const q = e.quad
+    const sz = e.size
+    const fx = e.x + q.dir * foot[0] * sz
+    const fy = e.y + foot[1] * S
+    for (let i = 0; i < n; i++) {
+      // back：只往身后扬（冲锋时）；否则往两边溅一小撮（原地跺脚）
+      const vx = back ? -q.dir * (40 + rnd() * 45) * S : (rnd() - 0.5) * 60 * S
+      FX.push({ k: 'dust', x: fx + (rnd() - 0.5) * 4 * S, y: fy, vx, vy: -(8 + rnd() * 16) * S, t: 0, life: back ? 0.42 : 0.36, r: (2.4 + rnd() * 2) * S })
+    }
+  }
+  function zwQuadUpdate (e, dt) {
+    const q = e.quad
+    q.t += dt
+    if (q.jolt > 0) q.jolt -= dt
+    if (q.ram > 0) q.ram -= dt
+    const L = e.lunge
+    if (q.ph === 'stomp') {
+      if (!L) { e.quad = null; return }
+      if (Math.abs(P.x - e.x) > 4 * S) q.dir = P.x < e.x ? -1 : 1
+      // 依次跺四只脚：每一脚身子一沉、落点扬一小撮土
+      if (q.t >= 0.16 + q.n * 0.24) { zwFootDust(e, ZW_FEET[q.n % 4], false, 3); q.jolt = 0.08; q.n++ }
+      // 鼻孔短促喷两团白气
+      if (q.t >= 0.3 + q.sn * 0.55) {
+        q.sn++
+        const nx = e.x + q.dir * 0.47 * e.size
+        const ny = e.y - (0.34 - ZW_LIFT) * e.size
+        for (let i = 0; i < 2; i++) FX.push({ k: 'snort', x: nx, y: ny + i * 2 * S, vx: q.dir * (30 + rnd() * 18) * S, vy: (5 + rnd() * 8) * S, s: 2.4 * S, t: 0, life: 0.32 })
+      }
+      if (L.t >= L.wind) { q.ph = 'run'; q.t = 0; q.dir = L.x < e.x ? -1 : (L.x > e.x ? 1 : q.dir); q.ux = L.x - e.x; q.uy = L.y - e.y }
+    } else if (q.ph === 'run') {
+      // 狂奔：哪只蹄子刚踩地，土就从哪只蹄下往后扬
+      const fr = Math.floor(q.t / 0.055) % 8
+      if (fr !== q.lf) {
+        q.lf = fr
+        if (fr === 5) { zwFootDust(e, ZW_FEET[0], true, 2); zwFootDust(e, ZW_FEET[1], true, 1) }
+        if (fr === 0) { zwFootDust(e, ZW_FEET[2], true, 2); zwFootDust(e, ZW_FEET[3], true, 1) }
+      }
+      if (!L) { q.ph = 'stop'; q.t = 0; zwFootDust(e, ZW_FEET[0], true, 2) }
+    } else if (q.ph === 'stop') {
+      // 收住：前蹄一撑，站起来（弹一下）
+      if (q.t >= 0.16) { e.quad = null; e.sqT = SQ_DUR; e.sqA = 0.08 }
+    }
+  }
+  // 当前该画哪张图、哪一帧、怎么挪：{ sheet, an, f, flip, dx, dy, rot, sx, sy }；不归这里管就返回 null
+  function zwPose (e) {
+    const sz = e.size
+    const q = e.quad
+    const Q = QM()
+    if (q && Q) {
+      const o = { sheet: Q, an: 'stomp', f: 0, flip: q.dir < 0, dx: 0, dy: ZW_LIFT * sz, rot: 0, sx: 1.02, sy: 0.97 }
+      if (q.ph === 'stomp') {
+        o.f = Math.floor(q.t / 0.09) % 8
+        if (q.t < 0.14) { const k = q.t / 0.14; o.sy = 0.84 + 0.13 * k; o.sx = 1.1 - 0.08 * k }   // 刚趴下：一压
+        if (q.jolt > 0) o.dy += 2.2 * S * Math.sin(Math.PI * q.jolt / 0.08)
+        // 低着头冲你（上下方向的偏一点点，看得出要往哪冲）
+        o.rot = Math.max(-0.12, Math.min(0.12, Math.atan2(P.y - e.y, Math.abs(P.x - e.x) + 30 * S) * 0.35))
+      } else {
+        o.an = 'gallop'
+        o.f = q.ph === 'run' ? Math.floor(q.t / 0.055) % 8 : 6
+        // 肩背随步子起伏：腾空那几帧高一点
+        const st = (q.t / 0.44) % 1
+        o.dy -= Math.abs(Math.sin(st * Math.PI * 2)) * 3 * S
+        o.rot = Math.sin(st * Math.PI * 2) * 0.035
+        o.sx = 1; o.sy = 1
+        if (q.ux !== undefined) o.rot += Math.max(-0.25, Math.min(0.25, Math.atan2(q.uy, Math.abs(q.ux) + 1) * 0.5))
+      }
+      if (q.ram > 0) { const k = Math.sin(Math.PI * (1 - q.ram / 0.2)); o.dx += q.dir * 9 * S * k; o.rot += 0.07 * k }
+      return o
+    }
+    const M = monOf(e)
+    if (e.tusk && M && M.anims.tusk) {
+      // 獠牙挑：起手前 80% 压低、低头亮牙（0 → 5 帧）；最后 20% 蹬直仰头（6、7）；到点（伤害那一帧）在最高处；挑完回站
+      const T = e.tusk
+      const o = { sheet: M, an: 'tusk', f: 0, flip: P.x < e.x, dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 }
+      if (T.rel < 0) {
+        const p = Math.min(1, e.ai.t / BOSS_KIT.zhuwang.basic.wind)
+        if (p < 0.8) { const k = 1 - (1 - p / 0.8) * (1 - p / 0.8); o.f = Math.min(5, Math.floor(k * 6)); o.sy = 1 - 0.04 * k; o.sx = 1 + 0.03 * k } else { const k = (p - 0.8) / 0.2; o.f = k < 0.5 ? 6 : 7; o.sy = 0.96 + 0.11 * k; o.sx = 1.03 - 0.05 * k; o.dy = -5 * S * k }
+      } else if (T.rel < 0.1) { const k = T.rel / 0.1; o.f = 7; o.sy = 1.07 - 0.07 * k; o.sx = 0.98 + 0.02 * k; o.dy = -5 * S * (1 - k) } else o.f = 8
+      return o
+    }
+    return null
   }
   // ---- 序列帧特效 ----
   const VFX = opt.fx || {}
@@ -636,7 +733,7 @@ function createArena (opt) {
   function flyCorpse (e, ux, uy, d, top, how) {
     if (e.corpse) return
     e.corpse = true
-    const g = Object.assign({}, e, { ghost: true, dead: false, frozenT: 0, icyS: null, icy: false, shout: null, ai: null, lunge: null, charge: null, ma: null, elite: false, eshield: 0, slowT: 0, rootT: 0, stunT: 0, flash: 0.12, white: 0.12, fade: 1, hop: 0, lean: 0 })
+    const g = Object.assign({}, e, { ghost: true, dead: false, frozenT: 0, icyS: null, icy: false, shout: null, ai: null, lunge: null, charge: null, ma: null, quad: null, tusk: null, elite: false, eshield: 0, slowT: 0, rootT: 0, stunT: 0, flash: 0.12, white: 0.12, fade: 1, hop: 0, lean: 0 })
     const k = 1.25   // 死了飞得比活着远一点
     FX.push({ k: 'corpse', g, t: 0, life: 0.55, x0: e.x, y0: e.y, x1: e.x + ux * d * k, y1: e.y + uy * d * k * 0.85, top: top * 1.2, dir: ux >= 0 ? 1 : -1, poof: !!e.poofLater, size: e.size })
     stats2.corpse = stats2.corpse || { direct: 0, splash: 0 }
@@ -2055,6 +2152,11 @@ function createArena (opt) {
       if ((e.charge && !e.wasCharge) || (e.lunge && !e.wasLunge)) monAct(e, 'attack')
       e.wasCharge = !!e.charge
       e.wasLunge = !!e.lunge
+      if (e.tusk) {
+        // 獠牙挑：起手被打断就收；挑完 0.35 秒回站姿
+        if (e.tusk.rel >= 0) { e.tusk.rel += dt; if (e.tusk.rel > 0.35) e.tusk = null } else if (!(e.ai && e.ai.mode === 'wind')) e.tusk = null
+      }
+      if (e.quad) zwQuadUpdate(e, dt)
       // 木人桩：钉在地上，只晃（受击晃动在 dummyHit 里起）
       if (e.kind === 'dummy') { e.kbT = 0; if (e.wobT > 0) e.wobT -= dt; continue }
       // 挨了重拳：被打退一小段，短暂僵直
@@ -2143,6 +2245,7 @@ function createArena (opt) {
         monAct(e, 'attack')
         // 首领撞到人：把人狠狠弹开、僵直一下，冲撞到此为止
         if (e.boss) {
+          if (e.quad && e.lunge) e.quad.ram = 0.2   // 猪王冲撞撞中：肩往前一顶，和人被撞开同一帧
           knockPlayer(e.x, e.y, e.lunge ? 90 : 70, 0.18)
           e.lunge = null
         } else if (MJ && e.elite) {
@@ -2895,7 +2998,8 @@ function createArena (opt) {
         ai.mode = 'wind'
         ai.t = 0
         ai.aim = { x: P.x, y: P.y }
-        monAct(e, 'attack')
+        // 猪王獠牙挑：起手压低、低头亮牙，到点猛地仰头（tusk 动作由 zwPose 按起手进度放）
+        if (ZW && monOf(e) && monOf(e).anims.tusk) { e.tusk = { rel: -1 }; e.ma = null } else monAct(e, 'attack')
         return stay
       }
       // 走位：太远靠近，太近拉开，合适就绕着你转
@@ -2934,6 +3038,8 @@ function createArena (opt) {
       e.ai.jump = { ph: 'crouch', t: 0, x0: e.x, y0: e.y }
     } else if (sk.key === 'charge') {
       e.lunge = { x: P.x, y: P.y, wind: sk.wind, t: 0, far: true }
+      // 猪王蛮牛冲：双拳砸地趴成四蹄着地，原地依次跺脚，然后狂奔（画面见 zwQuadUpdate / zwPose）
+      if (ZW && QM()) { e.quad = { ph: 'stomp', t: 0, n: 0, sn: 0, dir: P.x < e.x ? -1 : 1, jolt: 0, ram: 0, ag: -1, lf: -1 }; e.ma = null; puffAt(e.x, e.y, 6, 0.9) }
     }
   }
   // 普攻落下
@@ -2948,7 +3054,11 @@ function createArena (opt) {
       const d = Math.hypot(dx, dy)
       let da = Math.abs(Math.atan2(dy, dx) - Math.atan2(ay, ax))
       if (da > Math.PI) da = Math.PI * 2 - da
-      FX.push({ k: 'claw', x: e.x + ax * B0.reach * 0.6 * S, y: e.y - 20 * S + ay * B0.reach * 0.4 * S, ang: Math.atan2(ay, ax), r: B0.reach * S, t: 0, life: 0.22 })
+      if (ZW && e.tusk) {
+        // 獠牙挑到最高点：两道象牙白弧光，和伤害判定同一帧
+        e.tusk.rel = 0
+        FX.push({ k: 'tusk', x: e.x, y: e.y, sz: e.size, ax, t: 0, life: 0.2 })
+      } else FX.push({ k: 'claw', x: e.x + ax * B0.reach * 0.6 * S, y: e.y - 20 * S + ay * B0.reach * 0.4 * S, ang: Math.atan2(ay, ax), r: B0.reach * S, t: 0, life: 0.22 })
       sfx('swing')
       if (d < B0.reach * S + P.r && da < B0.arc) {
         hurtPlayer(base, 'boss')
@@ -3250,7 +3360,11 @@ function createArena (opt) {
       e.lunge.t += dt
       if (e.lunge.t < e.lunge.wind) { e.lunge.x = P.x; e.lunge.y = P.y; return { x: e.x, y: e.y, k: 0 } }
       if (e.lunge.t > e.lunge.wind + (e.lunge.far ? 0.75 : 0.5)) { e.lunge = null; ai.mode = 'recover'; ai.t = 0; return null }
-      if (Math.floor(e.lunge.t * 20) % 2 === 0) FX.push({ k: 'after', x: e.x, y: e.y, t: 0, life: 0.2, mon: e })
+      if (ZW && e.quad) {
+        // 猪王：残影稀一点、淡一点（每 0.1 秒一个，画当时那一帧），看得清它在跑
+        const k = Math.floor(e.lunge.t * 10)
+        if (k !== e.quad.ag) { e.quad.ag = k; const z = zwPose(e); if (z) FX.push({ k: 'after', x: e.x, y: e.y, t: 0, life: 0.18, mon: e, snap: z }) }
+      } else if (Math.floor(e.lunge.t * 20) % 2 === 0) FX.push({ k: 'after', x: e.x, y: e.y, t: 0, life: 0.2, mon: e })
       return { x: e.lunge.x, y: e.lunge.y, k: e.lunge.far ? 5.4 : 4.2 }
     }
     if (sk.key === 'quake') {
@@ -3327,7 +3441,14 @@ function createArena (opt) {
   }
   // 首领技能的落点（预警圈到时）
   function bossHazardLand (s) {
-    if (s.kind === 'quake') {
+    if (s.kind === 'quake' && ZW) {
+      // 猪王撼山跺：伤害、击退、震屏、地裂残留（大小、扎脚）都和原来一样，只换画面 ——
+      // 不放地刺和光圈，落点先压碎一块岩面，裂缝随后从落点往外折线延伸（见 quakeCracks / drawEarthCrack）
+      shake = 0.35
+      if (Math.hypot((P.x - s.x) / s.r, (P.y - s.y) / (s.r * 0.7)) < 1.05) { hurtPlayer(P.maxHp * bossBase(boss || {}) * 1.4, 'slam'); knockPlayer(s.x, s.y, 95, 0.3) }
+      PATCH.push(quakeCracks(s.x, s.y, s.r))
+      sfx('spike')
+    } else if (s.kind === 'quake') {
       shake = 0.35
       playFx('spike', s.x, s.y + 4 * S, { scale: 1.1 })
       FX.push({ k: 'ring', x: s.x, y: s.y, r: s.r * 1.4, c: 'rgba(255,170,120,', t: 0, life: 0.5 })
@@ -3985,6 +4106,44 @@ function createArena (opt) {
           ctx.restore()
         }
         ctx.restore()
+      } else if (f.k === 'rocks') {
+        // 撼山跺弹起的碎石：裂缝长到拐点才弹，落回地面停住、慢慢淡
+        const dtp = f.lt === undefined ? 0 : Math.max(0, f.t - f.lt)
+        f.lt = f.t
+        ctx.save()
+        for (const q of f.ps) {
+          if (f.t < q.delay) continue
+          if (!q.land) {
+            q.vy += 520 * S * dtp
+            q.x += q.vx * dtp; q.y += q.vy * dtp
+            if (q.y > q.gy && q.vy > 0) { q.y = q.gy; q.land = true }
+          }
+          ctx.globalAlpha = Math.max(0, Math.min(1, (1 - p) * 2.5))
+          ctx.fillStyle = 'rgb(' + q.c + ')'
+          ctx.fillRect(Math.round(q.x - q.s / 2), Math.round(q.y - q.s / 2), Math.ceil(q.s), Math.ceil(q.s * 0.8))
+        }
+        ctx.restore()
+      } else if (f.k === 'qdust') {
+        // 撼山跺落地的烟：贴地往外推，几乎不往上冒
+        const e1 = 1 - (1 - p) * (1 - p)
+        ctx.save(); ctx.globalAlpha = 0.42 * Math.pow(1 - p, 1.3)
+        for (const q of f.ps) {
+          const rr = q.r0 + q.v * e1
+          const s = q.s * (1 + p * 0.8)
+          ellipse(f.x + Math.cos(q.a) * rr, f.y + Math.sin(q.a) * rr * QY - 3 * S * p, s, s * 0.5, '#c4ac8c')
+        }
+        ctx.restore()
+      } else if (f.k === 'snort') {
+        // 猪王鼻孔喷的白气：短促两小团，往前下方喷出就散
+        const x = f.x + f.vx * f.t
+        const y = f.y + f.vy * f.t
+        const s = f.s * (0.6 + p * 1.4)
+        ctx.save(); ctx.globalAlpha = 0.7 * (1 - p)
+        ellipse(x, y, s, s * 0.7, '#f4f1ea')
+        ctx.restore()
+      } else if (f.k === 'tusk') {
+        // 獠牙挑：两根獠牙各一道短促的象牙白弧光，从下往上挑（f.dir：往哪边挑）
+        drawTuskArc(f, p)
       } else if (f.k === 'dust') {
         ctx.save(); ctx.globalAlpha = 0.55 * (1 - p)
         ellipse(f.x + f.vx * f.t, f.y + f.vy * f.t + 40 * S * f.t * f.t, f.r * (1 + p), f.r * 0.8 * (1 + p), '#b89a74')
@@ -4047,6 +4206,17 @@ function createArena (opt) {
           ctx.beginPath(); ctx.arc(-f.r * 0.3, k * 6 * S, f.r * 0.7, -0.8, 0.8)
           ctx.lineWidth = 2.4 * S * (1 - p * 0.5); ctx.strokeStyle = 'rgba(255,110,90,0.9)'; ctx.stroke()
         }
+        ctx.restore()
+      } else if (f.k === 'after' && f.mon && f.snap) {
+        // 猪王狂奔的残影：画当时那一帧，淡淡一层
+        const m = f.mon
+        const z = f.snap
+        const SM = z.sheet
+        const A = SM.anims[z.an]
+        const dw = m.size * SM.w / SM.h
+        ctx.save(); ctx.globalAlpha = 0.16 * (1 - p)
+        ctx.translate(f.x + z.dx, f.y + z.dy); if (z.flip) ctx.scale(-1, 1); if (z.rot) ctx.rotate(z.rot)
+        try { ctx.drawImage(SM.img, z.f * SM.w, A.row * SM.h, SM.w, SM.h, -dw / 2, -m.size, dw, m.size) } catch (er) {}
         ctx.restore()
       } else if (f.k === 'after' && f.mon) {
         const m = f.mon
@@ -4131,9 +4301,168 @@ function createArena (opt) {
   }
 
   // 地上的残留：残雷（跳动的电弧）、枯藤、地裂（发红的裂缝）、涎水；瞌睡波
+  // 獠牙挑的弧光：左右獠牙各一道，从牙下方往外、往上扫（猪王正面朝镜头，两道往两边翻），头粗尾细，0.2 秒就没
+  function drawTuskArc (f, p) {
+    const sz = f.sz
+    const R = 0.17 * sz
+    const A0 = 1.2
+    const A1 = -1.25
+    const head = A0 + (A1 - A0) * Math.min(1, p / 0.4)
+    const tail = A0 + (A1 - A0) * Math.max(0, (p - 0.2) / 0.8)
+    const n = 8
+    ctx.save(); ctx.lineCap = 'round'
+    for (const side of [-1, 1]) {
+      const tx = f.x + side * 0.15 * sz + (f.ax || 0) * 0.05 * sz
+      const ty = f.y - 0.68 * sz - 4 * S
+      const cx = tx - side * R * 0.3
+      const cy = ty - R * 0.15
+      const pt = a => [cx + side * Math.cos(a) * R, cy + Math.sin(a) * R]
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < n; i++) {
+          const u0 = i / n
+          const u1 = (i + 1) / n
+          const q0 = pt(tail + (head - tail) * u0)
+          const q1 = pt(tail + (head - tail) * u1)
+          const w = (0.7 + 2.4 * u1) * S * (1 - p * 0.4)
+          ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1])
+          if (pass === 0) { ctx.lineWidth = w * 2.2; ctx.strokeStyle = 'rgba(255,214,150,' + (0.28 * (1 - p)).toFixed(3) + ')' } else { ctx.lineWidth = w; ctx.strokeStyle = 'rgba(255,248,230,' + (0.95 * Math.sqrt(1 - p)).toFixed(3) + ')' }
+          ctx.stroke()
+        }
+      }
+    }
+    ctx.restore()
+  }
+  // ---- 撼山跺的地裂（只有猪王用）----
+  // 地面透视：竖直方向压成 0.7（和伤害判定的椭圆一致）。主裂缝最粗的一段落在伤害椭圆里，越往外越细，最远到地裂残留的范围
+  const QY = 0.7
+  function quakeCracks (x, y, r) {
+    const V = 330 * S        // 裂缝往外长的速度
+    const D0 = 0.06          // 落地后先压碎岩面，隔一拍裂缝才开始长
+    const cracks = []
+    const rocks = []
+    const N = 7
+    const a0 = rnd() * Math.PI * 2
+    const grow = (gx0, gy0, head, len, segs, w0, delay, main) => {
+      const pts = [[gx0, gy0 * QY]]
+      let gx = gx0; let gy = gy0; let h = head; let L = 0
+      const acc = [0]
+      let zz = rnd() < 0.5 ? -1 : 1
+      for (let j = 0; j < segs; j++) {
+        zz = -zz
+        h = head + zz * (0.25 + rnd() * 0.45)   // 折线：左右交替硬拐，大方向不跑偏
+        const sl = len / segs * (0.8 + rnd() * 0.4)
+        gx += Math.cos(h) * sl; gy += Math.sin(h) * sl
+        L += sl
+        pts.push([gx, gy * QY]); acc.push(L)
+      }
+      const c = { pts, acc, L, w0, delay, main }
+      cracks.push(c)
+      return c
+    }
+    for (let i = 0; i < N; i++) {
+      const head = a0 + i * Math.PI * 2 / N + (rnd() - 0.5) * 0.5
+      const len = r * (0.75 + rnd() * 0.6)                 // 34~62：长短不一
+      const segs = 5 + Math.floor(rnd() * 3)
+      const st = 0.22 * r                                    // 从压碎的那块边上裂出去
+      const c = grow(Math.cos(head) * st, Math.sin(head) * st, head, len, segs, (3.4 + rnd() * 1.2) * S, D0 + rnd() * 0.04, true)
+      // 拐点弹起碎石（裂缝长到那里的时候）；有几条分出短支裂纹
+      const k = 1 + Math.floor(rnd() * (segs - 2))
+      if (i % 2 === 0) {
+        const q = c.pts[k]
+        rocks.push({ x: x + q[0], y: y + q[1], delay: c.delay + c.acc[k] / V })
+      }
+      if (i % 3 !== 2) {
+        const q = c.pts[k + 1] || c.pts[k]
+        const side = rnd() < 0.5 ? -1 : 1
+        const hd = Math.atan2(q[1] / QY - c.pts[k][1] / QY, q[0] - c.pts[k][0]) + side * (0.55 + rnd() * 0.4)
+        const w = c.w0 * (1 - 0.75 * c.acc[k + 1 < c.pts.length ? k + 1 : k] / c.L) * 0.75
+        grow(q[0], q[1] / QY, hd, (9 + rnd() * 9) * S, 2, Math.max(1.1 * S, w), c.delay + c.acc[Math.min(k + 1, c.acc.length - 1)] / V, false)
+      }
+    }
+    // 压碎的那块：一圈不规则的深色碎岩
+    const crush = []
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2
+      const rr = r * (0.26 + rnd() * 0.12)
+      crush.push([Math.cos(a) * rr, Math.sin(a) * rr * QY])
+    }
+    // 压碎那块里面的碎纹：从中心往外几道短缝
+    const seams = []
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + rnd() * 0.5; seams.push([a, r * (0.2 + rnd() * 0.12)]) }
+    const chips = []
+    for (let i = 0; i < 7; i++) {
+      const a = rnd() * Math.PI * 2
+      const rr = r * (0.06 + rnd() * 0.2)
+      chips.push([Math.cos(a) * rr, Math.sin(a) * rr * QY, (1.5 + rnd() * 1.6) * S])
+    }
+    // 碎石：中心几块 + 主裂缝拐点几块；跳得不高（不挡人）
+    const ps = []
+    for (let i = 0; i < 4; i++) rocks.push({ x: x + (rnd() - 0.5) * r * 0.4, y: y + (rnd() - 0.5) * r * 0.25, delay: rnd() * 0.03 })
+    for (const q of rocks) {
+      const n = 1 + Math.floor(rnd() * 2)
+      for (let j = 0; j < n; j++) {
+        ps.push({ x: q.x, y: q.y, gy: q.y + (rnd() - 0.3) * 3 * S, vx: (rnd() - 0.5) * 50 * S, vy: -(85 + rnd() * 60) * S, s: (1.8 + rnd() * 1.8) * S, delay: q.delay, c: ['104,88,74', '150,128,104', '78,64,54'][Math.floor(rnd() * 3)] })
+      }
+    }
+    FX.push({ k: 'rocks', ps, t: 0, life: 0.9 })
+    // 落地烟尘：贴着地面往外推的一圈，矮、淡、散得快
+    const dps = []
+    for (let i = 0; i < 16; i++) dps.push({ a: i / 16 * Math.PI * 2 + rnd() * 0.3, r0: r * 0.25, v: r * (0.75 + rnd() * 0.45), s: (5 + rnd() * 4) * S })
+    FX.push({ k: 'qdust', x, y, ps: dps, t: 0, life: 0.55 })
+    return { kind: 'crack', earth: true, x, y, r: 62 * S, t: 0, life: 2.6, tick: 0, cracks, crush, seams, chips, V, dmgR: r }
+  }
+  function drawEarthCrack (p) {
+    // 尘土 0.55 秒散完；裂纹留到最后 0.9 秒才慢慢淡
+    const a = Math.max(0, Math.min(1, (p.life - p.t) / 0.9))
+    ctx.save()
+    ctx.translate(p.x, p.y)
+    ctx.lineCap = 'square'; ctx.lineJoin = 'miter'
+    // 压碎的岩面（落地那一拍就有）
+    ctx.beginPath()
+    p.crush.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])))
+    ctx.closePath()
+    ctx.fillStyle = 'rgba(38,28,22,' + (0.7 * a).toFixed(3) + ')'; ctx.fill()
+    ctx.lineWidth = 1.2 * S; ctx.strokeStyle = 'rgba(228,206,170,' + (0.35 * a).toFixed(3) + ')'
+    ctx.save(); ctx.translate(0, 1.2 * S); ctx.stroke(); ctx.restore()
+    ctx.fillStyle = 'rgba(20,14,10,' + (0.55 * a).toFixed(3) + ')'
+    ctx.beginPath(); ctx.ellipse(0, 0, p.dmgR * 0.1, p.dmgR * 0.1 * QY, 0, 0, Math.PI * 2); ctx.fill()
+    for (const q of p.seams) {
+      const x0 = Math.cos(q[0]) * p.dmgR * 0.08
+      const y0 = Math.sin(q[0]) * p.dmgR * 0.08 * QY
+      const x1 = Math.cos(q[0] + 0.2) * q[1]
+      const y1 = Math.sin(q[0] + 0.2) * q[1] * QY
+      ctx.beginPath(); ctx.moveTo(x0, y0 + 1.2 * S); ctx.lineTo(x1, y1 + 1.2 * S)
+      ctx.lineWidth = 0.9 * S; ctx.strokeStyle = 'rgba(232,212,178,' + (0.45 * a).toFixed(3) + ')'; ctx.stroke()
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1)
+      ctx.lineWidth = 1.5 * S; ctx.strokeStyle = 'rgba(14,10,8,' + (0.85 * a).toFixed(3) + ')'; ctx.stroke()
+    }
+    for (const c of p.chips) {
+      ctx.fillStyle = 'rgba(160,138,112,' + (0.8 * a).toFixed(3) + ')'
+      ctx.fillRect(Math.round(c[0] - c[2] / 2), Math.round(c[1] - c[2] / 2), Math.ceil(c[2]), Math.ceil(c[2] * 0.7))
+    }
+    // 裂缝：深色内缝 + 下沿一道亮边（高低差），越往外越细
+    for (const c of p.cracks) {
+      const len = Math.min(c.L, Math.max(0, (p.t - c.delay) * p.V))
+      if (len <= 0) continue
+      for (let j = 1; j < c.pts.length; j++) {
+        if (c.acc[j - 1] >= len) break
+        const q0 = c.pts[j - 1]
+        let q1 = c.pts[j]
+        const segL = c.acc[j] - c.acc[j - 1]
+        if (c.acc[j] > len) { const k = (len - c.acc[j - 1]) / segL; q1 = [q0[0] + (q1[0] - q0[0]) * k, q0[1] + (q1[1] - q0[1]) * k] }
+        const w = Math.max(0.7 * S, c.w0 * Math.pow(1 - 0.85 * c.acc[j - 1] / c.L, 1.3))
+        ctx.beginPath(); ctx.moveTo(q0[0], q0[1] + w * 0.6 + 0.6 * S); ctx.lineTo(q1[0], q1[1] + w * 0.6 + 0.6 * S)
+        ctx.lineWidth = Math.max(0.8 * S, w * 0.4); ctx.strokeStyle = 'rgba(240,226,196,' + (0.62 * a).toFixed(3) + ')'; ctx.stroke()
+        ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1])
+        ctx.lineWidth = w; ctx.strokeStyle = 'rgba(24,16,12,' + (0.9 * a).toFixed(3) + ')'; ctx.stroke()
+      }
+    }
+    ctx.restore()
+  }
   function drawPatches () {
     for (const p of PATCH) {
       const fade = Math.min(1, (p.life - p.t) / 0.6, p.t / 0.15)
+      if (p.earth) { drawEarthCrack(p); continue }
       if (p.kind === 'zap') {
         ellipse(p.x, p.y, p.r, p.r * 0.7, 'rgba(120,180,255,' + (0.10 * fade).toFixed(3) + ')')
         // 每 0.07 秒换一组电弧，噼啪闪
@@ -4238,7 +4567,7 @@ function createArena (opt) {
     for (const p of PATCH) {
       const k = Math.min(1, (p.life - p.t) / 0.6)
       if (p.kind === 'zap') glow(p.x, p.y, p.r * 1.6, '140,190,255', (0.16 + 0.1 * Math.sin(total * 40 + p.seed)) * k)
-      else if (p.kind === 'crack') glow(p.x, p.y, p.r * 1.2, '255,140,70', 0.12 * k)
+      else if (p.kind === 'crack' && !p.earth) glow(p.x, p.y, p.r * 1.2, '255,140,70', 0.12 * k)
     }
     for (const f of FX) {
       if (f.k !== 'vfx' && f.k !== 'bolt') continue
@@ -4534,7 +4863,9 @@ function createArena (opt) {
     if (e.kind === 'clone') { drawClone(e); return }
     const img = e.boss ? IMG.boss : (IMG['m_' + e.kind] || IMG.minion)
     const flip = e.spray ? e.spray.flip : P.x < e.x   // 冰雾喷着时不转身（嘴不跳）
-    if (e.boss && e.lunge && e.lunge.t < e.lunge.wind && P0.boss === 'zhuwang') {
+    if (e.boss && e.lunge && e.lunge.t < e.lunge.wind && ZW && e.quad) {
+      // 蛮牛冲蓄力：四蹄依次跺地扬土、鼻孔喷气都在 zwQuadUpdate 里出，这里不画线
+    } else if (e.boss && e.lunge && e.lunge.t < e.lunge.wind && P0.boss === 'zhuwang') {
       // 蛮牛冲蓄力：后蹄刨地扬起尘土，鼻孔喷气（不画线，看它朝哪边刨）
       if (rnd() < 0.5) {
         const back = P.x < e.x ? 1 : -1
@@ -4551,7 +4882,22 @@ function createArena (opt) {
       const p = Math.min(1, e.ai.t / K.basic.wind)
       const ang = Math.atan2(e.ai.aim.y - e.y, e.ai.aim.x - e.x)
       ctx.save()
-      if (K.basic.type === 'melee') {
+      if (K.basic.type === 'melee' && ZW) {
+        // 獠牙挑：只在地上描一道淡色弧边（够得着的边界）和两头的短边线，不铺红扇面，免得盖住猪王的动作
+        const R = (K.basic.reach + 6) * S
+        const a1 = ang - K.basic.arc
+        const a2 = ang + K.basic.arc
+        ctx.translate(e.x, e.y); ctx.scale(1, 0.85)
+        ctx.lineCap = 'round'
+        ctx.strokeStyle = 'rgba(255,238,210,' + (0.22 + 0.4 * p).toFixed(3) + ')'
+        ctx.lineWidth = 2 * S
+        ctx.beginPath(); ctx.arc(0, 0, R, a1, a2); ctx.stroke()
+        ctx.lineWidth = 1.4 * S
+        ctx.beginPath()
+        ctx.moveTo(Math.cos(a1) * R * 0.78, Math.sin(a1) * R * 0.78); ctx.lineTo(Math.cos(a1) * R, Math.sin(a1) * R)
+        ctx.moveTo(Math.cos(a2) * R * 0.78, Math.sin(a2) * R * 0.78); ctx.lineTo(Math.cos(a2) * R, Math.sin(a2) * R)
+        ctx.stroke()
+      } else if (K.basic.type === 'melee') {
         ctx.translate(e.x, e.y); ctx.scale(1, 0.85)
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, (K.basic.reach + 6) * S, ang - K.basic.arc, ang + K.basic.arc); ctx.closePath()
         ctx.fillStyle = 'rgba(255,70,60,' + (0.08 + 0.22 * p).toFixed(3) + ')'; ctx.fill()
@@ -4591,30 +4937,38 @@ function createArena (opt) {
         const A0 = M.anims[e.ma.name]
         if (A0 && e.ma.t < A0.n * A0.ms / 1000) { an = e.ma.name; t = e.ma.t } else e.ma = null
       }
-      const A = M.anims[an] || M.anims.idle
+      let A = M.anims[an] || M.anims.idle
       let f = Math.floor(t * 1000 / A.ms)
       f = A.loop ? f % A.n : Math.min(A.n - 1, f)
+      // 猪王的专属动作（獠牙挑、四蹄蓄力 / 狂奔）：换图、换帧、加位移和缩放
+      const zp = ZW && e.boss && !e.ghost ? zwPose(e) : null
+      let SM = M
+      let fl = flip
+      if (zp) { SM = zp.sheet; A = SM.anims[zp.an]; f = zp.f; fl = zp.flip }
+      const dw = sz * SM.w / SM.h
       // 走路：代码叠一层上下颠和左右晃（单方向的怪物图原地走动幅度小，这样步子看得出来）
-      const walking = e.moving && !e.ma && an !== 'cast'
+      const walking = e.moving && !e.ma && an !== 'cast' && !zp
       const wb = walking ? -Math.abs(Math.sin((total + (e.bob0 || 0)) * 9)) * 3 * S : 0
       const wt = walking ? Math.sin((total + (e.bob0 || 0)) * 9) * 0.05 : 0
       const paint = alpha => {
         ctx.save(); ctx.globalAlpha = alpha * (e.ghost ? e.fade : 1)
-        ctx.translate(e.x + (e.jx || 0), e.y - (e.hop || 0) + wb); if (e.lean) ctx.rotate(e.lean); if (flip) ctx.scale(-1, 1)
+        ctx.translate(e.x + (e.jx || 0) + (zp ? zp.dx : 0), e.y - (e.hop || 0) + wb + (zp ? zp.dy : 0)); if (e.lean) ctx.rotate(e.lean); if (fl) ctx.scale(-1, 1)
+        if (zp && zp.rot) ctx.rotate(zp.rot)
         if (wt) ctx.rotate(wt)
         if (e.spin) { ctx.translate(0, -sz * 0.5); ctx.rotate(-e.spin); ctx.translate(0, sz * 0.5) }
         if (e.squash) ctx.scale(1 + 0.18 * e.squash, 1 - 0.22 * e.squash)
         const sq = sqScale(e)
         if (sq) ctx.scale(sq[0], sq[1])
-        try { ctx.drawImage(M.img, f * M.w, A.row * M.h, M.w, M.h, -sz / 2, -sz, sz, sz) } catch (er) {}
+        if (zp) ctx.scale(zp.sx, zp.sy)
+        try { ctx.drawImage(SM.img, f * SM.w, A.row * SM.h, SM.w, SM.h, -dw / 2, -sz, dw, sz) } catch (er) {}
         ctx.restore()
       }
-      if (M.sil) {
+      if (SM.sil) {
         // 剪影影子：脚底为轴压扁、往右上斜，和人物的影子同一个光向
         ctx.save(); ctx.globalAlpha = 0.32 * (e.ghost ? e.fade : 1)
-        ctx.translate(e.x, e.y); if (flip) ctx.scale(-1, 1)
-        ctx.transform(1, 0, -0.55 * (flip ? -1 : 1), 0.32, 0, 0)
-        try { ctx.drawImage(M.sil, f * M.w, A.row * M.h, M.w, M.h, -sz / 2, -sz, sz, sz) } catch (er) {}
+        ctx.translate(e.x + (zp ? zp.dx : 0), e.y + (zp ? zp.dy : 0)); if (fl) ctx.scale(-1, 1)
+        ctx.transform(1, 0, -0.55 * (fl ? -1 : 1), 0.32, 0, 0)
+        try { ctx.drawImage(SM.sil, f * SM.w, A.row * SM.h, SM.w, SM.h, -dw / 2, -sz, dw, sz) } catch (er) {}
         ctx.restore()
       }
       paint(e.flash > 0 && !(e.white > 0) ? 0.7 : 1)
@@ -4736,6 +5090,17 @@ function createArena (opt) {
       if (cmd === 'floor' && MJ) { for (const e of E) e.dead = true; E.length = 0; boss = null; startFloor(arg) }
       if (cmd === 'shield' && boss) boss.hp = boss.maxHp * 0.69
       if (cmd === 'quake' && boss && boss.ai) { const k = BOSS_KIT[P0.boss].skills.find(x => x.key === 'quake'); if (k) bossStart(boss, boss.ai, k) }
+      // 首领出某一招（开发版看招式）：arg = 'basic' 普攻 / 技能 key；others: true 先让其它技能、普攻都进冷却，免得接着放别的
+      if (cmd === 'boss' && boss && boss.ai) {
+        const K = BOSS_KIT[P0.boss]
+        const ai = boss.ai
+        if (arg.others) { K.skills.forEach(k => { ai.cds[k.key] = 99 }); ai.basicCd = 99; ai.dodgeCd = 99 }
+        if (arg.k === 'basic') { ai.mode = 'wind'; ai.t = 0; ai.aim = { x: P.x, y: P.y }; if (ZW && monOf(boss) && monOf(boss).anims.tusk) { boss.tusk = { rel: -1 }; boss.ma = null } else monAct(boss, 'attack') } else { const k = K.skills.find(x => x.key === arg.k); if (k) bossStart(boss, ai, k) }
+        return { mode: ai.mode }
+      }
+      if (cmd === 'bossAt' && boss) { boss.x = P.x + arg.dx * S; boss.y = P.y + arg.dy * S; boss.lunge = null; boss.quad = null; boss.tusk = null; boss.hop = 0; boss.spin = 0; boss.squash = 0; boss.ma = null; if (boss.ai) { boss.ai.mode = 'move'; boss.ai.t = 0; boss.ai.jump = null } return { x: boss.x, y: boss.y } }
+      if (cmd === 'nudge') { P.x += arg.dx * S; P.y += (arg.dy || 0) * S; return null }
+      if (cmd === 'bossInfo' && boss) return { x: boss.x, y: boss.y, mode: boss.ai && boss.ai.mode, quad: boss.quad && boss.quad.ph, tusk: boss.tusk ? boss.tusk.rel : null, lunge: boss.lunge ? +boss.lunge.t.toFixed(2) : null, hop: Math.round(boss.hop || 0), px: P.x, py: P.y, hp: Math.round(P.hp), cam: { x: cam.x, y: cam.y, s: cam.scale } }
       if (cmd === 'elite') {
         const e = E.find(o => o.elite && !o.dead)
         const sk = ELITE_SK.find(k => k.key === arg)

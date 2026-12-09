@@ -63,6 +63,8 @@ heal / guard / shield（光环，画在角色身后）。PixelLab 网站「My ef
 
 1. 下载：`python fetch_obj.py <object_id> src/<key>`（key：boss 名 / 秘境小怪 kind / minion）
 2. 打包：`python build-mon.py src deploy/server/public/xiu/mon`
+3. 只加一个动作 / 另起一张姿势图（不重新下载原来的帧）：`python add-mon-rows.py`（用法和赤鬃猪王 tusk / zhuwang_q 的来历写在脚本开头）。
+   `<首领>_q` 这种另起的图战斗页会跟着首领一起加载，帧可以比站姿宽（引擎按宽高比画）。
 
 ## 音效与背景音乐
 
