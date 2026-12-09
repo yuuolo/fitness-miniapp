@@ -2,7 +2,7 @@ const api = require('../../utils/api')
 const sfx = require('../../utils/sfx')
 
 // tabBar 页面只能用 switchTab 回，普通页面用 reLaunch
-const TAB_PAGES = ['/pages/index/index', '/pages/moments/moments', '/pages/mine/mine']
+const TAB_PAGES = ['/pages/index/index', '/pages/moments/moments', '/pages/mine/mine', '/pages/xiu/xiu']
 
 Page({
 
@@ -156,6 +156,7 @@ Page({
   },
 
   afterSaved() {
+    require('../../utils/features').ensure(true)
     sfx.playSave()
     wx.showToast({ title: '已保存' })
     setTimeout(() => this.leave(), 600)

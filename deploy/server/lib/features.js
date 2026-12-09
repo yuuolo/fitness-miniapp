@@ -88,8 +88,14 @@ async function get() {
 }
 
 /** 只要布尔开关（给小程序的 featureFlags action 用） */
-async function flags() {
+async function memberState(me) {
   const state = await get()
+  const identified = me && (String(me.nickName || '').trim() || String(me.phone || '').trim())
+  return Object.assign({}, state, { xiuxian: !!identified && state.xiuxian !== false })
+}
+
+async function flags(me) {
+  const state = await memberState(me)
   return KEYS.reduce((acc, key) => { acc[key] = state[key] !== false; return acc }, {})
 }
 
@@ -168,4 +174,4 @@ async function describe() {
   }
 }
 
-module.exports = { FEATURES, KEYS, DEFAULT_STATE, get, flags, isOn, set, assertEnabled, describe, labelOf }
+module.exports = { FEATURES, KEYS, DEFAULT_STATE, get, memberState, flags, isOn, set, assertEnabled, describe, labelOf }

@@ -132,7 +132,7 @@
       <view class="c-sub">三波天雷之后，与心魔「{{info.bossName}}」一战。失败不掉修为。</view>
       <view class="cond {{info.xpReady ? 'ok' : ''}}"><text class="dot">{{info.xpReady ? '✓' : ''}}</text>修为{{info.xpReady ? '已满' : '还没满：' + (status ? status.hint : '')}}</view>
       <view class="cond {{info.hasChance ? 'ok' : ''}}"><text class="dot">{{info.hasChance ? '✓' : ''}}</text>{{info.hasChance ? '已有破境机缘' : '还缺一份破境机缘（体测进步 / 力量破纪录 / 连续 4 周每周练 2 天）'}}</view>
-      <view wx:if="{{info.needRetryCheckin}}" class="cond"><text class="dot"></text>上次渡劫失败了：去友圈打卡练一次，就能再渡</view>
+      <view wx:if="{{info.needRetryCheckin}}" class="cond"><text class="dot"></text>上次渡劫失败了：请教练代记一次修炼，就能再渡</view>
       <view wx:if="{{info.elemHint}}" class="elem">{{info.elemHint}}<text class="link" catchtap="goSpells">调整携带的法术 ›</text></view>
       <view class="tips">
         <view>· 地上出现蓝色预警圈 1 秒后落雷，走开或用「遁」闪开</view>
@@ -173,7 +173,7 @@
     <view wx:elif="{{result.duel}}" class="card {{result.win ? 'win' : ''}}">
       <view class="c-k">斗法 · {{result.oppName}}</view>
       <view class="c-t">{{result.win ? '胜' : '负'}}</view>
-      <view class="c-sub" wx:if="{{result.win}}">{{result.swapped ? '名次互换，你现在是第 ' + result.myRank + ' 名！' : '你本来就在 TA 前面，名次不变。'}}灵石 +{{result.rewards.stones}}{{result.crossTier ? '（越阶 ×2）' : ''}}</view>
+      <view class="c-sub" wx:if="{{result.win}}">{{result.swapped ? '名次互换，你现在是第 ' + result.myRank + ' 名！' : (result.myRank ? '名次不变。' : '测试账号不参与排名。')}}灵石 +{{result.rewards.stones}}{{result.crossTier ? '（越阶 ×2）' : ''}}</view>
       <view class="c-sub" wx:else>输了不掉任何东西。看看五行克制，换一套法术再来。</view>
       <view class="tips"><view>· 剩余生命：你 {{result.hpPct}}% · 对方 {{result.oppHpPct}}%</view><view wx:if="{{result.note}}">· {{result.note}}</view></view>
       <view class="go" catchtap="goHome">回斗法台</view>
@@ -210,7 +210,6 @@
       <view wx:else class="c-sub">{{result.note || '失败不掉修为。回去练一次（友圈打卡），再来渡劫。'}}</view>
       <view wx:if="{{result.strikes !== undefined}}" class="tips"><view>· 本次被天雷劈中 {{result.strikes}} 次</view></view>
       <view class="go" catchtap="goHome">{{result.win ? '回洞府看看新境界' : '返回洞府'}}</view>
-      <view wx:if="{{!result.win}}" class="go ghost" catchtap="goPost">去打卡</view>
     </view>
   </view>
 </view>

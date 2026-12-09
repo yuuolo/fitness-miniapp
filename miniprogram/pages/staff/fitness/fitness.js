@@ -464,12 +464,12 @@ Page({
     const s = this.data.strength
     const lift = this.data.lifts[this.data.liftIndex]
     if (!lift) return wx.showToast({ title: '请选择动作', icon: 'none' })
-    // 每条成绩都要有视频：一是留档可核对，二是保存后会自动发到友圈
+    // 每条成绩都要有视频：一是留档可核对，用于核对成绩
     if (this.data.videoUploading) return wx.showToast({ title: '视频还在上传，稍等一下', icon: 'none' })
     if (!this.data.strengthVideo) {
       return wx.showModal({
         title: '先上传成绩视频',
-        content: '每一条力量成绩都要有对应的视频，保存后会自动代会员发一条友圈。',
+        content: '每一条力量成绩都要有对应的视频，请上传视频后保存。',
         showCancel: false
       })
     }
@@ -481,16 +481,9 @@ Page({
       videoUrl: this.data.strengthVideo
     }
     if (this.data.strengthVideoThumb) payload.videoThumb = this.data.strengthVideoThumb
-    api.call('saveStrength', payload, { loading: '保存中' }).then(r => {
+    api.call('saveStrength', payload, { loading: '保存中' }).then(() => {
       sfx.playSave()
-      wx.showToast({ title: r.momentError ? '已保存；友圈未发送' : '已保存并发到友圈' })
-      if (r.momentError) {
-        wx.showModal({
-          title: '成绩已保存，但友圈没发出去',
-          content: r.momentError + '。可以到友圈手动发一次，成绩不受影响。',
-          showCancel: false
-        })
-      }
+      wx.showToast({ title: '成绩已保存' })
       this.setData({
         strength: EMPTY_STRENGTH,
         strengthVideo: '',

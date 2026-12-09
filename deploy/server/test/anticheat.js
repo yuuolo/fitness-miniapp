@@ -67,8 +67,9 @@ async function upload(openid, bytes, src) {
   return { fileID: u, type: 'image', src }
 }
 
-async function post(me, media, extra) {
-  return moment.postMoment({ me, data: Object.assign({ content: 'x', media }, extra || {}) })
+async function post(member, media, extra) {
+  const me = { _id: 'ac-coach', role: 'coach' }
+  return moment.postMoment({ me, data: Object.assign({ openid: member._id, content: 'x', media }, extra || {}) })
 }
 
 async function checkinOf(openid, date) {
@@ -125,12 +126,12 @@ async function main() {
   assert.strictEqual(r1b.xiuNote, '')
   ok('相册选的图按 50% 计，同一天再现拍一条补到全额')
 
-  // 教练代发：相册选的也不打折
+  // 教练代发：相册按会员标准计分
   const m2 = await member('ac-2')
   const r2 = await moment.postMoment({ me: coach, data: { content: '代拍', openid: m2._id, media: [await upload(coach._id, img.b, 'album')] } })
-  assert.strictEqual(await checkinOf(m2._id), R.checkinImage)
-  assert.strictEqual(r2.xiuNote, '')
-  ok('教练代发的相册图不打折')
+  assert.strictEqual(await checkinOf(m2._id), Math.round(R.checkinImage * R.albumPct / 100))
+  assert.match(r2.xiuNote, /50%/)
+  ok('教练代发与会员自发计分一致')
 
   // 老版本小程序不传来源：按全额（历史动态也一样）
   const m3 = await member('ac-3')

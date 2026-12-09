@@ -835,8 +835,5 @@ Page({
     wx.redirectTo({ url: '/pages/trib/trib?mode=mijing&chapter=' + this.chapter })
   },
 
-  // 失败后：去打卡
-  goPost() {
-    wx.redirectTo({ url: '/pages/moments/post/post' })
-  }
+
 })

@@ -57,9 +57,10 @@ function cleanMedia(list) {
 }
 
 async function postMoment({ me, data }) {
-  need(me, 'member')
-  // 会员发自己的；教练或前台可以帮会员发（代拍）
-  const targetOpenid = data.openid && canCoach(me) ? data.openid : me._id
+  need(me, 'coach')
+  if (me.role !== 'coach' && me.role !== 'admin') fail('仅教练可代发修炼')
+  const targetOpenid = data.openid
+  if (!targetOpenid || targetOpenid === me._id) fail('请选择要代发的会员')
   const target = await getDoc('members', targetOpenid)
   if (!target) fail('会员不存在')
 

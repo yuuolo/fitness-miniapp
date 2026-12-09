@@ -242,11 +242,11 @@ async function main() {
   // ---------- 9. 发帖返回「修为 +N」 ----------
   await member(D, '丁', 'member', 'female')
   const memberD = await getMember(D)
-  const post1 = await moment.postMoment({ me: memberD, data: { content: '第一练', media: IMG } })
+  const post1 = await moment.postMoment({ me: coach, data: { openid: D, content: '第一练', media: IMG } })
   assert.strictEqual(post1.xiuGain, 100 + 200, '第一次打卡 = 打卡 100 + 新手礼 200')
-  const post2 = await moment.postMoment({ me: memberD, data: { content: '再来一条', media: IMG } })
+  const post2 = await moment.postMoment({ me: coach, data: { openid: D, content: '再来一条', media: IMG } })
   assert.strictEqual(post2.xiuGain, 0, '同一天第二条不再加')
-  const post3 = await moment.postMoment({ me: memberD, data: { content: '纯文字' } })
+  const post3 = await moment.postMoment({ me: coach, data: { openid: D, content: '纯文字' } })
   assert.strictEqual(post3.xiuGain, 0)
   // 进宗门要先体测过（体测本身也记修为，放在发帖断言之后）
   await query(`insert into body_records (id, openid, date, measured_at, weight, height, bmi, created_at)
@@ -538,6 +538,16 @@ async function main() {
   const tot = o => (totals.find(t => t.openid === o) || {}).total || 0
   assert.ok(order.every((o, i) => i === 0 || tot(order[i - 1]) >= tot(o)), '入榜按修为从高到低')
   assert.ok(dA0.joined)
+  // 已在正式梯子里占位的 Yu 测试号，升级后应让出名次且不重复挤动其他人。
+  const yu = 'o5bjc4jdaajzZZs582B7ao6qUagM'
+  await member(yu, 'Yu', 'member', 'male')
+  await X.syncMembers([yu])
+  await query('update xiu_ladder set rank = rank + 1')
+  await query('insert into xiu_ladder (openid, rank, updated_at) values ($1, 1, $2)', [yu, Date.now()])
+  const filtered = await xiu.xiuDuel({ me: memberA })
+  assert.deepStrictEqual(filtered.top, dA0.top)
+  assert.ok(!filtered.opponents.some(x => x.pid === X.pidOf(yu)))
+  assert.strictEqual((await xiu.xiuDuel({ me: await getMember(yu) })).me.rank, 0)
   // 后面要测「低名次挑高名次换位」：把名次摆成 甲 1、丁 2、乙 3、丙 4
   for (const [o, r] of [[A, 1], [D, 2], [B, 3], [C, 4]]) await query('update xiu_ladder set rank = $2 where openid = $1', [o, r])
   const dA = await xiu.xiuDuel({ me: memberA })
@@ -722,7 +732,7 @@ async function main() {
   await query(`insert into config (key, value) values ('features', $1)
     on conflict (key) do update set value = excluded.value`, [JSON.stringify({ xiuxian: false })])
   await new Promise(r => setTimeout(r, 5200))   // features 有 5 秒缓存
-  const post4 = await moment.postMoment({ me: memberD, data: { content: '关了', media: IMG } })
+  const post4 = await moment.postMoment({ me: coach, data: { openid: D, content: '关了', media: IMG } })
   assert.strictEqual(post4.xiuGain, undefined)
   await query("delete from config where key = 'features'")
   ok('「炼体宗修炼」开关关闭时发帖不受影响')

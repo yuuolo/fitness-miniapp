@@ -163,7 +163,7 @@ async function main() {
   ok('上传扩展名白名单生效')
 
   // 用上传的图片发一条友圈，验证 media 表与 moments 表联动
-  const posted = await callOk('postMoment', MEMBER, {
+  const posted = await callOk('postMoment', COACH, { openid: MEMBER,
     content: 'HTTP 端到端测试', media: [{ fileID: up.data.fileID, type: 'image' }]
   })
   assert.strictEqual(posted.type, 'image')

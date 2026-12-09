@@ -13,8 +13,8 @@ async function systemStatus() {
 }
 
 /** 小程序启动时拉一次功能开关，决定隐藏哪些入口与 tab（不需要登录态） */
-async function featureFlags() {
-  return features.flags()
+async function featureFlags({ me }) {
+  return features.flags(me)
 }
 
 // 哨兵（config/system）最后写：中途失败不会被误标记为已初始化，重新点一次会续上

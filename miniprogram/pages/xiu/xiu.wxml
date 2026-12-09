@@ -1,5 +1,5 @@
 <!-- 炼体宗 · 修炼页：洞府场景 + 境界进度 + 周榜 / 明细 / 境界墙 -->
-<view class="page-x">
+<view wx:if="{{accessReady}}" class="page-x">
   <!-- 没体测过：无缘仙门 -->
   <view wx:if="{{noBody}}" class="nobody">
     <view class="nb-gate">⛩</view>
@@ -84,7 +84,8 @@
     <view wx:elif="{{!loaded}}" class="realm-panel rp-loading">正在推算修为…</view>
 
     <!-- 洞府闭关：头顶气泡，点一下收取 -->
-    <view wx:if="{{idle}}" class="idle {{idle.full ? 'full' : ''}} {{idle.xp >= 1 || idle.stones >= 1 ? 'ready' : ''}}"
+    <view wx:if="{{idle && (showIdleHint || idle.xp >= 1 || idle.stones >= 1)}}" class="idle {{idle.full ? 'full' : ''}} {{idle.xp >= 1 || idle.stones >= 1 ? 'ready' : 'idle-intro'}}"
+      bindanimationend="dismissIdleHint"
       style="top:{{hero.top - 130}}rpx" bindtap="claimIdle">
       <view class="idle-t">{{idle.full ? '闭关已满 ' + idle.cap + ' 小时' : '闭关 ' + idle.hours + ' 小时'}}<text wx:if="{{idle.bonus}}"> · 护山大阵 +{{idle.bonus}}%</text></view>
       <view wx:if="{{idle.xp >= 1 || idle.stones >= 1}}" class="idle-v">修为 +{{idle.xp}} · 灵石 +{{idle.stones}}<text wx:if="{{idle.herbs}}"> · 灵草 +{{idle.herbs}}</text></view>
@@ -117,7 +118,7 @@
   </view>
 
   <!-- 怎么涨修为（一句话） -->
-  <view class="tip">在友圈发一条带照片或视频的动态就是一次打卡，每天算一次；录力量、体测、运动，参加挑战和竞赛，给同门打卡点赞，都会涨修为。一周练满 3 天、5 天另有周天奖励。</view>
+  <view class="tip">由教练代发带照片或视频的修炼记录就是一次打卡，每天算一次；录力量、体测、运动，参加挑战和竞赛，给同门打卡点赞，都会涨修为。一周练满 3 天、5 天另有周天奖励。</view>
 
   <!-- 渡劫：修为到了后期就提前告诉会员，下一关要渡什么劫、还差什么 -->
   <view wx:if="{{trib}}" class="trib">
@@ -170,7 +171,7 @@
         <text class="lt-name">{{item.name}}</text>
       </view>
     </view>
-    <view wx:if="{{boardLoaded && !board.length}}" class="empty">本周还没有人涨修为，去发一条打卡，第一个上榜</view>
+    <view wx:if="{{boardLoaded && !board.length}}" class="empty">本周还没有人涨修为，请教练代记一次修炼，第一个上榜</view>
     <view wx:for="{{board}}" wx:key="rank" class="row {{item.isMe ? 'me' : ''}}">
       <text class="rk {{item.rank <= 3 ? 'top' : ''}}">{{item.rank}}</text>
       <image wx:if="{{item.avatar}}" class="av" src="{{item.avatar}}" mode="aspectFill" />
@@ -186,7 +187,7 @@
 
   <!-- 修为明细 -->
   <view wx:if="{{tab === 'ledger'}}" class="panel">
-    <view wx:if="{{loaded && !ledger.length}}" class="empty">还没有修为记录。去友圈发一条带照片的动态，就是第一次打卡。</view>
+    <view wx:if="{{loaded && !ledger.length}}" class="empty">还没有修为记录。请教练代发一条带照片的修炼记录，就是第一次打卡。</view>
     <view wx:for="{{ledger}}" wx:key="id" class="lg">
       <view class="lg-l">
         <view class="lg-src">{{item.sourceName}}</view>

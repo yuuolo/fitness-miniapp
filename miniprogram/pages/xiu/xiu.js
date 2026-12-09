@@ -134,7 +134,7 @@ Page({
     luHero: '',
     luSeat: null,       // 突破动画里的人物：和洞府里同一个打坐小人（放大），没有时用境界立绘
     canGame: true,
-    canPost: true,
+    canPost: false,
     figure: 'm',
     figureChosen: false,
     look: null,         // 服务端 lookView：{ figure, hair, freeLeft, cost, hairs }
@@ -152,9 +152,7 @@ Page({
 
   onLoad(q) {
     this.forceNight = q && q.night
-    features.ensure().then(f => this.setData({ canPost: f.moments !== false }))
-    this.fitScene()
-    this.loadScene()
+
   },
 
   // 洞府分层和打坐小人的摆放数据：拉一次，存在页面上
@@ -273,11 +271,28 @@ Page({
     if (this._moteT) { clearTimeout(this._moteT); this._moteT = null }
   },
 
-  onShow() {
+  async onShow() {
+    const visit = this.visit = (this.visit || 0) + 1
+    this.setData({ accessReady: false, showIdleHint: false })
+    const home = await api.call('home', {}, { silent: true }).catch(() => null)
+    if (visit !== this.visit) return
+    if (home && home.features) features.set(home.features)
+    if (!home || !home.me || !home.features || !home.features.xiuxian ||
+        !(String(home.me.nickName || '').trim() || String(home.me.phone || '').trim())) {
+      wx.switchTab({ url: '/pages/index/index' })
+      return
+    }
+    this.setData({ accessReady: true, canPost: home.features.moments !== false &&
+      (home.me.role === 'coach' || home.me.role === 'admin') })
+    if (!this.sceneStarted) {
+      this.sceneStarted = true
+      this.fitScene()
+      this.loadScene()
+    }
     this.syncTabBar()
     this.setData({ sndOn: this.ambOn() })
     if (!this.data.noBody) { this.playAmb(); this.startSeatLife() }
-    this.load()
+    this.load(visit)
     // 闭关所得随时间涨：页面开着时每 2 分钟刷新一次
     if (this._idleTimer) clearInterval(this._idleTimer)
     this._idleTimer = setInterval(() => this.refreshIdle(), 120e3)
@@ -285,12 +300,15 @@ Page({
   },
 
   onHide() {
+    this.visit++
+    this.setData({ accessReady: false })
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
     this.stopAmb(false)
     this.stopSeatLife()
   },
 
   onUnload() {
+    this.visit++
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
     this.stopAmb(true)
     this.stopSeatLife()
@@ -329,10 +347,15 @@ Page({
   },
 
   onPullDownRefresh() {
+    if (!this.data.accessReady) return wx.stopPullDownRefresh()
     Promise.all([this.load(), this.loadBoard()]).then(() => wx.stopPullDownRefresh(), () => wx.stopPullDownRefresh())
   },
 
-  load() {
+  dismissIdleHint() {
+    this.setData({ showIdleHint: false })
+  },
+
+  load(entryVisit) {
     return api.call('xiuMe', {}, { silent: this.data.loaded }).then(r => {
       // 没体测过：无缘仙门（不建修炼档，关掉洞府的声音）
       if (r.noBody) {
@@ -344,6 +367,8 @@ Page({
       if (this.data.noBody) this.setData({ noBody: false })
       const st = r.status || {}
       const art = st.art || {}
+      const entryHint = entryVisit && entryVisit === this.visit && r.idle &&
+        !(r.idle.xp >= 1 || r.idle.stones >= 1)
       // 「筑基中期」拆成大字「筑基」+ 小字「中期」（WXML 里不能调字符串方法）
       st.layerName = st.fullName && st.name && st.fullName !== st.name ? st.fullName.slice(st.name.length) : ''
       this.setData({
@@ -361,6 +386,7 @@ Page({
         figureChosen: !!r.figureChosen,
         look: r.look || null,
         idle: r.idle || null,
+        showIdleHint: entryVisit === this.visit ? !!entryHint : this.data.showIdleHint,
         wallet: r.wallet || { stones: 0, herbs: 0 },
         chances: r.chances || null,
         trib: r.trib || null,

@@ -32,7 +32,7 @@ Page({
     const pid = e.currentTarget.dataset.pid
     const d = this.data.d
     if (!d || !pid) return
-    if (d.attempts.left <= 0) { wx.showToast({ title: d.attempts.checkedIn ? '今天的斗法次数用完了' : '次数用完了：去友圈打卡再送一次', icon: 'none' }); return }
+    if (d.attempts.left <= 0) { wx.showToast({ title: d.attempts.checkedIn ? '今天的斗法次数用完了' : '次数用完了：教练代记修炼再送一次', icon: 'none' }); return }
     wx.navigateTo({ url: '/pages/trib/trib?mode=duel&target=' + pid })
   },
 

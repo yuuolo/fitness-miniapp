@@ -117,10 +117,6 @@ Page({
       }), () => this.setData({ loading: false }))
   },
 
-  goPost() {
-    wx.navigateTo({ url: '/pages/moments/post/post' })
-  },
-
   // 删除动态：作者删自己的，管理员可以删任何人的
   remove(e) {
     const id = e.currentTarget.dataset.id

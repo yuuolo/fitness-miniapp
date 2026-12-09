@@ -13,7 +13,7 @@ const DEFAULTS = {
   // 会员挑战：与排行榜分开，可以只开赛事不开约战（或反之）
   challenge: true,
   // 2.0 炼体宗（修为 / 境界 / 闭关 / 渡劫 / 法术 / 秘境 / 斗法台 / 法宝）
-  xiuxian: true
+  xiuxian: false
 }
 
 const LABELS = {

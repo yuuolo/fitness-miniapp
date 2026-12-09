@@ -415,7 +415,7 @@ async function main() {
 
   // 超过数量
   await expectFail(
-    () => act('postMoment', MEMBER, {
+    () => act('postMoment', COACH, { openid: MEMBER,
       content: '四个',
       media: [1, 2, 3, 4].map(i => ({ fileID: url(i), type: 'image', size: 1000 }))
     }),
@@ -423,7 +423,7 @@ async function main() {
   )
   // 视频超时长
   await expectFail(
-    () => act('postMoment', MEMBER, {
+    () => act('postMoment', COACH, { openid: MEMBER,
       content: '视频太长',
       media: [{ fileID: url('v'), type: 'video', duration: 20, size: 1000 }]
     }),
@@ -431,7 +431,7 @@ async function main() {
   )
   // 视频超体积（8MB 上限）
   await expectFail(
-    () => act('postMoment', MEMBER, {
+    () => act('postMoment', COACH, { openid: MEMBER,
       content: '视频太大',
       media: [{ fileID: url('v2'), type: 'video', duration: 5, size: 9 * 1024 * 1024 }]
     }),
@@ -439,7 +439,7 @@ async function main() {
   )
   // 合计超体积（12MB 上限）
   await expectFail(
-    () => act('postMoment', MEMBER, {
+    () => act('postMoment', COACH, { openid: MEMBER,
       content: '合计太大',
       media: [1, 2, 3].map(i => ({ fileID: url('t' + i), type: 'image', size: 5 * 1024 * 1024 }))
     }),
@@ -448,7 +448,7 @@ async function main() {
   ok('媒体数量/时长/体积上限生效')
 
   // 合法的一条，列表按 feedThumbs=2 截断
-  await act('postMoment', MEMBER, {
+  await act('postMoment', COACH, { openid: MEMBER,
     content: '三个小图',
     media: [1, 2, 3].map(i => ({ fileID: url('ok' + i), type: 'image', size: 1000 }))
   })
@@ -509,7 +509,7 @@ async function main() {
   assert.strictEqual(unlimited.maxTotalMB, 0, '0 表示不限合计体积')
 
   // 不限时：100 秒、180MB 的视频也能发
-  const longOne = await act('postMoment', MEMBER, {
+  const longOne = await act('postMoment', COACH, { openid: MEMBER,
     content: '不限时长的视频',
     media: [{ fileID: 'https://gym.example.com/api/media/longvid', type: 'video', duration: 100, size: 180 * 1024 * 1024 }]
   })
@@ -648,17 +648,13 @@ async function main() {
       () => act('saveStrength', STAFF, { openid: MEMBER, lift: 'squat', weight: 100, reps: 1 }),
       '成绩的视频', '没有视频不能保存力量成绩'
     )
-    // 保存成功后自动代会员发一条友圈（视频就是这条成绩的那段）
-    assert.ok(withVideo.momentId, '返回值应带上自动发布的友圈 id')
+    assert.ok(!withVideo.momentId, '保存成绩不自动代发动态')
     const autoFeed = await act('momentList', MEMBER, { onlyVideo: true })
-    const autoMoment = autoFeed.list.find(m => m.content.indexOf('新力量成绩') >= 0 && m.openid === MEMBER)
-    assert.ok(autoMoment, '保存成绩后应自动发一条友圈视频')
-    assert.ok(autoMoment.coachName && autoMoment.coachName.length > 0, '教练代发要标注教练名')
-    ok('力量成绩必须附视频，保存后自动代发友圈')
+    assert.ok(!autoFeed.list.some(m => m.content.startsWith('新力量成绩') && m.openid === MEMBER))
 
     // 友圈搜索：1 个字就能搜（内容 / 作者）
-    await act('postMoment', MEMBER, { content: '今天练了卧推 PR' })
-    await act('postMoment', MEMBER, { content: '随便发一条' })
+    await act('postMoment', COACH, { openid: MEMBER, content: '今天练了卧推 PR' })
+    await act('postMoment', COACH, { openid: MEMBER, content: '随便发一条' })
     const oneChar = await act('momentList', MEMBER, { keyword: '卧' })
     assert.ok(oneChar.list.some(m => m.content.indexOf('卧推') >= 0), '1 个字应该能搜到')
     assert.ok(oneChar.list.every(m => (m.content + m.authorName).indexOf('卧') >= 0), '搜索结果应只包含匹配项')
@@ -671,7 +667,7 @@ async function main() {
     }
 
     // 只看视频
-    await act('postMoment', MEMBER, {
+    await act('postMoment', COACH, { openid: MEMBER,
       content: '视频动态',
       media: [{ fileID: 'https://gym.example.com/api/media/v1', type: 'video', duration: 5, size: 1000 }]
     })
@@ -1205,7 +1201,7 @@ async function main() {
     )
 
     // 群发：测试环境没有微信凭证，发不出去也不能崩，票要作废
-    await act('postMoment', FAN, {
+    await act('postMoment', COACH, { openid: FAN,
       content: '测试新视频',
       media: [{ type: 'video', url: 'https://gym.example.com/api/media/mv1', thumb: '' }]
     })
@@ -1325,11 +1321,12 @@ async function main() {
   ok('任何会员都能看别人的资料、身体数据与历史（手机号仅自己/教练/管理员可见）')
 
   // ---------- 健身友圈 ----------
-  await expectFail(() => act('postMoment', MEMBER, { content: '' }), '写点什么', '空动态被拒绝')
-  const moment1 = await act('postMoment', MEMBER, { content: '今天卧推 PR', media: [] })
+  await expectFail(() => act('postMoment', COACH, { openid: MEMBER, content: '' }), '写点什么', '空动态被拒绝')
+  const moment1 = await act('postMoment', COACH, { openid: MEMBER, content: '今天卧推 PR', media: [] })
   assert.strictEqual(moment1.type, 'text')
   assert.strictEqual(moment1.authorName, '小明')
-  ok('会员发动态')
+  await expectFail(() => act('postMoment', MEMBER, { content: '自发' }), '没有权限', '拒绝会员自发')
+  await expectFail(() => act('postMoment', COACH, { content: '未选会员' }), '请选择', '代发必须选择会员')
 
   const byCoach = await act('postMoment', COACH, { openid: MEMBER, content: '教练代拍' })
   assert.strictEqual(byCoach.authorName, '小明')
@@ -1360,7 +1357,7 @@ async function main() {
   ok('管理员可以删除其他会员的动态（教练不行）')
 
   // 作者本人删除另一条
-  const own = await act('postMoment', MEMBER, { content: '自己的动态，作者来删' })
+  const own = await act('postMoment', COACH, { openid: MEMBER, content: '自己的动态，作者来删' })
   await act('deleteMoment', MEMBER, { id: own._id })
   await expectFail(() => act('momentDetail', MEMBER, { id: own._id }), '不存在', '删除后详情不可见')
 

@@ -9,8 +9,6 @@ const notifyTopics = require('./notify-topics')
 const bodyReport = require('./body-report')
 const ocr = require('./ocr')
 const { assertOwnMediaUrl } = require('./media-guard')
-const moment = require('./moment')
-const features = require('./features')
 const { query: dbQuery } = require('./db')
 
 // 可排行的力量动作改为从 lift_items 表读取（管理员可以增删），
@@ -600,25 +598,6 @@ async function saveStrength({ me, data }) {
     return result
   })
 
-  // 成绩落库之后，由录入的教练代这个会员发一条友圈：视频就是刚上传的那段
-  // 友圈没发出去不影响成绩（成绩已经成立），把原因带回前端提示即可
-  try {
-    await features.assertEnabled('moments')
-    const content = '新力量成绩：' + item.name + ' ' + (item.metric === 'reps'
-      ? reps + ' 次'
-      : weight + 'kg × ' + reps + ' 次，估算极限 ' + score + 'kg')
-    const posted = await moment.postMoment({
-      me,
-      data: {
-        openid: targetOpenid,
-        content,
-        media: [{ fileID: videoUrl, type: 'video', thumb: videoThumb }]
-      }
-    })
-    result.momentId = (posted && posted._id) || ''
-  } catch (e) {
-    result.momentError = e.message || '自动发布友圈失败'
-  }
   return result
 }
 

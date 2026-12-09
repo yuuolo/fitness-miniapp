@@ -643,7 +643,9 @@ async function computeEntries(openids, rules) {
   // ---- 打卡（每天取最好的一条动态） / 师父确认 / 周天 / 新手礼 / 被点赞 ----
   const byMemberDay = new Map()      // openid -> Map(date -> {value, ref, coach, likesGot})
   for (const m of moments.rows) {
-    const score = checkinScore(m.media, rules, !!m.coach_id)
+    // 旧代发沿用当时的奖励；修炼页新记录按会员自发计分。
+    const legacyCoachPost = !!m.coach_id && !(m.media || []).some(item => item && item.training)
+    const score = checkinScore(m.media, rules, legacyCoachPost)
     const value = score.value
     if (!value) continue
     if (!byMemberDay.has(m.openid)) byMemberDay.set(m.openid, new Map())
@@ -656,7 +658,7 @@ async function computeEntries(openids, rules) {
       day.album = score.album
     }
     const likedBy = Array.isArray(m.liked_by) ? m.liked_by : []
-    if (m.coach_id || likedBy.some(x => x !== m.openid && coachSet.has(x))) day.coach = true
+    if (legacyCoachPost || likedBy.some(x => x !== m.openid && coachSet.has(x))) day.coach = true
     day.likesGot += likedBy.filter(x => x !== m.openid).length
     days.set(m.date, day)
   }
@@ -1576,7 +1578,7 @@ async function xiuMijingStart({ me, data }) {
   const status = realmCapped(st.total, st.realm_cap, rules.thresholds)
   if (!pr && status.realm < C.realm) fail(C.name + '要到' + REALMS[C.realm] + '才能进')
   const att = await mijingAttempts(me._id, rules, now)
-  if (!pr && att.left <= 0) fail(att.checkedIn ? '今天的秘境次数用完了，明天再来' : '今天的免费次数用完了：去友圈打卡一次，再送一次')
+  if (!pr && att.left <= 0) fail(att.checkedIn ? '今天的秘境次数用完了，明天再来' : '今天的免费次数用完了：请教练代记一次修炼，再送一次')
   const [chances, prog] = await Promise.all([chancesOf(me._id, now, st.cap_at), mijingProgress(me._id)])
   const stats = await fighterStats(me._id, status.realm, chances, st)
   const figure = figureOf(st, me.gender)
@@ -1735,6 +1737,8 @@ async function xiuItemSalvage({ me, data }) {
 }
 
 // ---------- 斗法台 ----------
+// Yu 测试号保留陪练能力，榜位 0 表示不参与排名。
+const XIU_TEST_MEMBER = 'o5bjc4jdaajzZZs582B7ao6qUagM'
 
 const DUEL_MIN_WIN_MS = 15e3
 const DUEL_EXPIRE_MS = HOUR
@@ -1765,11 +1769,17 @@ function mainElem(spells) {
 async function ensureLadder() {
   await tx(async c => {
     await c.query("select pg_advisory_xact_lock(hashtext('xiu_ladder'))")
+    const old = (await c.query('select rank from xiu_ladder where openid = $1 and rank > 0 for update', [XIU_TEST_MEMBER])).rows[0]
+    if (old) {
+      await c.query('update xiu_ladder set rank = 0 where openid = $1', [XIU_TEST_MEMBER])
+      await c.query('update xiu_ladder set rank = rank - 1 where rank > $1', [old.rank])
+    }
     await c.query(
       `insert into xiu_ladder (openid, rank, updated_at)
-       select s.openid, coalesce((select max(rank) from xiu_ladder), 0) + row_number() over (order by s.total desc, s.openid), $1
+       select s.openid, case when s.openid = $2 then 0 else
+         coalesce((select max(rank) from xiu_ladder), 0) + row_number() over (order by (s.openid = $2), s.total desc, s.openid) end, $1
          from xiu_state s join members m on m.openid = s.openid
-        where s.total > 0 and not exists (select 1 from xiu_ladder l where l.openid = s.openid)`, [Date.now()]
+        where s.total > 0 and not exists (select 1 from xiu_ladder l where l.openid = s.openid)`, [Date.now(), XIU_TEST_MEMBER]
     )
   })
 }
@@ -1838,7 +1848,7 @@ async function xiuDuel({ me }) {
   if (mine) await query('update xiu_ladder set def_seen_at = $2 where openid = $1', [me._id, now])
   // 默认只显示同境界和上下一个大境界的对手
   const opponents = mine
-    ? rows.filter(x => x.openid !== me._id && Math.abs(x.realm - mine.realm) <= 1).map(x => Object.assign(publicRow(x, me._id), {
+    ? rows.filter(x => x.rank > 0 && x.openid !== me._id && Math.abs(x.realm - mine.realm) <= 1).map(x => Object.assign(publicRow(x, me._id), {
         canSwap: x.rank < mine.rank,
         crossTier: x.realm > mine.realm
       }))
@@ -1849,7 +1859,7 @@ async function xiuDuel({ me }) {
     attempts: att,
     wallet,
     opponents,
-    top: rows.slice(0, 20).map(x => publicRow(x, me._id)),
+    top: rows.filter(x => x.rank > 0).slice(0, 20).map(x => publicRow(x, me._id)),
     log,
     rules: { win: rules.duelWin, defend: rules.duelDefend },
     canPractice: true, practiceFull: isStaff(me)
@@ -1893,10 +1903,10 @@ async function xiuDuelStart({ me, data }) {
   const mine = rows.find(x => x.openid === me._id)
   if (!mine) fail('先打一次卡、有了修为，才能上斗法台')
   const opp = rows.find(x => x.pid === String((data && data.target) || ''))
-  if (!opp || opp.openid === me._id) fail('找不到这位同门')
+  if (!opp || !opp.rank || opp.openid === me._id) fail('找不到这位同门')
   if (!pr && Math.abs(opp.realm - mine.realm) > 1) fail('只能挑战同境界和上下一个大境界的同门')
   const att = await duelAttempts(me._id, rules, now)
-  if (!pr && att.left <= 0) fail(att.checkedIn ? '今天的斗法次数用完了' : '今天的次数用完了：去友圈打卡一次，再送一次')
+  if (!pr && att.left <= 0) fail(att.checkedIn ? '今天的斗法次数用完了' : '今天的次数用完了：请教练代记一次修炼，再送一次')
   const [myState, oppState] = await Promise.all([stateOf(me._id), stateOf(opp.openid)])
   const [myCh, oppCh] = await Promise.all([chancesOf(me._id, now, myState.cap_at), chancesOf(opp.openid, now, oppState.cap_at)])
   const [a, b] = await Promise.all([
@@ -1945,6 +1955,7 @@ async function xiuDuelFinish({ me, data }) {
     if (elapsed > DUEL_EXPIRE_MS) { win = false; note = '斗法超时' }
     await c.query('update xiu_duel set status = $2, ms = $3, note = $4, finished_at = $5 where id = $1', [id, win ? 'win' : 'lose', ms, note, now])
     // 锁住两人的榜位（按 openid 排序加锁，避免互相等待）
+    await c.query("select pg_advisory_xact_lock(hashtext('xiu_ladder'))")
     const pair = [row.openid, row.defender].sort()
     const lr = (await c.query('select * from xiu_ladder where openid = any($1::text[]) order by openid for update', [pair])).rows
     const meRow = lr.find(r => r.openid === row.openid)
@@ -1952,7 +1963,7 @@ async function xiuDuelFinish({ me, data }) {
     let swapped = false
     let stones = 0
     if (win) {
-      if (meRow && defRow && defRow.rank < meRow.rank) {
+      if (meRow && defRow && meRow.rank > 0 && defRow.rank > 0 && !pair.includes(XIU_TEST_MEMBER) && defRow.rank < meRow.rank) {
         // 交换名次（rank 没有唯一约束，直接对调）
         await c.query('update xiu_ladder set rank = $2, updated_at = $3 where openid = $1', [meRow.openid, defRow.rank, now])
         await c.query('update xiu_ladder set rank = $2, updated_at = $3 where openid = $1', [defRow.openid, meRow.rank, now])
@@ -2154,19 +2165,19 @@ async function xiuBoard({ me }) {
       `select l.openid, sum(l.amount)::int as gain, m.nick_name, m.phone, m.avatar, s.total, s.realm_cap
          from xiu_ledger l join members m on m.openid = l.openid
          left join xiu_state s on s.openid = l.openid
-        where l.week = $1 group by l.openid, m.nick_name, m.phone, m.avatar, s.total, s.realm_cap
-       having sum(l.amount) > 0 order by gain desc, s.total desc nulls last limit 100`, [week]),
+        where l.week = $1 and l.openid <> $2 group by l.openid, m.nick_name, m.phone, m.avatar, s.total, s.realm_cap
+       having sum(l.amount) > 0 order by gain desc, s.total desc nulls last limit 100`, [week, XIU_TEST_MEMBER]),
     query(
       `select l.openid, sum(l.amount)::int as gain, m.nick_name, m.phone, m.avatar
          from xiu_ledger l join members m on m.openid = l.openid
-        where l.week = $1 group by l.openid, m.nick_name, m.phone, m.avatar
-       having sum(l.amount) > 0 order by gain desc limit 3`, [lastWeek]),
+        where l.week = $1 and l.openid <> $2 group by l.openid, m.nick_name, m.phone, m.avatar
+       having sum(l.amount) > 0 order by gain desc limit 3`, [lastWeek, XIU_TEST_MEMBER]),
     query(
       `select s.openid, s.total, s.realm_cap, m.nick_name, m.phone, m.avatar from xiu_state s
-         join members m on m.openid = s.openid where s.total > 0 order by s.total desc limit 300`),
+         join members m on m.openid = s.openid where s.total > 0 and s.openid <> $1 order by s.total desc limit 300`, [XIU_TEST_MEMBER]),
     query(
       `select t.tier, t.finished_at, m.nick_name, m.phone from xiu_trib t join members m on m.openid = t.openid
-        where t.status = 'win' order by t.finished_at desc limit 5`)
+        where t.status = 'win' and t.openid <> $1 order by t.finished_at desc limit 5`, [XIU_TEST_MEMBER])
   ])
   const person = r => ({
     name: memberLabel({ nickName: r.nick_name, phone: r.phone }),

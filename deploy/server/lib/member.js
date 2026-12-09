@@ -80,16 +80,18 @@ function postJson(url, body) {
 async function home({ openid, me }) {
   const [initialized, featureState, blocks, mediaLimits] = await Promise.all([
     isInitialized(),
-    features.get(),
+    features.memberState(me),
     layout.forRole(me && me.role),
     limits.get()
   ])
+  const visibleBlocks = featureState.xiuxian ? blocks : blocks.filter(b =>
+    b.type !== 'link' || !/^\/pages\/(xiu|mijing|duel|spells|bag|trib)\//.test(b.page))
   if (!initialized || !me) {
     return {
       initialized: false,
       me: publicMe(me),
       features: featureState,
-      layout: blocks,
+      layout: visibleBlocks,
       mediaLimits
     }
   }
@@ -105,7 +107,7 @@ async function home({ openid, me }) {
     me: publicMe(me),
     features: featureState,
     // 首页布局：管理员按角色配好的模块顺序
-    layout: blocks,
+    layout: visibleBlocks,
     // 上传与展示限制（管理页可调）
     mediaLimits,
     xiuAlbumPct

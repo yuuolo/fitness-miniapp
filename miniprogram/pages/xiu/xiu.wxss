@@ -283,6 +283,8 @@ page {
 }
 .idle.ready { border-color: rgba(242, 193, 78, 0.5); }
 .idle.full { animation: idle-glow 1.6s ease-in-out infinite; }
+.idle.idle-intro { pointer-events: none; animation: idle-intro-fade 0.6s ease-out 2s forwards; }
+@keyframes idle-intro-fade { from { opacity: 1; } to { opacity: 0; } }
 @keyframes idle-glow { 0%, 100% { box-shadow: 0 0 0 rgba(242, 193, 78, 0); } 50% { box-shadow: 0 0 28rpx rgba(242, 193, 78, 0.6); } }
 .idle-t { font-size: 22rpx; color: var(--dim); }
 .idle-v { font-size: 24rpx; color: var(--paper); margin-top: 4rpx; font-weight: 600; }

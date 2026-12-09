@@ -438,7 +438,7 @@ async function step(name, fn) {
 
   await step('分享海报：小程序码只生成一次，短码可反查动态', async () => {
     clock = Date.parse('2026-11-02T08:00:00+08:00')
-    const m = await ok(BOB, 'postMoment', { content: '海报测试', media: [{ fileID: 'cloud://env.bucket/a.jpg', type: 'image' }] })
+    const m = await ok(CAROL, 'postMoment', { openid: BOB, content: '海报测试', media: [{ fileID: 'cloud://env.bucket/a.jpg', type: 'image' }] })
     const doc = store.get('moments').get(m._id)
     assert.ok(doc.short && doc.short.length >= 6, '应生成短码')
 
@@ -460,7 +460,7 @@ async function step(name, fn) {
   })
 
   await step('海报降级：未认证主体用静态小程序码兜底', async () => {
-    const m = await ok(BOB, 'postMoment', { content: '兜底测试' })
+    const m = await ok(CAROL, 'postMoment', { openid: BOB, content: '兜底测试' })
     // 只有员工能设置静态码
     await bad(BOB, 'setPosterQr', { fileID: 'cloud://env.bucket/wxacode.jpg' }, '没有权限')
     await bad(ADMIN, 'setPosterQr', { fileID: 'http://x/y.jpg' }, '请先上传')
@@ -485,14 +485,14 @@ async function step(name, fn) {
 
   await step('健身友圈：发文、列表、点赞、删除权限', async () => {
     clock = Date.parse('2026-11-02T08:00:00+08:00')
-    await bad(BOB, 'postMoment', { content: '' }, '写点什么')
-    const m1 = await ok(BOB, 'postMoment', { content: '今天卧推破了 80kg' })
+    await bad(CAROL, 'postMoment', { openid: BOB, content: '' }, '写点什么')
+    const m1 = await ok(CAROL, 'postMoment', { openid: BOB, content: '今天卧推破了 80kg' })
     assert.strictEqual(m1.type, 'text')
-    assert.strictEqual(m1.isMine, true)
+    assert.strictEqual(m1.isMine, false)
     // 云存储 fileID 才收，普通字符串会被过滤掉
-    await bad(BOB, 'postMoment', { media: [{ fileID: 'http://x/y.mp4', type: 'video' }] }, '写点什么')
+    await bad(CAROL, 'postMoment', { openid: BOB, media: [{ fileID: 'http://x/y.mp4', type: 'video' }] }, '写点什么')
     clock += 60e3
-    const m2 = await ok(BOB, 'postMoment', {
+    const m2 = await ok(CAROL, 'postMoment', { openid: BOB,
       content: '深蹲 100kg',
       media: [{ fileID: 'cloud://env.bucket/demo.mp4', type: 'video', duration: 12 }]
     })
@@ -528,8 +528,7 @@ async function step(name, fn) {
     assert.strictEqual(m.isMine, false)
     assert.strictEqual(m.coachName, '卡罗', '应记录代拍教练')
     // 普通会员不能指定别人
-    const self = await ok(DAVE, 'postMoment', { openid: BOB, content: '想冒名发一条' })
-    assert.strictEqual(self.openid, DAVE, '会员指定别人时应退回自己')
+    await bad(DAVE, 'postMoment', { openid: BOB, content: '想冒名发一条' }, '没有权限')
   })
 
   await step('体测设备报告：完整指标录入与历史版本', async () => {

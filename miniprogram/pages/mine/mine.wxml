@@ -27,7 +27,7 @@
 
     <!-- 功能菜单 -->
     <view class="card menu">
-      <view wx:if="{{features.xiuxian !== false}}" class="menu-item" bindtap="goXiu">
+      <view wx:if="{{features.xiuxian}}" class="menu-item" bindtap="goXiu">
         <view class="mi mi-xiu"></view><text class="grow">炼体宗修炼</text>
         <text wx:if="{{xiuName}}" class="tag orange">{{xiuName}}</text>
         <text class="chevron">›</text>

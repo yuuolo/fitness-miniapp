@@ -1,4 +1,4 @@
-<view class="page">
+<view wx:if="{{canCoach}}" class="page">
   <view class="card">
     <textarea class="content" value="{{content}}" bindinput="onContent" maxlength="500"
       placeholder="今天练了什么？体重体脂有变化吗？" auto-height />
@@ -38,7 +38,7 @@
       <text class="label">为谁发布</text>
       <view class="grow" style="text-align:right">
         <text wx:if="{{pickedMember}}" class="tag orange">{{pickedMember.name}}</text>
-        <text wx:else class="muted">默认发给我自己</text>
+        <text wx:else class="muted">请选择会员</text>
         <text wx:if="{{pickedMember}}" class="muted" style="margin-left:12rpx" bindtap="clearPickedMember">清除</text>
       </view>
     </view>
@@ -68,5 +68,5 @@
     <view class="muted mt">教练可以帮会员拍并代发，动态会记在会员名下。</view>
   </view>
 
-  <button class="btn block" bindtap="submit" disabled="{{submitting}}">发布</button>
+  <button class="btn block" bindtap="submit" disabled="{{submitting || !pickedMember}}">代发修炼</button>
 </view>

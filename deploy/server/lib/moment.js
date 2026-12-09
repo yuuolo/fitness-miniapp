@@ -123,16 +123,17 @@ async function insertMoment(client, doc) {
 }
 
 async function postMoment({ me, data }) {
-  need(me, 'member')
-  // 会员发自己的；教练或前台可以帮会员发（代拍）
-  const targetOpenid = data.openid && canCoach(me) ? data.openid : me._id
+  need(me, 'coach')
+  if (me.role !== 'coach' && me.role !== 'admin') fail('仅教练可代发修炼')
+  const targetOpenid = data.openid
+  if (!targetOpenid || targetOpenid === me._id) fail('请选择要代发的会员')
   const target = memberRow((await query('select * from members where openid = $1', [targetOpenid])).rows[0])
   if (!target) fail('会员不存在')
 
   const content = String(data.content || '').trim()
   if (content.length > MAX_CONTENT) fail('文字不能超过 ' + MAX_CONTENT + ' 个字')
   const cfg = await limits.get()
-  const media = cleanMedia(data.media, cfg)
+  const media = cleanMedia(data.media, cfg).map(item => ({ ...item, training: true }))
   if (!content && !media.length) fail('写点什么，或者选一个视频/照片')
 
   const now = Date.now()
@@ -173,7 +174,7 @@ async function postMoment({ me, data }) {
     try {
       await xiu.syncMembers([target._id])
       view.xiuGain = Math.max(0, (await xiu.dayTotal(target._id, doc.date)) - before)
-      view.xiuNote = xiu.checkinNote(doc.media, await xiu.rulesGet(), byCoach)
+      view.xiuNote = xiu.checkinNote(doc.media, await xiu.rulesGet(), false)
     } catch (e) {
       console.warn('xiu sync after post failed', e.message)
     }

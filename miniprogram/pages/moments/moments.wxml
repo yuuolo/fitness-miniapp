@@ -5,10 +5,9 @@
   </view>
 
   <block wx:else>
-    <!-- 头部：左边搜索图标（点开才出搜索栏），右边发一条；不再显示标题 -->
+    <!-- 头部：左边搜索图标（点开才出搜索栏）；不再显示标题 -->
     <view class="moments-head">
       <view class="search-toggle {{searchOpen ? 'on' : ''}}" bindtap="toggleSearch">🔍</view>
-      <button class="btn" bindtap="goPost">发一条</button>
     </view>
 
     <!-- 搜索：点图标才展开；输入 1 个字就开始预搜；可只看视频 -->

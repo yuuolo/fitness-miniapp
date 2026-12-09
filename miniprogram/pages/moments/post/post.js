@@ -51,7 +51,9 @@ Page(Object.assign({}, memberSearch.mixin, {
     }, () => {})
     api.call('home', {}, { silent: true }).then(res => {
       const role = res.me && res.me.role
-      const canCoach = !!role && role !== 'member'
+      const canCoach = role === 'coach' || role === 'admin'
+      if (!canCoach) { wx.showToast({ title: '仅教练可代发修炼', icon: 'none' }); return }
+      this.myOpenid = res.me._id
       // 管理页配置的上传/展示限制
       const lim = (res && res.mediaLimits) || {}
       const mb = n => (Number(n) || 0) * 1024 * 1024
@@ -92,7 +94,7 @@ Page(Object.assign({}, memberSearch.mixin, {
     return this.fetchMembers()
   },
   mapMembers(list) {
-    return memberSearch.normalize(list, 50).filter(m => m.name !== '未命名会员').slice(0, this.memberLimit || 20)
+    return memberSearch.normalize(list, 50).filter(m => m._id !== this.myOpenid && m.name !== '未命名会员').slice(0, this.memberLimit || 20)
   },
 
   // 默认收起会员列表，点「选择会员」图标才展开
@@ -421,6 +423,7 @@ Page(Object.assign({}, memberSearch.mixin, {
 
   submit() {
     if (this.data.submitting) return
+    if (!this.data.canCoach || !this.data.pickedMember) return wx.showToast({ title: '请先选择会员', icon: 'none' })
     const content = this.data.content.trim()
     if (!content && !this.data.media.length) {
       return wx.showToast({ title: '写点什么或选个视频', icon: 'none' })
@@ -434,9 +437,7 @@ Page(Object.assign({}, memberSearch.mixin, {
 
     this.uploadAll().then(media => {
       const payload = { content, media, visibility: this.data.coachOnly ? 'coach' : 'all' }
-      if (this.data.canCoach && this.data.pickedMember) {
-        payload.openid = this.data.pickedMember._id
-      }
+      payload.openid = this.data.pickedMember._id
       return api.call('postMoment', payload, { silent: true })
     }).then(res => {
       wx.hideLoading()
