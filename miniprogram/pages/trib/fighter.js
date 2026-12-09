@@ -142,7 +142,7 @@ function createRig (pack) {
         ctx.save()
         // 残影：平时是加亮的剑；带剑光色（天剑坠）时是那个颜色的剑影
         const SH = alpha !== undefined && o.weaponShadow
-        if (alpha !== undefined) { ctx.globalAlpha = SH ? Math.min(1, alpha * 2) : alpha; if (!SH) ctx.globalCompositeOperation = 'lighter' }
+        if (alpha !== undefined) { ctx.globalAlpha = SH ? Math.min(0.85, alpha * 3) : alpha; if (!SH) ctx.globalCompositeOperation = 'lighter' }
         ctx.translate(dx + h[0] * k, dy + h[1] * k)
         ctx.rotate(h[2])
         const wk = k * (W.scale || 1)

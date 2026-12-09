@@ -1254,7 +1254,7 @@ function createArena (opt) {
     const SH = swordShadow(lt)
     const paint = (x, y, ang, alpha, add) => {
       ctx.save(); ctx.translate(x, y); ctx.rotate(ang)
-      ctx.globalAlpha = add && SH ? Math.min(1, alpha * 1.4) : alpha
+      ctx.globalAlpha = add && SH ? Math.min(0.85, alpha * 2.2) : alpha
       if (!add && lt && !SH) {
         ctx.shadowColor = lt
         ctx.shadowBlur = 7 * S
@@ -3829,7 +3829,7 @@ function createArena (opt) {
         const SH = swordShadow(b.light)
         if (SH) {
           for (let g = 4; g >= 1; g--) {
-            ctx.globalAlpha = Math.min(1, b.life * 4) * (0.64 - g * 0.12)
+            ctx.globalAlpha = Math.min(1, b.life * 4) * (0.95 - g * 0.17)
             try { ctx.drawImage(SH, -FW.w * wk / 2 - g * 12 * S, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
           }
         } else {
