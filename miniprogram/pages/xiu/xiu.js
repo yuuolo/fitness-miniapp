@@ -365,6 +365,7 @@ Page({
         chances: r.chances || null,
         trib: r.trib || null,
         canPractice: !!r.canPractice,
+        canDummy: !!r.canDummy,
         duelNews: r.duelNews || 0,
         qiyuReady: r.qiyuReady || 0,
         tasksUnclaimed: r.tasksUnclaimed || 0,
@@ -596,6 +597,10 @@ Page({
   goTrib() {
     this.ui('ui_tap')
     wx.navigateTo({ url: '/pages/trib/trib' })
+  },
+  goDummy() {
+    this.ui('ui_tap')
+    wx.navigateTo({ url: '/pages/trib/trib?mode=dummy' })
   },
 
   onShareAppMessage() {

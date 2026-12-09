@@ -87,7 +87,12 @@ Page(Object.assign({}, memberSearch.mixin, {
 
   loadMembers() {
     this.memberLimit = 20
+    // 代发只列有名字的会员：没昵称也没手机号的「未命名会员」不显示（服务端先筛，这里再兜一层）
+    this.memberExtra = { named: true }
     return this.fetchMembers()
+  },
+  mapMembers(list) {
+    return memberSearch.normalize(list, 50).filter(m => m.name !== '未命名会员').slice(0, this.memberLimit || 20)
   },
 
   // 默认收起会员列表，点「选择会员」图标才展开

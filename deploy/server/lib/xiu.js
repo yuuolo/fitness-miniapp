@@ -1181,6 +1181,10 @@ const PRACTICE_MEMBER = { weapon: ['none', '0'], q: ['0', '1'], hair: ['topknot'
 function isStaff(me) {
   return (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
 }
+// 渡劫试炼只给管理员（会员、教练改去木人桩测伤害）；秘境 / 斗法的试炼不变
+function isAdmin(me) {
+  return (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.admin
+}
 function practiceOf(me, data) {
   if (!(data && data.practice)) return null
   need(me, 'member')
@@ -1219,6 +1223,7 @@ async function xiuTribStart({ me, data }) {
   await needBody(me)
   const now = Date.now()
   const pr = practiceOf(me, data)
+  if (pr && !isAdmin(me)) fail('渡劫试炼只有管理员能用，去木人桩试试伤害吧')
   await syncMembers([me._id], now)
   const rules = await rulesGet()
   const st = await stateOf(me._id)
@@ -1255,6 +1260,28 @@ async function xiuTribStart({ me, data }) {
     [id, me._id, tier, JSON.stringify(params), now]
   )
   return Object.assign({ id }, params)
+}
+
+// ---------- 木人桩：拿自己现在的战斗数值打不还手的木桩，看伤害 ----------
+// 不建票、不结算、不查次数；兵器可以像试炼一样临时换（会员只能换基础款）。dummies = 木桩个数（1 或 3）
+async function xiuDummyStart({ me, data }) {
+  need(me, 'member')
+  await needBody(me)
+  const now = Date.now()
+  const pr = practiceOf(me, Object.assign({}, data, { practice: true }))
+  await syncMembers([me._id], now)
+  const rules = await rulesGet()
+  const st = await stateOf(me._id)
+  const status = realmCapped(st.total, st.realm_cap, rules.thresholds)
+  const chances = await chancesOf(me._id, now, st.cap_at)
+  const stats = await fighterStats(me._id, status.realm, chances, st)
+  const figure = figureOf(st, me.gender)
+  return {
+    id: '', mode: 'dummy', practice: true, name: '木人桩',
+    dummies: Number(data && data.dummies) === 3 ? 3 : 1,
+    player: applyPractice(Object.assign(stats, { name: memberLabel(me), portrait: artOf(status.realm, figure === 'f' ? 'female' : 'male').portrait, look: lookOf(figure, stats, st) }), pr),
+    art: { bg: '/xiu/duel/bg.png?v=' + ART_VERSION }
+  }
 }
 
 async function xiuTribFinish({ me, data }) {
@@ -2022,8 +2049,10 @@ async function xiuMe({ me, data }) {
     out.realms = REALMS.map((name, i) => ({ name, at: rules.thresholds[i], art: artOf(i, figure === 'f' ? 'female' : 'male').portrait }))
     out.chances = await chancesOf(me._id, now, st.cap_at)
     out.trib = await tribInfo(me._id, st, status, rules, now, out.chances)
-    out.canPractice = true
+    // 洞府「试炼渡劫」和渡劫页的试炼只给管理员；人人都有木人桩（canDummy）
+    out.canPractice = isAdmin(me)
     out.practiceFull = isStaff(me)
+    out.canDummy = true
     out.duelNews = await duelNews(me._id)
     const qy = await require('./xiu-qiyu').internal.summary(me, now, { st, realm: status.realm })
     out.qiyuReady = qy.ready
@@ -2193,7 +2222,7 @@ async function xiuVoid({ me, data }) {
 }
 
 module.exports = {
-  xiuMe, xiuSeen, xiuLedger, xiuBoard, xiuVoid, xiuFigure, xiuIdleClaim, xiuTribStart, xiuTribFinish,
+  xiuMe, xiuSeen, xiuLedger, xiuBoard, xiuVoid, xiuFigure, xiuIdleClaim, xiuTribStart, xiuTribFinish, xiuDummyStart,
   xiuSpells, xiuSpellEquip, xiuSpellUpgrade,
   xiuMijing, xiuMijingStart, xiuMijingFinish, xiuMap,
   xiuDuel, xiuDuelStart, xiuDuelFinish, xiuDaohao,

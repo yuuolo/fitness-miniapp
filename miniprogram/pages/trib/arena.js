@@ -17,6 +17,9 @@
 // mode = 'duel'（斗法台，数值来自 xiuDuelStart）：对手是同门的分身，由 AI 用对方携带的法术来打。
 //   双方各有「本命五行」（携带法术里最多的那种），克制照常 +30% / -15%；限时 90 秒，到时比剩余生命百分比。
 //
+// mode = 'dummy'（木人桩，数值来自 xiuDummyStart）：场上 1 或 3 个木人桩，不动、不还手、打不坏；
+//   顶上实时显示总伤害、秒伤、最高一击，a.dummyReset() 清零重计。不结算，随时离开。
+//
 // 用法：const a = createArena({ canvas, ctx, dpr, width, height, params, images, rigs, onHud, onEnd })
 //       a.start(); a.setMove(dx, dy); a.attack(true|false); a.cast('dash'|'fireball'|'heal'|'guard'); a.destroy()
 // rigs：{ player, opp } 纸娃娃角色素材（fighter.js loadPack 的结果）；没有就用静态立绘
@@ -329,7 +332,7 @@ function createArena (opt) {
   // ---- 怪物动作 ----
   const MON = opt.mon || {}
   function monOf (e) {
-    if (e.kind === 'clone' || e.kind === 'node') return null
+    if (e.kind === 'clone' || e.kind === 'node' || e.kind === 'dummy') return null
     const k = e.boss ? P0.boss : (e.kind === 'lazy' ? 'minion' : e.kind)
     return (MON[k] && MON[k].img) ? MON[k] : (!e.boss && MON.minion && MON.minion.img && !MJ ? MON.minion : null)
   }
@@ -466,6 +469,12 @@ function createArena (opt) {
   const DUEL_T = P0.timeLimit || 90
   let clone = null
   if (DUEL) banner = { t1: '斗法', t2: (stats.name || '你') + '  VS  ' + (OPP.name || '分身'), life: 2.6 }
+  // ---- 木人桩 ----
+  const DUMMY = P0.mode === 'dummy'
+  const DUMMY_N = Math.max(1, Math.min(3, Math.floor(Number(P0.dummies) || 1)))
+  // 伤害统计：total 总伤害、basic 其中普攻、max 最高一击、t0 第一下的时间、log 近 5 秒每一下 [时间, 伤害]
+  let DS = { total: 0, basic: 0, hits: 0, max: 0, maxCrit: false, t0: -1, log: [] }
+  if (DUMMY) banner = { t1: '木人桩', t2: '随便打，打不坏', life: 2.2 }
 
   // ---------- 工具 ----------
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -615,7 +624,7 @@ function createArena (opt) {
   function launch (e, ux, uy, d, top, dur, how) {
     if (e.kind === 'node' || e.kind === 'clone' || e.shielded) return
     if (e.dead) { if (!e.boss) flyCorpse(e, ux, uy, d, top, how); return }
-    if (e.boss) { e.leanT = 0.35; e.leanDir = ux >= 0 ? 1 : -1; stats2.lean = (stats2.lean || 0) + 1; return }
+    if (e.boss || e.kind === 'dummy') { e.leanT = 0.35; e.leanDir = ux >= 0 ? 1 : -1; stats2.lean = (stats2.lean || 0) + 1; return }
     stats2.launch = (stats2.launch || 0) + 1
     e.fly = { t: 0, dur, x0: e.x, y0: e.y, x1: e.x + ux * d, y1: e.y + uy * d * 0.85, top, dir: ux >= 0 ? 1 : -1 }
     e.kbT = 0; e.jx = 0
@@ -678,6 +687,8 @@ function createArena (opt) {
       e.sleepT = 1
     }
     e.hp -= d
+    // 木人桩：记伤害、晃一下，血立刻补满（打不坏）
+    if (e.kind === 'dummy') { dummyHit(e, d, isCrit, basic); e.hp = e.maxHp }
     e.flash = 0.12
     squish(e, isCrit ? 0.26 : 0.16)
     if (isCrit) punchCam(0.035, 0, 0, 0)
@@ -700,6 +711,43 @@ function createArena (opt) {
   }
 
   // ---------- 生成 ----------
+  // 木人桩：1 个立在场地中间偏上；3 个排成品字（打分剑、溅射、火弹炸飞看得出来）
+  function startDummy () {
+    phase = 'dummy'; phaseT = 0
+    const at = DUMMY_N === 1
+      ? [[0, -0.3]]
+      : [[0, -0.42], [-0.42, -0.08], [0.42, -0.08]]
+    for (const [kx, ky] of at) {
+      E.push({
+        kind: 'dummy', elem: '', x: A.cx + kx * A.rx, y: A.cy + ky * A.ry, r: 12 * S, size: 62 * S,
+        hp: 1e6, maxHp: 1e6, spd: 0, slowT: 0, rootT: 0, stunT: 0, hitCd: 0, flash: 0, bob: 0, wobT: 0, wobDir: 1
+      })
+    }
+    sfx('thump')
+  }
+  function dummyHit (e, d, crit, basic) {
+    if (DS.t0 < 0) DS.t0 = total
+    DS.total += d
+    DS.hits++
+    if (basic) DS.basic += d
+    if (d > DS.max) { DS.max = d; DS.maxCrit = !!crit }
+    DS.log.push([total, d])
+    e.wobT = 0.5
+    e.wobDir = P.x <= e.x ? 1 : -1
+  }
+  // 近 5 秒的秒伤（刚开打不满 5 秒时按实际时长算，最少按 1 秒）；平均秒伤 = 总伤害 / 第一下到现在
+  function dummyView () {
+    while (DS.log.length && total - DS.log[0][0] > 5) DS.log.shift()
+    const recent = DS.log.reduce((a, x) => a + x[1], 0)
+    const span = DS.t0 < 0 ? 1 : Math.max(1, Math.min(5, total - DS.t0))
+    return {
+      total: DS.total, hits: DS.hits, max: DS.max, maxCrit: DS.maxCrit,
+      dps: DS.log.length ? Math.round(recent / span) : 0,
+      avg: DS.t0 < 0 ? 0 : Math.round(DS.total / Math.max(1, total - DS.t0)),
+      basicPct: DS.total ? Math.round(DS.basic * 100 / DS.total) : 0,
+      secs: DS.t0 < 0 ? 0 : Math.floor(total - DS.t0)
+    }
+  }
   function spawnMinion () {
     const p = edgePoint()
     E.push({
@@ -1828,7 +1876,7 @@ function createArena (opt) {
     if (roarFlash > 0) roarFlash -= dt
     for (const k in CD) if (CD[k] > 0) CD[k] = Math.max(0, CD[k] - dt)
 
-    if (phase === 'intro') { rigTick(dt); updateCam(dt, phaseT < 0.05); if (phaseT > (MJ || DUEL ? 2.4 : 3.2)) { if (MJ) startFloor(1); else if (DUEL) startDuel(); else startWave(1) } return }
+    if (phase === 'intro') { rigTick(dt); updateCam(dt, phaseT < 0.05); if (phaseT > (MJ || DUEL || DUMMY ? 2.4 : 3.2)) { if (MJ) startFloor(1); else if (DUEL) startDuel(); else if (DUMMY) startDummy(); else startWave(1) } return }
     if (ended) { updateFx(dt); rigTick(dt); return }
     if (phase === 'choice') { if (bot && choice) botChoose(); updateFx(dt); P.act = null; rigTick(dt); return }
     if (bot) botThink()
@@ -2007,6 +2055,8 @@ function createArena (opt) {
       if ((e.charge && !e.wasCharge) || (e.lunge && !e.wasLunge)) monAct(e, 'attack')
       e.wasCharge = !!e.charge
       e.wasLunge = !!e.lunge
+      // 木人桩：钉在地上，只晃（受击晃动在 dummyHit 里起）
+      if (e.kind === 'dummy') { e.kbT = 0; if (e.wobT > 0) e.wobT -= dt; continue }
       // 挨了重拳：被打退一小段，短暂僵直
       if (e.kbT > 0) { e.kbT -= dt; e.x += e.kbx * dt; e.y += e.kby * dt; clampToArena(e, e.r) }
       // 被火弹炸飞：抛物线飞出去，空中翻一下，落地扬尘，飞的时候什么也做不了
@@ -4436,6 +4486,44 @@ function createArena (opt) {
       ctx.restore()
     }
   }
+  // 木人桩：代码画的像素风木桩（底座、桩身、三根桩手一根桩脚、草绳、一张红符），以底座为轴晃
+  function drawDummy (e) {
+    const u = e.size / 48
+    const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x * u, y * u, w * u, h * u) }
+    const W0 = e.wobT > 0 ? e.wobDir * 0.16 * Math.sin((0.5 - e.wobT) * 26) * (e.wobT / 0.5) : 0
+    const lean = (e.lean || 0) * 1.4
+    ctx.save()
+    ctx.translate(e.x, e.y)
+    ctx.globalAlpha = e.flash > 0 ? 0.85 : 1
+    // 底座：一块圆石墩（不跟着晃）
+    R(-11, -5, 22, 5, '#2a2622'); R(-10, -6, 20, 5, '#6d665c'); R(-10, -6, 20, 1, '#8e877b'); R(-8, -2, 3, 1, '#4f4943'); R(4, -3, 4, 1, '#4f4943')
+    ctx.rotate(W0 + lean)
+    const OL = '#2b1a0e'
+    const WD = '#9a6a3a'
+    const DK = '#6e4522'
+    const LT = '#c48d55'
+    // 桩手、桩脚（先画，桩身压在上面）
+    const peg = (x, y, w, dir) => { R(x, y - 1, w, 4, OL); R(x + (dir > 0 ? 0 : 1), y, w - 1, 2, WD); R(x + (dir > 0 ? 0 : 1), y, w - 1, 1, LT) }
+    peg(-16, -36, 12, -1); peg(4, -36, 12, 1); peg(4, -25, 10, 1); peg(-13, -13, 9, -1)
+    // 桩身
+    R(-6, -46, 12, 41, OL)
+    R(-5, -45, 10, 40, WD)
+    R(-5, -45, 3, 40, LT)
+    R(3, -45, 2, 40, DK)
+    R(-1, -40, 1, 6, DK); R(1, -18, 1, 7, DK); R(-2, -10, 1, 4, DK)
+    // 顶：削圆的桩头
+    R(-4, -48, 8, 2, OL); R(-3, -47, 6, 1, LT)
+    // 草绳两道
+    for (const y of [-31, -29]) { R(-6, y, 12, 1, '#7d6a2e'); R(-5, y, 10, 1, '#d8c27a') }
+    R(4, -31, 3, 4, '#d8c27a'); R(6, -28, 1, 3, '#b39b4c')
+    // 红符：贴在桩身正面，挨打时抖一下
+    const fl = e.flash > 0 ? 0.6 : 0
+    R(-3, -25, 6, 10, '#7a1c16'); R(-3, -25, 6, 9, '#d9473a')
+    R(-2, -23 + fl, 4, 1, '#ffd25e'); R(-1, -21 + fl, 2, 4, '#ffd25e'); R(-2, -18 + fl, 4, 1, '#ffd25e')
+    // 挨打：白一下
+    if (e.flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(0.5, e.flash * 4); R(-6, -48, 12, 43, '#ffffff') }
+    ctx.restore()
+  }
   function drawEnemy (e) {
     const sz = e.size
     const bob = Math.sin(e.bob * 2.4) * 2 * S
@@ -4490,7 +4578,8 @@ function createArena (opt) {
     if (e.shielded) drawWardBase(e, sz)
     if (e.boss && e.charge) ellipse(e.x, e.y - sz * 0.45, sz * 0.62, sz * 0.55, 'rgba(170,140,255,' + (0.25 + 0.2 * Math.sin(total * 30)).toFixed(3) + ')')
     const M = monOf(e)
-    if (M) {
+    if (e.kind === 'dummy') drawDummy(e)
+    else if (M) {
       // 序列帧：出招 / 受击播完回到待机（待机按各自的时间错开，不会整齐划一）
       let an = 'idle'
       let t = total + (e.bob0 || (e.bob0 = rnd() * 3))
@@ -4551,7 +4640,7 @@ function createArena (opt) {
     if (e.frozenT > 0) drawIce(e, sz)
     else if (e.stunT > 0) { ctx.save(); ctx.fillStyle = '#ffe08a'; ctx.font = 'bold ' + Math.round(12 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✦ ✦', e.x, e.y - sz - 2 * S); ctx.restore() }
     if (e.elite) { ctx.save(); ctx.font = 'bold ' + Math.round(11 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd66b'; ctx.fillText(e.affixName || '精英', e.x, e.y - sz - 9 * S); ctx.restore() }
-    if (!e.boss && !e.ghost) {
+    if (!e.boss && !e.ghost && e.kind !== 'dummy') {
       const w = 24 * S
       ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(e.x - w / 2, e.y - sz - 4 * S, w, 3 * S)
       ctx.fillStyle = '#c9b8ff'; ctx.fillRect(e.x - w / 2, e.y - sz - 4 * S, w * e.hp / e.maxHp, 3 * S)
@@ -4582,6 +4671,7 @@ function createArena (opt) {
     else if (phase === 'break') waveText = '天雷暂歇'
     else if (phase === 'boss') waveText = '心魔战'
     else if (phase === 'intro') waveText = '准备'
+    if (DUMMY) waveText = '木人桩 · ' + DUMMY_N + ' 个'
     if (DUEL) waveText = phase === 'duel' ? '斗法 · 剩 ' + Math.max(0, Math.ceil(DUEL_T - phaseT)) + ' 秒' : (phase === 'intro' ? '准备' : '')
     if (MJ) {
       const left = E.filter(e => !e.dead && !e.boss && e.kind !== 'node').length + queue.reduce((a, b) => a + b, 0)
@@ -4601,6 +4691,7 @@ function createArena (opt) {
         bossElem: ENEMY_ELEM,
         floor, loot, doubled, chest, shielded: !!(boss && boss.shielded),
         rooted: P.rootT > 0, stunned: P.stunT > 0, myElem: P.elem, oppElem: clone ? clone.elem : '',
+        dummy: DUMMY ? dummyView() : null,
         jy: JIAN_ON ? P.jy : -1, zhenLeft: ZHEN_MAX ? ZHEN_MAX - ZH.filter(z => z.own === 'p').length : -1
       }, !!force)
     } catch (e) {}
@@ -4637,6 +4728,8 @@ function createArena (opt) {
       if (down) { atkHeld = true; P.atkBuf = 0.25 } else atkHeld = false
     },
     cast,
+    // 木人桩：伤害统计清零
+    dummyReset () { DS = { total: 0, basic: 0, hits: 0, max: 0, maxCrit: false, t0: -1, log: [] }; pushHud(true) },
     setBot (on) { bot = !!on; if (!bot) { atkHeld = false; moveX = 0; moveY = 0 } },
     // 自测用：跳到某层 / 让首领护体 / 放撼山跺 / 精英出某招 / 放法术
     dev (cmd, arg) {

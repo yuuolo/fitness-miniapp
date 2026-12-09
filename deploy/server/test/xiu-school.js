@@ -157,7 +157,7 @@ async function main() {
   assert.strictEqual((await statsOf(M)).benming, 6, '金丹 +6%')
   const crit0 = (await statsOf(M)).critPct
   // 试炼换空手：本命剑跟着没了
-  const t = await xiu.xiuTribStart({ me: await me(M), data: { practice: true, weapon: null, tier: 2 } }).catch(e => e)
+  const t = await xiu.xiuDummyStart({ me: await me(M), data: { weapon: null } }).catch(e => e)
   if (t && t.player) {
     assert.strictEqual(t.player.weapon, null)
     assert.strictEqual(t.player.critPct, crit0 - 6, '试炼空手扣掉本命剑暴击')

@@ -74,7 +74,8 @@ Page({
     joy: null,          // { x, y, kx, ky } 摇杆位置（px）
     result: null,
     err: '',
-    mode: 'trib',       // trib / mijing
+    mode: 'trib',       // trib / mijing / duel / dummy（木人桩）
+    dummyN: 1,          // 木人桩：几个桩（1 / 3）
     choice: null,       // 秘境：{ kind, title, options }
     story: null,        // { lines, i }
     canAuto: false,     // 自动战斗：只有重刷已通关的秘境可以开
@@ -98,10 +99,11 @@ Page({
     this.MJ = this.query.mode === 'mijing'
     this.QIYU = this.query.mode === 'qiyu'
     this.DUEL = this.query.mode === 'duel' || this.QIYU
+    this.DUMMY = this.query.mode === 'dummy'
     this.qkey = decodeKey(this.query.key)
     this.chapter = Number(this.query.chapter) || 1
     this.target = String(this.query.target || '')
-    this.setData({ mode: this.MJ ? 'mijing' : (this.DUEL ? 'duel' : 'trib') })
+    this.setData({ mode: this.MJ ? 'mijing' : (this.DUEL ? 'duel' : (this.DUMMY ? 'dummy' : 'trib')) })
     let top = 20
     try {
       const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
@@ -211,7 +213,16 @@ Page({
     }, err => this.setData({ err: err.message || '读取失败' }))
   },
 
+  // 木人桩：只要拜入了宗门（有体测）就能打；practiceFull 决定能不能换高阶兵器
+  loadDummy() {
+    return api.call('xiuMe', {}, { silent: true }).then(r => {
+      if (r.noBody) { this.setData({ err: '无缘仙门：先去做一次体测，再来拜入炼体宗' }); return }
+      this.setData({ status: r.status || null, practiceFull: !!r.practiceFull, info: { dummy: true, ready: true } })
+    }, err => this.setData({ err: err.message || '读取失败' }))
+  },
+
   loadInfo() {
+    if (this.DUMMY) return this.loadDummy()
     if (this.QIYU) return this.loadQiyu()
     if (this.MJ) return this.loadMijing()
     if (this.DUEL) return this.loadDuel()
@@ -389,7 +400,7 @@ Page({
 
   back() {
     const ph = this.data.hud && this.data.hud.phase
-    if (this.data.stage === 'fight' && ph !== 'win' && ph !== 'lose') {
+    if (this.data.stage === 'fight' && ph !== 'win' && ph !== 'lose' && !this.DUMMY) {
       wx.showModal({
         title: this.MJ ? '离开秘境？' : (this.DUEL ? '认输离开？' : '放弃渡劫？'),
         content: this.QIYU ? '中途离开按输了算，故事会照输了往下走，确定吗？' : (this.MJ || this.DUEL ? '中途离开按失败结算，这次的次数不退，确定吗？' : '中途离开按渡劫失败处理（不掉修为），确定吗？'),
@@ -409,7 +420,13 @@ Page({
     this.setData({ stage: 'loading' })
     const demo = isDevelop() && (this.MJ || this.DUEL ? !!this.query.demo : Number(this.query.demo))
     let ticket
-    if (this.QIYU) ticket = api.call('xiuQiyuFightStart', { key: this.qkey }, { silent: true })
+    if (this.DUMMY) {
+      // 木人桩：兵器可以像试炼一样临时换
+      const pr = this.data.pr
+      const data = { dummies: this.data.dummyN }
+      if (pr.weapon !== 'mine') data.weapon = pr.weapon === 'none' ? null : { type: 'sword', q: Number(pr.weapon) }
+      ticket = api.call('xiuDummyStart', data, { silent: true })
+    } else if (this.QIYU) ticket = api.call('xiuQiyuFightStart', { key: this.qkey }, { silent: true })
     else if (this.DUEL) ticket = demo ? Promise.resolve(this.duelDemoParams()) : api.call('xiuDuelStart', { target: this.target }, { silent: true })
     else if (this.MJ) ticket = demo ? Promise.resolve(this.mjDemoParams(this.chapter)) : api.call('xiuMijingStart', { chapter: this.chapter }, { silent: true })
     else ticket = demo ? Promise.resolve(this.demoParams(demo === 4 ? 4 : (demo === 3 ? 3 : 2))) : api.call('xiuTribStart', {}, { silent: true })
@@ -497,7 +514,8 @@ Page({
           // 斗法一开场就是一对一，直接用紧张的那首
           // 秘境各章有自己的曲子（灵谷竹笛、寒潭冷调）；渡劫用原来那首
           const chapterBgm = { lingu: 'bgm_lingu', hantan: 'bgm_hantan' }[params.key]
-          this.playBgm(params.mode === 'duel' ? 'bgm_boss' : (params.mode === 'mijing' && chapterBgm) || 'bgm_battle')
+          // 木人桩：练功用灵谷那首竹笛，不紧张
+          this.playBgm(params.mode === 'duel' ? 'bgm_boss' : (params.mode === 'dummy' ? 'bgm_lingu' : (params.mode === 'mijing' && chapterBgm) || 'bgm_battle'))
           resolve()
         })
       })
@@ -732,7 +750,14 @@ Page({
       }
     }
   },
-  // ---------- 试炼（教练 / 管理员）----------
+  // ---------- 木人桩 ----------
+  pickDummyN(e) {
+    this.setData({ dummyN: Number(e.currentTarget.dataset.n) === 3 ? 3 : 1 })
+  },
+  tapDummyReset() {
+    if (this.arena && this.arena.dummyReset) this.arena.dummyReset()
+  },
+  // ---------- 试炼（管理员）----------
   pickPr(e) {
     const { k, v, staff } = e.currentTarget.dataset
     if (staff && !this.data.practiceFull) { wx.showToast({ title: '这个只有教练能试', icon: 'none' }); return }

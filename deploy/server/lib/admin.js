@@ -36,13 +36,15 @@ async function getRow(table, id) {
 async function searchMembers({ me, data }) {
   need(me, 'coach')
   const kw = String(data.keyword || '').trim()
+  // named：只要有昵称或手机号的（友圈代发选会员时不列「未命名会员」）
+  const named = data.named ? " and (coalesce(nick_name, '') <> '' or coalesce(phone, '') <> '')" : ''
   if (!kw) {
-    return (await query('select * from members order by created_at desc limit 50')).rows.map(memberRow)
+    return (await query('select * from members where true' + named + ' order by created_at desc limit 50')).rows.map(memberRow)
   }
   const pattern = '%' + likeEscape(kw) + '%'
   const column = /^\d+$/.test(kw) ? 'phone' : 'nick_name'
   return (await query(
-    `select * from members where ${column} ilike $1 order by created_at desc limit 50`, [pattern]
+    `select * from members where ${column} ilike $1${named} order by created_at desc limit 50`, [pattern]
   )).rows.map(memberRow)
 }
 

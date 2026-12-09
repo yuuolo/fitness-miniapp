@@ -64,7 +64,8 @@ const mixin = {
     // 员工端用 searchMembers（教练权限，带手机号）；挑战选对手用 challengeOpponents（会员权限，不带手机号）
     const action = this.memberSource || 'searchMembers'
     this.setData({ memberLoading: true })
-    return api.call(action, { keyword: kw, limit }, { silent: true })
+    // 页面可以带额外条件（this.memberExtra，比如友圈代发的 named: true）
+    return api.call(action, Object.assign({ keyword: kw, limit }, this.memberExtra), { silent: true })
       .then(list => {
         // 页面可以自定义映射（比如带角色名、入职时间）
         const mapped = this.mapMembers ? this.mapMembers(list) : normalize(list, limit)

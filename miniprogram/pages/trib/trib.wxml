@@ -13,6 +13,11 @@
         <text class="hp-n">{{hud.hp}}</text>
       </view>
       <view class="wave">{{hud.waveText}}<text wx:if="{{mode === 'mijing'}}" class="buff loot">灵石 {{hud.loot}}</text><text wx:if="{{hud.doubled}}" class="buff">奖励×2</text><text wx:if="{{hud.guard}}" class="buff">金刚</text><text wx:if="{{hud.heal}}" class="buff green">回春</text></view>
+      <!-- 木人桩：实时伤害 -->
+      <view wx:if="{{hud.dummy}}" class="dm">
+        <view class="dm-main"><text class="dm-k">秒伤</text><text class="dm-v">{{hud.dummy.dps}}</text><text class="dm-k">总伤害</text><text class="dm-v">{{hud.dummy.total}}</text></view>
+        <view class="dm-sub">最高一击 {{hud.dummy.max}}{{hud.dummy.maxCrit ? '（暴击）' : ''}} · 平均秒伤 {{hud.dummy.avg}} · 普攻占 {{hud.dummy.basicPct}}% · {{hud.dummy.secs}} 秒</view>
+      </view>
       <view wx:if="{{hud.boss}}" class="boss-row">
         <text class="boss-k">{{hud.boss.name}}</text>
         <view class="boss-bar"><view class="boss-fill {{hud.shielded ? 'shield' : ''}}" style="width:{{hud.boss.pct}}%"></view></view>
@@ -46,6 +51,7 @@
   <view wx:if="{{stage === 'fight' && !choice}}" class="hint-move">按住拖动移动 · 点「{{atkLabel}}」出手，连点三段连击，按住不放一直打</view>
   <view wx:if="{{stage === 'fight' && canAuto && !choice}}" class="auto {{auto ? 'on' : ''}}" style="top:{{safeTop + 96}}px" catchtap="toggleAuto">{{auto ? '自动中' : '自动'}}</view>
   <view wx:if="{{stage === 'fight'}}" class="snd" style="top:{{safeTop + (canAuto ? 140 : 96)}}px" catchtap="toggleSound">{{sound ? '🔊' : '🔇'}}</view>
+  <view wx:if="{{stage === 'fight' && mode === 'dummy'}}" class="auto dm-reset" style="top:{{safeTop + 140}}px" catchtap="tapDummyReset">重置</view>
 
   <!-- 秘境：顿悟 / 奇遇 三选一 -->
   <view wx:if="{{choice}}" class="panel" catchtouchmove="noop">
@@ -90,6 +96,18 @@
       </view>
       <view class="go {{info.ready ? '' : 'off'}}" catchtap="tapStart">{{stage === 'loading' ? '登台中…' : (info.ready ? '开始斗法' : '今日次数已用完')}}</view>
     </view>
+    <view wx:elif="{{info && info.dummy}}" class="card">
+      <view class="c-k">演武场</view>
+      <view class="c-t">木人桩</view>
+      <view class="c-sub">用你现在的境界、法宝、法术和流派打木人桩，看看伤害有多高。木人桩不还手、打不坏，随时可以离开，不扣次数、不结算。</view>
+      <view class="tips">
+        <view>· 顶上实时显示秒伤（近 5 秒）、总伤害、最高一击；点右边「重置」重新计</view>
+        <view>· 想看分剑、溅射、火弹炸飞，选 3 个桩</view>
+      </view>
+      <view class="pr-row"><text class="pr-k">木桩</text><view class="pr-chips"><text class="chip {{dummyN === 1 ? 'on' : ''}}" data-n="1" catchtap="pickDummyN">1 个</text><text class="chip {{dummyN === 3 ? 'on' : ''}}" data-n="3" catchtap="pickDummyN">3 个</text></view></view>
+      <view class="pr-row"><text class="pr-k">兵器</text><view class="pr-chips"><text wx:for="{{prOpts.weapon}}" wx:key="v" class="chip {{pr.weapon === item.v ? 'on' : ''}} {{item.staff && !practiceFull ? 'off' : ''}}" data-k="weapon" data-v="{{item.v}}" data-staff="{{item.staff}}" catchtap="pickPr">{{item.n}}</text></view></view>
+      <view class="go" catchtap="tapStart">{{stage === 'loading' ? '摆桩中…' : '开打'}}</view>
+    </view>
     <view wx:elif="{{info && info.mj}}" class="card">
       <view class="c-k">秘境 · 第 {{info.n}} 章 · {{info.elem}}</view>
       <view class="c-t">{{info.name}}</view>
@@ -126,8 +144,8 @@
     </view>
     <view wx:else class="card"><view class="c-sub">{{err || '读取中…'}}</view><view class="go" catchtap="goHome">返回洞府</view></view>
 
-    <!-- 试炼：会员练手、教练测手感，不扣次数、不结算；会员只能选基础款 -->
-    <view wx:if="{{canPractice && stage === 'intro'}}" class="card practice">
+    <!-- 试炼（渡劫页只给管理员；秘境 / 斗法人人可用）：不扣次数、不结算；会员只能选基础款 -->
+    <view wx:if="{{canPractice && stage === 'intro' && mode !== 'dummy'}}" class="card practice">
       <view class="c-k">试炼</view>
       <view class="c-sub">不扣次数、不发奖励、不改名次。可以临时换装备，只在这一场生效。</view>
       <view wx:if="{{mode === 'trib'}}" class="pr-row"><text class="pr-k">天劫</text><view class="pr-chips"><text wx:for="{{prOpts.tier}}" wx:key="v" class="chip {{pr.tier === item.v ? 'on' : ''}}" data-k="tier" data-v="{{item.v}}" catchtap="pickPr">{{item.n}}</text></view></view>

@@ -112,3 +112,10 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
 .pr-go { background: linear-gradient(90deg, #4b84b8, #7ec8ff) !important; }
 .pr-again { width: 620rpx; margin: 0 0 20rpx; }
 .snd { position: absolute; z-index: 6; right: 24rpx; width: 64rpx; height: 64rpx; line-height: 64rpx; text-align: center; border-radius: 50%; font-size: 30rpx; background: rgba(30, 22, 40, 0.7); border: 2rpx solid rgba(242, 193, 78, 0.35); }
+
+/* 木人桩：实时伤害 */
+.dm { margin: 8rpx 0 4rpx; padding: 10rpx 16rpx; border-radius: 14rpx; background: rgba(20, 14, 26, 0.62); border: 2rpx solid rgba(242, 193, 78, 0.35); }
+.dm-main { display: flex; align-items: baseline; gap: 10rpx; }
+.dm-k { font-size: 22rpx; color: #b5a58c; }
+.dm-v { font-size: 38rpx; font-weight: 900; color: #ffd66b; margin-right: 18rpx; font-variant-numeric: tabular-nums; }
+.dm-sub { font-size: 20rpx; color: #d8cbb4; margin-top: 2rpx; }

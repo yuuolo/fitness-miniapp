@@ -221,6 +221,7 @@ const ACTION_FEATURE = {
   xiuIdleClaim: 'xiuxian',
   xiuTribStart: 'xiuxian',
   xiuTribFinish: 'xiuxian',
+  xiuDummyStart: 'xiuxian',
   xiuSpells: 'xiuxian',
   xiuSpellEquip: 'xiuxian',
   xiuSpellUpgrade: 'xiuxian',
