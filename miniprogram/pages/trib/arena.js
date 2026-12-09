@@ -277,7 +277,7 @@ function createArena (opt) {
   const OY = ZOOM > 1 ? 0 : (H - ART_H * AS) / 2
   const WW = ART_W * AS
   const WH = ART_H * AS
-  const cam = { x: 0, y: 0 }
+  const cam = { x: 0, y: 0, scale: 1 }
   const A = { cx: OX + ARENA.cx * AS, cy: OY + ARENA.cy * AS, rx: ARENA.rx * AS, ry: ARENA.ry * AS }
   let shrink = 1   // 雷火劫：场地逐波收缩
 
@@ -825,12 +825,13 @@ function createArena (opt) {
     const l = dist(P, e) || 1
     return { x: (e.x - P.x) / l, y: (e.y - P.y) / l }
   }
-  function nearestEnemy (range) {
+  function nearestEnemy (range, visibleSwordTarget) {
     let best = null
     let bd = range || 1e9
     for (const e of E) {
       // 护体中的首领打不动：自动瞄准跳过它（去打阵眼和小怪）
       if (e.dead || e.shielded) continue
+      if (visibleSwordTarget && !swordTargetInView(e)) continue
       const d = dist(P, e)
       if (d < bd) { bd = d; best = e }
     }
@@ -984,13 +985,14 @@ function createArena (opt) {
   //（以前拳放宽到 +44，但垫步最多只补 24，中间那段必打空）
   function inReach (e, i) {
     if (!e || e.dead || e.shielded || e.hp <= 0) return false
+    if (flyOn() && !swordTargetInView(e)) return false
     const d = dist(P, e)
     return d <= (flyOn() ? SW_RANGE * S : (WHITS[i].reach + 20) * S) + e.r
   }
   // 这一下能打到谁（i = 第几段招式）
   function hitTarget (i) {
     if (i === undefined) i = P.combo % 3
-    const e = nearestEnemy((flyOn() ? SW_RANGE : RANGE) * S)
+    const e = nearestEnemy((flyOn() ? SW_RANGE : RANGE) * S, flyOn())
     return inReach(e, i) ? e : null
   }
   // 出手到打中之间：目标死了 / 跑出范围就换一个够得着的；一个都没有就收招（不对着空气打完）；
@@ -1069,6 +1071,14 @@ function createArena (opt) {
   }
   function swHome () { return { x: P.x - (P.face || 1) * 14 * S, y: P.y - 50 * S + Math.sin(total * 2.4) * 2.5 * S } }
   function swCenter (e) { return { x: e.x, y: e.y - (e.size || 30 * S) * 0.42 } }
+  function swordTargetInView (e) {
+    const center = swCenter(e)
+    const z = VIEW.z
+    const x = W / 2 + VIEW.sx + VIEW.kx + z * (center.x - Math.round(cam.x) - W / 2)
+    const y = H * 0.55 + VIEW.sy + VIEW.ky + z * (center.y - Math.round(cam.y) - H * 0.55)
+    const pad = Math.min(e.r, 12 * S)
+    return x >= pad && x <= W - pad && y >= pad && y <= H - pad
+  }
   // 一招在目标身上怎么走：返回 t（0~1）时剑的位置和朝向
   function swPose (cut, p) {
     const T = swCenter(cut.e)
@@ -1166,6 +1176,7 @@ function createArena (opt) {
     const x0 = SW.x
     const y0 = SW.y
     const e = SW.tgt
+    if (e && !swordTargetInView(e)) swRecall()
     // 目标没了 / 走太远 / 一会儿没出招：飞回来
     if (SW.mode !== 'hover' && SW.mode !== 'back' && SW.mode !== 'strike') {
       SW.idle += dt
@@ -1295,7 +1306,7 @@ function createArena (opt) {
     if (flyOn() && !act.hand) {
       // 御剑：剑飞到目标身上砍；附近没有怪就往身前刺一下再回来
       let e = act.tgt
-      if (!e || e.dead) e = nearestEnemy(SW_RANGE * S)
+      if (!e || !inReach(e, act.i)) e = nearestEnemy(SW_RANGE * S, true)
       stats2.swings = (stats2.swings || 0) + 1
       if (e && dist(P, e) <= SW_RANGE * S + e.r) swAttack(act.i, e, act.n, act.light)
       else { sfx('swing'); comboBreak(); stats2.whiffs = (stats2.whiffs || 0) + 1 }
@@ -1383,7 +1394,7 @@ function createArena (opt) {
   }
   // 分剑：从 (x, y) 飞出 3 柄剑，各打一个目标（不够 3 个就多打最近那个）
   function jianSplit (x, y, main, n, light) {
-    const pool = E.filter(o => !o.dead && !o.shielded && dist(P, o) < 300 * S).sort((a, b) => dist(P, a) - dist(P, b))
+    const pool = E.filter(o => !o.dead && !o.shielded && dist(P, o) < 300 * S && swordTargetInView(o)).sort((a, b) => dist(P, a) - dist(P, b))
     if (main && !main.dead && pool.indexOf(main) > 0) { pool.splice(pool.indexOf(main), 1); pool.unshift(main) }
     const tg = []
     for (let i = 0; i < 3; i++) tg.push(pool[i] || pool[0] || null)
@@ -1520,7 +1531,7 @@ function createArena (opt) {
   }
   // 人物喊招：头顶冒出招式名（先放大再落定，停 0.9 秒淡出），新喊的顶掉旧的
   // 世界 x ↔ 屏幕 x（按 render 记下的这一帧换算）
-  const VIEW = { sx: 0, z: 1, kx: 0, cx: 0 }
+  const VIEW = { sx: 0, sy: 0, z: 1, kx: 0, ky: 0, cx: 0, cy: 0 }
   const SHOUT_BOX = {}  // 上一帧喊招字在屏幕上的左右边（验证用）
   const SHOUT_PAD = 6   // 喊招字离屏幕左右边至少留这么多（屏幕像素）
   function screenX (wx) { return VIEW.sx + W / 2 + VIEW.kx + VIEW.z * (wx - VIEW.cx - W / 2) }
@@ -1634,12 +1645,40 @@ function createArena (opt) {
 
   // ---------- 镜头：跟着人走，人在屏幕中间略偏下（前面多看一点），不出世界边界 ----------
   function updateCam (dt, snap) {
-    if (ZOOM <= 1) return
-    const tx = Math.max(0, Math.min(WW - W, P.x - W / 2))
-    const ty = Math.max(-(CAM.top || 0) * AS, Math.min(WH - H, P.y - H * 0.55))
+    const target = [SW.tgt, P.act && P.act.tgt, P.chase].find(e => e && !e.dead && e.hp > 0)
+    const chief = boss && !boss.dead && boss.hp > 0 ? boss : null
+    let left = P.x - P.r
+    let right = P.x + P.r
+    let top = P.y - 60 * S
+    let bottom = P.y + P.r
+    for (const e of [target, chief]) {
+      if (!e) continue
+      left = Math.min(left, e.x - e.r)
+      right = Math.max(right, e.x + e.r)
+      top = Math.min(top, e.y - e.size)
+      bottom = Math.max(bottom, e.y + e.r)
+    }
+    const minScale = Math.max(0.80, W / WW, H / WH)
+    const desired = target || chief
+      ? Math.max(minScale, Math.min(1.05, W * 0.78 / (right - left), H * 0.72 / (bottom - top)))
+      : 1
     const k = snap ? 1 : 1 - Math.exp(-dt * 6)
-    cam.x += (tx - cam.x) * k
-    cam.y += (ty - cam.y) * k
+    const zoomRate = desired < cam.scale ? 6 : 3
+    cam.scale += (desired - cam.scale) * (snap ? 1 : 1 - Math.exp(-dt * zoomRate))
+    const w = W / cam.scale
+    const h = H / cam.scale
+    // 极远的首领放不进来时，优先保住人物和当前交手目标。
+    function focus (mid, player, enemy, radius) {
+      const near = enemy == null ? player : Math.max(player - 2 * radius, Math.min(player + 2 * radius, enemy))
+      return Math.max(Math.max(player, near) - radius, Math.min(Math.min(player, near) + radius, mid))
+    }
+    const cx = focus((left + right) / 2, P.x, target && target.x, w * 0.37)
+    const cy = focus((top + bottom) / 2, P.y - 25 * S, target && target.y - target.size * 0.45, h * 0.34)
+    const tx = cx - W / 2
+    const ty = (target || chief ? cy + h * 0.05 : P.y) - H * 0.55
+    cam.x = Math.max(OX + (w - W) / 2, Math.min(OX + WW - (w + W) / 2, cam.x + (tx - cam.x) * k))
+    cam.y = Math.max(OY - (CAM.top || 0) * AS + (h - H) * 0.55,
+      Math.min(OY + WH - h * 0.45 - H * 0.55, cam.y + (ty - cam.y) * k))
   }
   // 视差图层：f < 1 画在场地后面（远景 / 中景），f > 1 画在人物前面（近景）
   function drawLayers (front) {
@@ -2096,7 +2135,7 @@ function createArena (opt) {
       if (b.mine) {
         for (const e of E) {
           // 护体中的首领：法球 / 拳劲直接穿过去（好打它身后的阵眼）
-          if (e.dead || (b.pierce && b.hit.indexOf(e) >= 0) || e.shielded) continue
+          if (e.dead || (b.pierce && b.hit.indexOf(e) >= 0) || e.shielded || (b.flysword && !swordTargetInView(e))) continue
           if (Math.hypot(e.x - b.x, (e.y - e.size * 0.35) - b.y) < e.r + b.r + 6 * S) {
             deferPoof = !!b.fire
             hurtEnemy(e, b.dmg, b.fire ? '#ff9a4d' : (b.ice ? '#7ec8ff' : '#ffe08a'), b.elem, !!b.wave, b.crit, b.light)
@@ -3740,8 +3779,8 @@ function createArena (opt) {
       ctx.translate(VIEW.sx, VIEW.sy)
     }
     // 镜头冲击：以屏幕中间为轴推近一点 + 顺着打击方向顶一下
-    if (camKick.zoom > 0.001 || Math.abs(camKick.kx) + Math.abs(camKick.ky) > 0.3) {
-      const z = 1 + camKick.zoom
+    if (cam.scale !== 1 || camKick.zoom > 0.001 || Math.abs(camKick.kx) + Math.abs(camKick.ky) > 0.3) {
+      const z = cam.scale * (1 + camKick.zoom)
       VIEW.z = z; VIEW.kx = camKick.kx; VIEW.ky = camKick.ky
       ctx.translate(W / 2 + camKick.kx, H * 0.55 + camKick.ky); ctx.scale(z, z); ctx.translate(-W / 2, -H * 0.55)
     }
@@ -3758,7 +3797,7 @@ function createArena (opt) {
     if (shrink < 0.999) {
       ctx.save()
       ctx.beginPath()
-      ctx.rect(cam.x - 20, cam.y - 20, W + 40, H + 40)
+      ctx.rect(cam.x - W * 0.25 - 20, cam.y - H * 0.25 - 20, W * 1.5 + 40, H * 1.5 + 40)
       ctx.ellipse(A.cx, A.cy, A.rx * shrink, A.ry * shrink, 0, 0, Math.PI * 2)
       ctx.fillStyle = 'rgba(8,4,14,0.62)'
       ctx.fill('evenodd')
@@ -4025,8 +4064,8 @@ function createArena (opt) {
       }
     }
     drawLayers(true)
-    ctx.restore()
     drawDynLights()
+    ctx.restore()
     drawOffscreen()
     // 雷闪全屏
     if (flash > 0) { ctx.fillStyle = 'rgba(210,225,255,' + (flash * 1.6).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H) }
@@ -4138,7 +4177,6 @@ function createArena (opt) {
   // 动态光：火弹、冰锥、飞剑、火圈、爆炸、天雷、护体都会照亮周围
   function drawDynLights () {
     ctx.save()
-    ctx.translate(-Math.round(cam.x), -Math.round(cam.y))
     ctx.globalCompositeOperation = 'lighter'
     for (const b of B) {
       if (b.fire || b.c2 === 'fire') glow(b.x, b.y, 46 * S, '255,150,60', 0.3)
@@ -4178,11 +4216,10 @@ function createArena (opt) {
   }
   // 镜头放大后首领 / 精英可能在屏幕外：屏幕边上画个箭头指过去
   function drawOffscreen () {
-    if (ZOOM <= 1) return
     for (const e of E) {
       if (e.dead || !(e.boss || e.elite || e.kind === 'node')) continue
-      const sx = e.x - cam.x
-      const sy = e.y - e.size * 0.4 - cam.y
+      const sx = screenX(e.x)
+      const sy = VIEW.sy + VIEW.ky + H * 0.55 + VIEW.z * (e.y - e.size * 0.4 - VIEW.cy - H * 0.55)
       const m = 22
       if (sx > m && sx < W - m && sy > m + 60 && sy < H - m) continue
       const cx = Math.max(m, Math.min(W - m, sx))
@@ -4647,7 +4684,7 @@ function createArena (opt) {
     isEnded () { return ended },
     // 自测：卡住时看场上状态
     _dbg () { return { phase, floor, boss: boss && { hp: Math.round(boss.hp), shielded: boss.shielded, mode: boss.ai && boss.ai.mode, x: Math.round(boss.x), y: Math.round(boss.y), dead: boss.dead }, nodes: E.filter(e => e.kind === 'node' && !e.dead).map(e => [Math.round(e.x), Math.round(e.y), Math.round(e.hp)]), enemies: E.filter(e => !e.dead).length, P: [Math.round(P.x), Math.round(P.y)] } },
-    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, fly: E.filter(e => e.fly).length, lean: boss ? (boss.lean || 0) : 0, icy: E.filter(e => e.frozenT > 0 && !e.boss).length, shards: FX.filter(f => f.k === 'shard').length, corpses: FX.filter(f => f.k === 'corpse').length, px: P.x, py: P.y, act: P.act ? P.act.kind : '', actHand: !!(P.act && P.act.hand), hand: !!P.hand, sw: SW.mode, spray: boss && boss.spray ? { t: boss.spray.t, wide: !!boss.spray.wide, len: boss.spray.length || 0, ang: boss.spray.angle, flip: boss.spray.flip } : null, mist: MIST.length, lightB: B.filter(b => b.light).length, cutLight: SW.mode === 'strike' && SW.cut ? SW.cut.light || '' : '', handLight: P.act && P.act.light || '', stats: stats2 } }
+    debug () { return { mon: Object.keys(MON), fx: Object.keys(VFX).length, rig: !!P.rig, anim: P.rig ? P.rig.name : '', dir: P.dir, combo: P.combo, phase, wave, phaseT, total, hp: P.hp, maxHp: P.maxHp, boss: boss && { hp: boss.hp, maxHp: boss.maxHp, stacks: boss.stacks }, enemies: E.length, strikes: STK.length, fire: FIRE.length, fly: E.filter(e => e.fly).length, lean: boss ? (boss.lean || 0) : 0, icy: E.filter(e => e.frozenT > 0 && !e.boss).length, shards: FX.filter(f => f.k === 'shard').length, corpses: FX.filter(f => f.k === 'corpse').length, px: P.x, py: P.y, act: P.act ? P.act.kind : '', actHand: !!(P.act && P.act.hand), hand: !!P.hand, sw: SW.mode, spray: boss && boss.spray ? { t: boss.spray.t, wide: !!boss.spray.wide, len: boss.spray.length || 0, ang: boss.spray.angle, flip: boss.spray.flip } : null, mist: MIST.length, cam: { x: Math.round(cam.x), y: Math.round(cam.y), s: +cam.scale.toFixed(3) }, lightB: B.filter(b => b.light).length, cutLight: SW.mode === 'strike' && SW.cut ? SW.cut.light || '' : '', handLight: P.act && P.act.light || '', stats: stats2 } }
   }
 }
 
