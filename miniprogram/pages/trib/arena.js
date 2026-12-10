@@ -196,7 +196,7 @@ const MIST_SPEED = 380
 const MIST_DRAG = 1.1
 const ICE_FREEZE_T = 3.5 // 小怪冻住多久（首领 0.6、斗法分身 1.2 不变）
 const HEAL_BASE = 0.20   // 回春术 5 秒回多少最大生命（每级 +15%，5 级 32%）
-const COMBO_BONUS = { 3: 1.15, 6: 1.5 }
+const COMBO_BONUS = { 3: 1.35, 6: 1.9 }
 const RANGE = 170        // 普攻锁定范围（和原来自动普攻一样）
 const CH_H = 60          // 角色在场地里的身高（背景美术像素）
 const BREAK_SEC = 2.6
@@ -221,8 +221,9 @@ const SPELL_DEF = {
 //   满 JIAN_MAX 层后，第 6 连「天剑坠」落地后点亮「剑分三光」派生窗口；随后再按普攻触发「剑分三光」：
 //   分出青/金/紫三把彩色飞剑，先向外飞散、再回旋一圈，随后刺向附近目标并消失。坟前悟过剑意（jianyi）开局自带 1 层。
 const JIAN_MAX = 5
-const JIAN_SPLIT_DMG = 0.95  // 每柄三光飞剑突刺的伤害倍率
+const JIAN_SPLIT_DMG = 1.3   // 每柄三光飞剑突刺的伤害倍率
 const JIAN_SPLIT_WIN = 3.0   // 天剑坠后接普攻触发剑分三光的派生窗口（秒）
+const DASH_MAX = 2           // 缩地成寸：最多 2 层充能（一定时间内可连用两次）
 // 阵修：「布阵」键在脚下落阵眼，持续到这一场结束；数量按境界（服务端 zhenMax：筑基 1、金丹 2、元婴 3）。
 //   阵内：布阵的一方每秒回 1% 生命，对方减速 30%。对方站在阵眼上会把它踩碎（小怪每秒磨掉 10%，首领 / 分身 / 你 25%），
 //   对方的弹道打到阵眼也算。首领护体时的阵眼（kind: 'node'，蓝色）是另一回事，不受影响。
@@ -278,7 +279,8 @@ function createArena (opt) {
     spd: 78 * S * (stats.spdMul || 1), face: 1, vx: 0, vy: 0,
     atkCd: 0, invul: 0, guardT: 0, healT: 0, healPer: 0, dash: null, hurtFlash: 0,
     shield: 0, shieldT: 0, swordsT: 0, swordCd: 0, guardMul: 0.5,
-    hpTrail: stats.maxHp || 300, hpTrailHold: 0, rallyHp: stats.maxHp || 300, rallyT: 0, hpHitT: 0, hpHitHeavy: false, healFlash: 0, rallyPopAt: -9,
+    dashChg: DASH_MAX, dashGap: 0,
+    hpTrail: stats.maxHp || 300, hpTrailHold: 0, hpHitT: 0, hpHitHeavy: false,
     ivx: 0, ivy: 0, slowT: 0, frozenT: 0, chill: 0, rootT: 0, stunT: 0, elem: stats.elem || '',
     moved: 0, stillT: 0,
     dir: 4, act: null, combo: 0, comboT: 0, atkBuf: 0, rig: null
@@ -614,10 +616,9 @@ function createArena (opt) {
     const prevHp = P.hp
     P.hp -= d
     P.hurtFlash = 0.25
-    // 血条细节：延迟追赶 + 反击回血窗口（非持续灼烧时留出 2.8s 浅色可吸回残血）+ 受击闪抖
+    // 血条细节：延迟追赶 + 受击闪抖
     P.hpTrail = Math.max(P.hpTrail || prevHp, prevHp)
     P.hpTrailHold = 0.34
-    if (why !== 'fire') { P.rallyHp = Math.max(P.rallyHp || prevHp, prevHp); P.rallyT = 2.8 }
     // 挨打：手机震动（重的震得更重）+ 镜头一推
     const heavy = d >= P.maxHp * 0.08
     P.hpHitT = heavy || crit ? 0.28 : 0.18
@@ -788,20 +789,6 @@ function createArena (opt) {
     e.hpTrail = Math.max(e.hpTrail === undefined ? prevEhp : e.hpTrail, prevEhp)
     e.hpTrailHold = 0.26
     e.hpHitT = isCrit ? 0.24 : 0.15
-    // 反击回血（Rally）：受击后 2.8 秒内打中敌人，按造成伤害比例把浅色残影血量吸回
-    if (P.rallyT > 0 && P.rallyHp > P.hp && P.hp > 0 && e.kind !== 'node') {
-      const cap = P.rallyHp - P.hp
-      const gain = Math.min(cap, Math.max(P.maxHp * 0.022, d * 0.35) * (isCrit ? 1.35 : 1))
-      if (gain >= 0.5) {
-        P.hp = Math.min(P.rallyHp, P.hp + gain)
-        P.healFlash = 0.24
-        healMote(P.x, P.y, 26 * S)
-        if (total - (P.rallyPopAt || -9) > 0.24) {
-          P.rallyPopAt = total
-          text(P.x + (rnd() - 0.5) * 14 * S, P.y - 48 * S, '+' + Math.max(1, Math.round(gain)), '#7ef2a6', 12)
-        }
-      }
-    }
     if (e.boss && (isCrit || total - (e._hudAt || -9) > 0.09)) { e._hudAt = total; pushHud(true) }
     // 木人桩：记伤害、晃一下，血立刻补满（打不坏）
     if (e.kind === 'dummy') { dummyHit(e, d, isCrit, basic); e.hp = e.maxHp }
@@ -1002,8 +989,11 @@ function createArena (opt) {
     return best
   }
   function cast (k) {
-    if (ended || phase === 'intro' || !(k in CD) || CD[k] > 0) return false
+    if (ended || phase === 'intro' || !(k in CD)) return false
     if (P.stunT > 0) return false
+    if (k === 'dash') {
+      if (P.dashChg <= 0 || P.dashGap > 0 || P.dash) return false
+    } else if (CD[k] > 0) return false
     if (k === 'zhen') return placeZhen()
     if (k === 'dash') {
       let dx = moveX
@@ -1011,7 +1001,9 @@ function createArena (opt) {
       if (Math.hypot(dx, dy) < 0.2) { dx = DIR_VEC[P.dir][0]; dy = DIR_VEC[P.dir][1] }
       const l = Math.hypot(dx, dy) || 1
       P.dash = { dx: dx / l, dy: dy / l, t: 0.18 }
-      P.invul = Math.max(P.invul, 0.32)
+      P.invul = Math.max(P.invul, 0.34)
+      P.dashChg = Math.max(0, P.dashChg - 1)
+      P.dashGap = 0.22
       // 身法打断出拳 / 硬直（闪避优先）
       P.act = null
       P.dir = dirOf(dx, dy)
@@ -1024,7 +1016,7 @@ function createArena (opt) {
       recoil(a.x, a.y, ice ? 7 : 10)
       B.push({
         x: P.x, y: P.y - 22 * S, vx: a.x * (ice ? 260 : 210) * S, vy: a.y * (ice ? 260 : 210) * S,
-        r: (ice ? 6 : 8) * S, dmg: P.atk * (ice ? 2.2 : 3.2) * pw(k), mine: true,
+        r: (ice ? 6 : 8) * S, dmg: P.atk * (ice ? 3.0 : 4.3) * pw(k), mine: true,
         fire: !ice, ice, elem: SPELL_DEF[k].elem, life: 2.2, crit: !ice
       })
     } else if (k === 'heal') {
@@ -1050,7 +1042,7 @@ function createArena (opt) {
         let da = Math.abs(Math.atan2(dy, dx) - ang)
         if (da > Math.PI) da = Math.PI * 2 - da
         if (d < 100 * S + e.r && da < 0.75) {
-          hurtEnemy(e, P.atk * 2.6 * pw(k), ELEM_COLOR.土, '土')
+          hurtEnemy(e, P.atk * 3.5 * pw(k), ELEM_COLOR.土, '土')
           spray(e.x, e.y - e.size * 0.35, dx / (d || 1), dy / (d || 1), 10, true, '土', e.y + 2 * S)
           const kb = (e.boss ? 14 : 34) * S
           e.x += dx / (d || 1) * kb
@@ -1062,7 +1054,7 @@ function createArena (opt) {
       const e = nearestEnemy(280 * S)
       if (!e) return false
       e.rootT = Math.max(e.rootT || 0, 1.5 * pw(k) * (e.boss ? 0.5 : 1))
-      hurtEnemy(e, P.atk * 1.0 * pw(k), ELEM_COLOR.木, '木')
+      hurtEnemy(e, P.atk * 1.6 * pw(k), ELEM_COLOR.木, '木')
       FX.push({ k: 'vine', x: P.x, y: P.y - 20 * S, tx: e.x, ty: e.y - e.size * 0.3, t: 0, life: 0.5 })
       playFx('vine', e.x, e.y + 2 * S, { scale: Math.max(0.9, e.size / (45 * S)) })
     } else if (k === 'palm') {
@@ -1072,7 +1064,7 @@ function createArena (opt) {
       }
       for (const e of E) {
         if (e.dead || Math.hypot(e.x - P.x, (e.y - P.y) / 0.85) > 62 * S + e.r) continue
-        hurtEnemy(e, P.atk * 3.0 * pw(k), ELEM_COLOR.木, '木')
+        hurtEnemy(e, P.atk * 4.1 * pw(k), ELEM_COLOR.木, '木')
         { const l = Math.hypot(e.x - P.x, e.y - P.y) || 1; spray(e.x, e.y - e.size * 0.35, (e.x - P.x) / l, (e.y - P.y) / l, 8, false, '金', e.y + 2 * S) }
         e.stunT = Math.max(e.stunT || 0, e.boss ? 0.5 : 1)
       }
@@ -1086,8 +1078,11 @@ function createArena (opt) {
     }
     if (k === 'dash') {
       jianAdd(1)
+      // 两层充能：若当前没有在走恢复倒计时，开启一层恢复
+      if (CD.dash <= 0) CD.dash = SPELL_DEF.dash.cd
+    } else {
+      CD[k] = SPELL_DEF[k].cd * MOD.cd
     }
-    CD[k] = SPELL_DEF[k].cd * (k === 'dash' ? 1 : MOD.cd)
     swRecall()
     if (k !== 'dash') { shout(SPELL_DEF[k].name + '！', ELEM_COLOR[SPELL_DEF[k].elem] || '#9ff0ff'); sfx('vox:' + k) }
     sfx({ dash: 'dash', fireball: 'fire_cast', ice: 'ice_cast', heal: 'heal', guard: 'guard', spike: 'spike', vine: 'vine', palm: 'zap', shield: 'shield', sword: 'sword_fly' }[k] || 'cast')
@@ -1959,7 +1954,7 @@ function createArena (opt) {
       const dy = (o.y - y) / 0.75
       const d = Math.hypot(dx, dy)
       if (d > R + o.r) continue
-      hurtEnemy(o, P.atk * (big ? 0.5 : 0.2) * (sw ? FLY_K : 1), big ? '#ffb347' : '#ffe08a', elem, true, false, light)
+      hurtEnemy(o, P.atk * (big ? 0.95 : 0.45) * (sw ? FLY_K : 1), big ? '#ffb347' : '#ffe08a', elem, true, false, light)
       if (big) o.stunT = Math.max(o.stunT || 0, o.boss ? 0.2 : 0.6)
       if (o !== main) impact(o, dx / (d || 1), dy / (d || 1), big ? 26 : 16, big)
     }
@@ -2181,7 +2176,16 @@ function createArena (opt) {
     if (flash > 0) flash -= dt
     if (shake > 0) shake -= dt
     if (roarFlash > 0) roarFlash -= dt
-    for (const k in CD) if (CD[k] > 0) CD[k] = Math.max(0, CD[k] - dt)
+    for (const k in CD) {
+      if (CD[k] > 0) {
+        CD[k] = Math.max(0, CD[k] - dt)
+        if (k === 'dash' && CD.dash <= 0 && P.dashChg < DASH_MAX) {
+          P.dashChg++
+          if (P.dashChg < DASH_MAX) CD.dash = SPELL_DEF.dash.cd
+        }
+      }
+    }
+    if (P.dashGap > 0) P.dashGap = Math.max(0, P.dashGap - dt)
 
     if (phase === 'intro') { rigTick(dt); updateCam(dt, phaseT < 0.05); if (phaseT > (MJ || DUEL || DUMMY ? 2.4 : 3.2)) { if (MJ) startFloor(1); else if (DUEL) startDuel(); else if (DUMMY) startDummy(); else startWave(1) } return }
     if (ended) { updateFx(dt); rigTick(dt); return }
@@ -2288,22 +2292,15 @@ function createArena (opt) {
         const e = nearestEnemy(170 * S)
         if (e) {
           P.swordCd = 0.6
-          hurtEnemy(e, P.atk * 0.8 * pw('sword'), ELEM_COLOR.金, '金')
+          hurtEnemy(e, P.atk * 1.1 * pw('sword'), ELEM_COLOR.金, '金')
           if (!playFx('slash', e.x - 6 * S, e.y - e.size * 0.4, { flip: rnd() < 0.5 })) FX.push({ k: 'slash', x: e.x, y: e.y - e.size * 0.4, t: 0, life: 0.25 })
         } else P.swordCd = 0.15
       }
     }
     if (P.hurtFlash > 0) P.hurtFlash -= dt
     if (P.hpHitT > 0) P.hpHitT = Math.max(0, P.hpHitT - dt)
-    if (P.healFlash > 0) P.healFlash = Math.max(0, P.healFlash - dt)
-    if (P.rallyT > 0) {
-      P.rallyT -= dt
-      if (P.rallyT <= 0) { P.rallyT = 0; P.rallyHp = P.hp }
-    }
-    if (P.rallyHp < P.hp) P.rallyHp = P.hp
-    const trailTarget = Math.max(P.hp, P.rallyT > 0 ? P.rallyHp : P.hp)
     if (P.hpTrailHold > 0) P.hpTrailHold -= dt
-    else if (P.hpTrail > trailTarget) P.hpTrail = Math.max(trailTarget, P.hpTrail - P.maxHp * 0.44 * dt)
+    else if (P.hpTrail > P.hp) P.hpTrail = Math.max(P.hp, P.hpTrail - P.maxHp * 0.44 * dt)
     if (P.hpTrail < P.hp) P.hpTrail = P.hp
     // 敌人（含首领/分身）血条延迟追赶与受击闪白衰减
     for (const e of E) {
@@ -3017,7 +3014,7 @@ function createArena (opt) {
         FX.push({ k: 'roar', x: e.x, y: e.y - e.size * 0.45, t: 0, life: 0.9 })
         roarFlash = 0.35
         shake = Math.max(shake, 0.1)
-        hurtPlayer(P.maxHp * BOSS_DMG * 0.2, 'roar')
+        hurtPlayer(P.maxHp * BOSS_DMG * 0.28, 'roar')
       }
     } else if (!e.shielded) { e.roarT = undefined; e.squealT = 0 }
     // 护体期间：出手变慢、不叫小弟，给玩家去打阵眼的空间
@@ -3035,7 +3032,7 @@ function createArena (opt) {
   // ---------- 首领 AI ----------
   // 首领基础伤害（占你生命上限的比例）
   function bossBase (e) {
-    const b = MJ ? BOSS_DMG : (P0.bossDmg || 0.08)
+    const b = (MJ ? BOSS_DMG : (P0.bossDmg || 0.08)) * 1.35
     return b * (1 + 0.1 * (e.stacks || 0))
   }
   // 把你弹开：dist 背景像素，stun 僵直秒数（大招会把你掀飞得更远）
@@ -5220,7 +5217,7 @@ function createArena (opt) {
   function pushHud (force) {
     if (!opt.onHud) return
     const cds = {}
-    for (const k of spells) cds[k] = Math.ceil(CD[k] * 10) / 10
+    for (const k of spells) cds[k] = k === 'dash' ? (P.dashChg > 0 ? 0 : Math.ceil(CD.dash * 10) / 10) : Math.ceil(CD[k] * 10) / 10
     let waveText = ''
     if (phase === 'wave') waveText = '第 ' + wave + ' / 3 波 · ' + Math.max(0, Math.ceil(WAVE_SEC - phaseT)) + ' 秒'
     else if (phase === 'break') waveText = '天雷暂歇'
@@ -5237,15 +5234,14 @@ function createArena (opt) {
     try {
       const hpPct = Math.max(0, Math.min(100, Math.round(P.hp * 100 / P.maxHp)))
       const hpTrailPct = Math.max(hpPct, Math.min(100, Math.round((P.hpTrail || P.hp) * 100 / P.maxHp)))
-      const rallyPct = P.rallyT > 0 && P.rallyHp > P.hp ? Math.max(hpPct, Math.min(100, Math.round(P.rallyHp * 100 / P.maxHp))) : hpPct
       const shieldPct = P.shield > 0 ? Math.min(100, Math.round(P.shield * 100 / P.maxHp)) : 0
       const bossPct = boss ? Math.max(0, Math.min(100, Math.round(boss.hp * 100 / boss.maxHp))) : 0
       const bossTrailPct = boss ? Math.max(bossPct, Math.min(100, Math.round((boss.hpTrail === undefined ? boss.hp : boss.hpTrail) * 100 / boss.maxHp))) : 0
       opt.onHud({
-        hp: Math.ceil(P.hp), maxHp: P.maxHp, hpPct, hpTrailPct, rallyPct, shieldPct,
+        hp: Math.ceil(P.hp), maxHp: P.maxHp, hpPct, hpTrailPct, shieldPct,
         hpHit: P.hpHitT > 0 ? (P.hpHitHeavy ? 2 : 1) : 0,
-        healFlash: P.healFlash > 0,
         hpLow: P.hp > 0 && P.hp / P.maxHp <= 0.28,
+        dashChg: P.dashChg,
         phase, wave, waveText,
         boss: boss ? { name: P0.bossName, pct: bossPct, trailPct: bossTrailPct, hit: boss.hpHitT > 0, phase2: !!boss.phase2, stacks: boss.stacks || 0 } : null,
         cds, spells,

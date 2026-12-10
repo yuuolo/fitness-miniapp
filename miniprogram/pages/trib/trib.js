@@ -651,6 +651,7 @@ Page({
     }
     if (h.phase !== 'win' && h.phase !== 'lose') this._bgmStopped = false
     const btns = this.data.spellBtns.map(b => Object.assign({}, b, { cd: (h.cds && h.cds[b.k]) || 0 },
+      b.k === 'dash' ? { chg: h.dashChg !== undefined ? h.dashChg : 2 } : null,
       b.k === 'zhen' && h.zhenLeft >= 0 ? { name: '布阵 ' + h.zhenLeft } : null))
     this.setData({ hud: h, spellBtns: btns })
   },

@@ -12,9 +12,8 @@
     <view wx:if="{{stage === 'fight' && hud}}" class="hud-top">
       <view class="hp-row {{hud.hpHit === 2 ? 'hit-heavy' : (hud.hpHit === 1 ? 'hit' : '')}}">
         <text class="hp-k {{hud.hpLow ? 'low' : ''}}">气血</text>
-        <view class="hp-bar {{hud.hpLow ? 'low' : ''}} {{hud.hpHit ? 'flash' : ''}} {{hud.healFlash ? 'heal-flash' : ''}}">
+        <view class="hp-bar {{hud.hpLow ? 'low' : ''}} {{hud.hpHit ? 'flash' : ''}}">
           <view class="hp-trail" style="width:{{hud.hpTrailPct}}%"></view>
-          <view wx:if="{{hud.rallyPct > hud.hpPct}}" class="hp-rally" style="width:{{hud.rallyPct}}%"></view>
           <view class="hp-fill {{hud.hpLow ? 'low' : ''}}" style="width:{{hud.hpPct}}%"></view>
           <view wx:if="{{hud.shieldPct > 0}}" class="hp-shield" style="width:{{hud.shieldPct}}%"></view>
           <view class="hp-ticks">
@@ -25,9 +24,9 @@
             <view class="tk" style="left:80%"></view>
           </view>
         </view>
-        <text class="hp-n {{hud.hpLow ? 'low' : ''}} {{hud.healFlash ? 'heal' : ''}}">{{hud.hp}}</text>
+        <text class="hp-n {{hud.hpLow ? 'low' : ''}}">{{hud.hp}}</text>
       </view>
-      <view class="wave">{{hud.waveText}}<text wx:if="{{mode === 'mijing'}}" class="buff loot">灵石 {{hud.loot}}</text><text wx:if="{{hud.doubled}}" class="buff">奖励×2</text><text wx:if="{{hud.guard}}" class="buff">金刚</text><text wx:if="{{hud.heal}}" class="buff green">回春</text><text wx:if="{{hud.rallyPct > hud.hpPct}}" class="buff rally">反击回血</text></view>
+      <view class="wave">{{hud.waveText}}<text wx:if="{{mode === 'mijing'}}" class="buff loot">灵石 {{hud.loot}}</text><text wx:if="{{hud.doubled}}" class="buff">奖励×2</text><text wx:if="{{hud.guard}}" class="buff">金刚</text><text wx:if="{{hud.heal}}" class="buff green">回春</text></view>
       <!-- 木人桩：实时伤害 -->
       <view wx:if="{{hud.dummy}}" class="dm">
         <view class="dm-main"><text class="dm-k">秒伤</text><text class="dm-v">{{hud.dummy.dps}}</text><text class="dm-k">总伤害</text><text class="dm-v">{{hud.dummy.total}}</text></view>
@@ -70,6 +69,7 @@
     <view wx:for="{{spellBtns}}" wx:key="k" class="sp sp-{{item.i}} {{item.cd > 0 ? 'cd' : ''}}" style="border-color:{{item.color}}" data-k="{{item.k}}" catchtouchstart="tapSpell">
       <text class="sp-l">{{item.label}}</text>
       <text wx:if="{{item.cd > 0}}" class="sp-cd">{{item.cd}}</text>
+      <text wx:if="{{item.k === 'dash' && item.chg > 0}}" class="sp-chg {{item.chg >= 2 ? 'full' : ''}}">{{item.chg}}</text>
       <text class="sp-n">{{item.name}}</text>
     </view>
   </view>
