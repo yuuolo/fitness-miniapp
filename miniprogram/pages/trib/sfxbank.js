@@ -51,8 +51,26 @@ function play(key, vol, rate) {
   } catch (e) { return false }
 }
 
+// 播一声并返回可提前停止的句柄（用于蓄力音效：松手或被打断时立刻掐断）
+function playStoppable(key, vol, rate) {
+  const c = ctx
+  const b = bufs[key]
+  if (!c || !b || b === 'loading') return null
+  try {
+    const src = c.createBufferSource()
+    src.buffer = b
+    if (rate && src.playbackRate) src.playbackRate.value = rate
+    const g = c.createGain()
+    g.gain.value = Math.max(0, Math.min(1, vol))
+    src.connect(g)
+    g.connect(c.destination)
+    src.start()
+    return () => { try { src.stop() } catch (e) {} }
+  } catch (e) { return null }
+}
+
 // 战斗页隐藏 / 退出时挂起（不销毁，下一仗直接用）；回来时恢复
 function suspend() { try { if (ctx && ctx.suspend) ctx.suspend() } catch (e) {} }
 function resume() { try { if (ctx && ctx.resume) ctx.resume() } catch (e) {} }
 
-module.exports = { preload, play, suspend, resume }
+module.exports = { preload, play, playStoppable, suspend, resume }
