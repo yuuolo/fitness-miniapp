@@ -219,6 +219,7 @@ const ACTION_FEATURE = {
   xiuVoid: 'xiuxian',
   xiuFigure: 'xiuxian',
   xiuIdleClaim: 'xiuxian',
+  xiuMethodChange: 'xiuxian',
   xiuTribStart: 'xiuxian',
   xiuTribFinish: 'xiuxian',
   xiuDummyStart: 'xiuxian',

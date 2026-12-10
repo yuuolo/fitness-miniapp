@@ -207,6 +207,38 @@ async function main() {
   assert.strictEqual(wj.mySchool, false, '甲现在修阵')
   ok('地图：万剑山是剑修入口（剑阁）')
 
+  const reader = 'method-reader'
+  await member(reader, '心法弟子')
+  const pupil = await me(reader)
+  await xiu.xiuMe({ me: pupil, data: { lite: true } })
+  const clock = Date.now
+  let at = clock()
+  Date.now = () => at
+  try {
+    const change = (key, op, level, active) => xiu.xiuMethodChange({ me: pupil, data: { key, op, level, active } })
+    await query('update xiu_state set idle_from=$2 where openid=$1', [reader, at - 9 * 3600e3])
+    await expectReject(() => change('taixu', 'learn', 0, ''), '灵石不足', '灵石不足不会修改心法')
+    await stones(reader, 300)
+    const buys = await Promise.allSettled([change('taixu', 'learn', 0, ''), change('taixu', 'learn', 0, '')])
+    assert.strictEqual(buys.filter(r => r.status === 'fulfilled').length, 1)
+    assert.strictEqual((await X.walletOf(reader)).stones, 120)
+    at += 5 * 3600e3
+    const idle = (await xiu.xiuMe({ me: pupil, data: { lite: true } })).idle
+    assert.strictEqual(idle.rate, '3.60')
+    assert.strictEqual(idle.xp, 37) // 9h × 3 + 3h × 3.6，到 12h 封顶
+    assert.strictEqual(idle.stones, 24)
+    for (let lv = 1; lv < 9; lv++) await change('taixu', 'upgrade', lv, 'taixu')
+    await expectReject(() => change('taixu', 'upgrade', 9, 'taixu'), '无法', '九级封顶')
+    await change('tuna', 'learn', 0, 'taixu')
+    await change('taixu', 'equip', 9, 'tuna')
+    const full = (await xiu.xiuMe({ me: pupil, data: { lite: true } })).idle
+    assert.strictEqual(full.rate, '4.20')
+    assert.strictEqual(full.xp, idle.xp)
+    assert.strictEqual((await xiu.xiuIdleClaim({ me: pupil })).xp, full.xp)
+    await expectReject(() => xiu.xiuIdleClaim({ me: pupil }), '刚收过', '同一闭关收益只能领取一次')
+    ok('主修心法：并发领悟只扣一次、分段封顶、升级换修保级、展示与收取一致')
+  } finally { Date.now = clock }
+
   console.log('\n全部 ' + passed + ' 项断言通过')
 }
 

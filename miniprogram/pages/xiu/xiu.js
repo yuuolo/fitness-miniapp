@@ -368,6 +368,27 @@ Page({
     this.setData({ guideOpen: !this.data.guideOpen })
   },
 
+  toggleMethods() {
+    this.setData({ methodsOpen: !this.data.methodsOpen })
+  },
+
+  async changeMethod(e) {
+    const idle = this.data.idle
+    if (!idle || this.data.methodBusy) return
+    const book = idle.books.find(b => b.key === e.currentTarget.dataset.key)
+    if (!book) return
+    const op = book.active ? 'upgrade' : book.level ? 'equip' : 'learn'
+    this.setData({ methodBusy: true })
+    try {
+      await api.call('xiuMethodChange', { key: book.key, level: book.level, active: idle.active, op }, { silent: true })
+      wx.showToast({ title: book.name + (book.active ? '已升级' : '已主修'), icon: 'none' })
+    } catch (err) {
+      wx.showToast({ title: err.message || '心法操作失败', icon: 'none' })
+    } finally {
+      try { await this.load() } finally { this.setData({ methodBusy: false }) }
+    }
+  },
+
   load(entryVisit) {
     return api.call('xiuMe', {}, { silent: this.data.loaded }).then(r => {
       // 没体测过：无缘仙门（不建修炼档，关掉洞府的声音）

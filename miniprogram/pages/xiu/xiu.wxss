@@ -192,6 +192,9 @@ page {
 .guide-row, .guide-note { padding: 10rpx 0; line-height: 1.65; }
 .guide-row { font-size: 26rpx; }
 .guide-row text { display: block; font-weight: 700; color: var(--gold); }
+.method-row { padding: 16rpx 0; font-size: 25rpx; line-height: 1.7; border-top: 1rpx solid var(--panel-2); }
+.method-row button { margin: 8rpx 12rpx 0 0; vertical-align: middle; background: var(--panel-2); color: var(--gold); }
+.method-name, .method-active { color: var(--gold); }
 
 /* ---------- 标签页 ---------- */
 .tabs { display: flex; margin: 28rpx 28rpx 0; background: var(--panel); border-radius: 20rpx; padding: 8rpx; }

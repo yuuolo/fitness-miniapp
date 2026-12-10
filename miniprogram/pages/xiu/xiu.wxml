@@ -119,6 +119,20 @@
     </view>
   </view>
 
+  <view wx:if="{{idle.books && !noBody}}" class="panel guide">
+    <view class="guide-head" bindtap="toggleMethods"><text>闭关心法</text><text class="guide-toggle">{{idle.rate}} 修为／小时 · {{methodsOpen ? '收起' : '倍率明细 ›'}}</text></view>
+    <block wx:if="{{methodsOpen}}">
+      <view class="guide-row"><text>闭关修为倍率</text>基础 {{idle.base}} × 境界 {{idle.realmFactor}} × 心法 {{idle.methodFactor}} × 护山大阵 {{idle.wardFactor}} = 每小时 {{idle.rate}} 修为。</view>
+      <view class="guide-note">阵修在筑基、金丹、元婴起分别加成 10%、20%、30%。心法只加修为。最多积攒 {{idle.cap}} 小时，换修前的收益按原倍率保留。</view>
+      <view class="guide-row"><text>主修心法 · 持有 {{wallet.stones}} 灵石</text>一次主修一册，换修保留等级。每升一级增加 2.5 个百分点，最高九级。</view>
+      <view wx:for="{{idle.books}}" wx:key="key" class="method-row">
+        <view><text class="method-name">{{item.name}}</text> · {{item.grade}} · {{item.level || 1}}级 · +{{item.pct}}%</view>
+        <view wx:if="{{item.active && item.level < 9}}" class="guide-note">升级后 {{item.nextRate}} 修为／小时，每 {{idle.cap}} 小时多 {{item.capExtra}} 修为。</view>
+        <button wx:if="{{!item.active || item.level < 9}}" size="mini" disabled="{{methodBusy}}" data-key="{{item.key}}" bindtap="changeMethod">{{item.active ? '升级 · ' + item.upgradeCost + ' 灵石' : item.level ? '换为主修' : item.cost ? '领悟并主修 · ' + item.cost + ' 灵石' : '免费领悟并主修'}}</button>
+        <text wx:if="{{item.active}}" class="method-active">当前主修{{item.level === 9 ? ' · 已满级' : ''}}</text>
+      </view>
+    </block>
+  </view>
   <view wx:if="{{cultivationRules}}" class="panel guide">
     <view class="guide-head" bindtap="toggleGuide">
       <text>修炼指南</text><text class="guide-toggle">{{guideOpen ? '收起' : '查看修为来源 ›'}}</text>

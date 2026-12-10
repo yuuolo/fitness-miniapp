@@ -440,6 +440,9 @@ alter table xiu_state add column if not exists hair text not null default '';
 alter table xiu_state add column if not exists look_changes int not null default 0;
 -- 第二步：洞府闭关从这个时间点开始累积（0 = 还没开始，第一次打开修炼页时设为当前时间）
 alter table xiu_state add column if not exists idle_from bigint not null default 0;
+alter table xiu_state add column if not exists idle_method text not null default '';
+alter table xiu_state add column if not exists idle_books jsonb not null default '{}';
+alter table xiu_state add column if not exists idle_saved jsonb not null default '{}';
 
 -- 收获与花费流水：闭关收取、（以后的）秘境 / 斗法奖励、学法术花费……
 -- xp > 0 的行会作为修为条目并入账本（来源 = kind）；灵石 / 灵草余额 = 各自求和（花费记负数）。

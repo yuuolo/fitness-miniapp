@@ -26,7 +26,7 @@
 // 第二步起 xiuMe 还带：洞府闭关进度、灵石 / 灵草余额、破境机缘（根骨精进 / 肉身破限 / 恒心不辍）
 const crypto = require('crypto')
 const { query, tx } = require('./db')
-const { need, fail, cnDate, memberLabel, configGet, configSet, ROLE_LEVEL, DAY, HOUR, newId } = require('./common')
+const { need, fail, cnDate, memberLabel, configGet, ROLE_LEVEL, DAY, HOUR, newId } = require('./common')
 
 const RULES_KEY = 'xiu_rules'
 const CACHE_MS = 5000
@@ -396,7 +396,17 @@ async function rulesSet(input) {
   if (!validThresholds(t)) fail('境界门槛须为 9 个数字：第一个是 0，之后逐个增大，相邻至少差 3')
   next.thresholds = t.map(Math.round)
   next.updatedAt = Date.now()
-  await configSet(RULES_KEY, next)
+  await tx(async c => {
+    const row = (await c.query('select value from config where key=$1 for update', [RULES_KEY])).rows[0]
+    const previous = normalizeRules(row && row.value)
+    const idleKeys = ['idleXpPerHour', 'idleRealmBonus', 'idleStonesPerHour', 'idleHerbHours', 'idleCapHours']
+    if (idleKeys.some(key => next[key] !== previous[key]) || String(next.thresholds) !== String(previous.thresholds)) {
+      const states = await c.query('select * from xiu_state where idle_from > 0 order by openid for update')
+      for (const st of states.rows) await saveIdleSegment(c, st, previous)
+    }
+    await c.query('insert into config (key,value) values ($1,$2) on conflict (key) do update set value=excluded.value',
+      [RULES_KEY, JSON.stringify(next)])
+  })
   rulesCache = { at: 0, value: null }
   lastAllSync = 0            // 规则变了：下次看周榜时整店重算
   return normalizeRules(next)
@@ -757,6 +767,15 @@ async function syncMembers(openids, now) {
         [JSON.stringify(entries), t]
       )
     }
+    const totals = new Map()
+    for (const e of entries) totals.set(e.openid, (totals.get(e.openid) || 0) + e.amount)
+    const active = await c.query('select * from xiu_state where openid = any($1::text[]) and idle_from > 0 order by openid for update', [ids])
+    for (const st of active.rows) {
+      const next = totals.get(st.openid) || 0
+      if (next !== st.total && realmCapped(next, st.realm_cap, rules.thresholds).realm !== realmCapped(st.total, st.realm_cap, rules.thresholds).realm) {
+        await saveIdleSegment(c, st, rules)
+      }
+    }
     await c.query(
       `insert into xiu_state (openid, total, synced_at)
        select o, coalesce((select sum(amount) from xiu_ledger l where l.openid = o), 0), $2
@@ -849,17 +868,71 @@ function statusView(st, rules, gender, sessionXp) {
 
 // ---------- 洞府闭关 / 钱包 ----------
 
-// bonus：阵修护山大阵的产出加成（%），修为 / 灵石 / 灵草都乘
-function idleView(idleFrom, realm, rules, now, bonus) {
-  const k = 1 + (Number(bonus) || 0) / 100
-  if (!idleFrom) return { hours: 0, xp: 0, stones: 0, herbs: 0, full: false, cap: rules.idleCapHours, since: 0, bonus: bonus || 0 }
-  const hours = Math.max(0, Math.min(rules.idleCapHours, (now - idleFrom) / HOUR))
-  const rate = rules.idleXpPerHour * (1 + rules.idleRealmBonus * realm / 100)
+const IDLE_METHODS = [
+  { key: 'tuna', name: '吐纳诀', grade: '凡品', base: 5, cost: 0 },
+  { key: 'ningxi', name: '凝息诀', grade: '玄品', base: 10, cost: 30 },
+  { key: 'guiyuan', name: '归元经', grade: '地品', base: 15, cost: 90 },
+  { key: 'taixu', name: '太虚心经', grade: '天品', base: 20, cost: 180 }
+]
+
+function methodPct(book, level) { return book.base + (level - 1) * 2.5 }
+
+function idleAmounts(idleFrom, now, rules, saved, rates) {
+  const end = Math.min(now, idleFrom + rules.idleCapHours * HOUR)
+  const hours = idleFrom ? Math.max(0, end - Math.max(idleFrom, saved.at || 0)) / HOUR : 0
   return {
+    xp: (saved.xp || 0) + hours * rates.xp,
+    stones: (saved.stones || 0) + hours * rates.stones,
+    herbs: (saved.herbs || 0) + hours * rates.herbs
+  }
+}
+
+function idleRates(realm, rules, bonus, pct) {
+  const ward = 1 + bonus / 100
+  return {
+    xp: rules.idleXpPerHour * (1 + rules.idleRealmBonus * realm / 100) * (1 + pct / 100) * ward,
+    stones: rules.idleStonesPerHour * ward,
+    herbs: ward / rules.idleHerbHours
+  }
+}
+
+function activePct(st) {
+  const book = IDLE_METHODS.find(b => b.key === st.idle_method)
+  return book ? methodPct(book, st.idle_books[book.key]) : 0
+}
+
+// 持有状态行锁时结存旧倍率的未取整收益。idle_from 始终保留原始封顶起点。
+async function saveIdleSegment(c, st, rules) {
+  if (!st.idle_from) return
+  const realm = realmCapped(st.total, st.realm_cap, rules.thresholds).realm
+  const rates = idleRates(realm, rules, idleBonusOf(st, realm), activePct(st))
+  const saved = st.idle_saved || {}
+  const at = Math.max(Date.now(), saved.at || 0)
+  const amounts = idleAmounts(st.idle_from, at, rules, saved, rates)
+  await c.query('update xiu_state set idle_saved = $2 where openid = $1', [st.openid, JSON.stringify({ at, ...amounts })])
+}
+
+function idleView(idleFrom, realm, rules, now, bonus = 0, st = {}) {
+  const k = 1 + (Number(bonus) || 0) / 100
+  const hours = idleFrom ? Math.max(0, Math.min(rules.idleCapHours, (now - idleFrom) / HOUR)) : 0
+  const pct = activePct(st)
+  const rates = idleRates(realm, rules, bonus, pct)
+  const amounts = idleAmounts(idleFrom, now, rules, st.idle_saved || {}, rates)
+  const books = IDLE_METHODS.map(book => {
+    const level = (st.idle_books || {})[book.key] || 0
+    const nextPct = methodPct(book, level ? Math.min(9, level + 1) : 1)
+    const nextRate = idleRates(realm, rules, bonus, nextPct).xp
+    return { ...book, level, active: book.key === st.idle_method, pct: methodPct(book, level || 1),
+      upgradeCost: level * 2, nextRate: nextRate.toFixed(2),
+      capExtra: ((nextRate - rates.xp) * rules.idleCapHours).toFixed(2) }
+  })
+  return {
+    books, active: st.idle_method || '', base: rules.idleXpPerHour, rate: rates.xp.toFixed(2),
+    realmFactor: 1 + rules.idleRealmBonus * realm / 100, methodFactor: 1 + pct / 100, wardFactor: k,
     hours: Math.floor(hours * 10) / 10,
-    xp: Math.floor(hours * rate * k),
-    stones: Math.floor(hours * rules.idleStonesPerHour * k),
-    herbs: Math.floor(hours / rules.idleHerbHours * k),
+    xp: Math.floor(amounts.xp),
+    stones: Math.floor(amounts.stones),
+    herbs: Math.floor(amounts.herbs),
     bonus: bonus || 0,
     full: hours >= rules.idleCapHours,
     cap: rules.idleCapHours,
@@ -894,9 +967,10 @@ async function xiuIdleClaim({ me }) {
   await ensureIdleStart(me._id, now)
   const rules = await rulesGet()
   const got = await tx(async c => {
-    const st = (await c.query('select total, idle_from, realm_cap, school from xiu_state where openid = $1 for update', [me._id])).rows[0]
+    const st = (await c.query('select * from xiu_state where openid = $1 for update', [me._id])).rows[0]
     const realm = realmCapped(st.total, st.realm_cap, rules.thresholds).realm
-    const v = idleView(Number(st.idle_from) || 0, realm, rules, now, idleBonusOf(st, realm))
+    const claimAt = Math.max(Date.now(), st.idle_from, st.idle_saved.at || 0)
+    const v = idleView(st.idle_from, realm, rules, claimAt, idleBonusOf(st, realm), st)
     if (v.xp < 1 && v.stones < 1 && v.herbs < 1) fail('刚收过，再闭关一会儿')
     const note = '闭关 ' + v.hours + ' 小时' + (v.full ? '（已攒满）' : '') + (v.bonus ? '，护山大阵 +' + v.bonus + '%' : '')
     await c.query(
@@ -904,11 +978,40 @@ async function xiuIdleClaim({ me }) {
        values ($1, $2, 'idle', $3, $4, $5, $6, $7, $8)`,
       [newId(), me._id, v.xp, v.stones, v.herbs, note, 'idle:' + me._id + ':' + st.idle_from, now]
     )
-    await c.query('update xiu_state set idle_from = $2 where openid = $1', [me._id, now])
+    await c.query("update xiu_state set idle_from = $2, idle_saved = '{}' where openid = $1", [me._id, claimAt])
     return v
   })
   await syncMembers([me._id])
   return { xp: got.xp, stones: got.stones, herbs: got.herbs, hours: got.hours, wallet: await walletOf(me._id) }
+}
+
+async function xiuMethodChange({ me, data = {} }) {
+  need(me, 'member')
+  await needBody(me)
+  const book = IDLE_METHODS.find(b => b.key === data.key)
+  if (!book) fail('请选择心法')
+  const rules = await rulesGet()
+  await ensureIdleStart(me._id, Date.now())
+  return tx(async c => {
+    const st = (await c.query('select * from xiu_state where openid = $1 for update', [me._id])).rows[0]
+    const level = st.idle_books[book.key] || 0
+    if (data.level !== level || data.active !== st.idle_method) fail('心法状态已变化，请刷新')
+    let cost = 0
+    let nextLevel = level
+    if (data.op === 'learn' && !level) { cost = book.cost; nextLevel = 1 }
+    else if (data.op === 'upgrade' && st.idle_method === book.key && level > 0 && level < 9) { cost = level * 2; nextLevel++ }
+    else if (!(data.op === 'equip' && level > 0 && st.idle_method !== book.key)) fail('当前无法执行这项心法操作')
+    if (cost) {
+      const bal = await c.query('select coalesce(sum(stones),0) as stones from xiu_claims where openid=$1', [me._id])
+      if (bal.rows[0].stones < cost) fail('灵石不足，需要 ' + cost + ' 灵石')
+      await c.query('insert into xiu_claims (id,openid,kind,stones,note,created_at) values ($1,$2,$3,$4,$5,$6)',
+        [newId(), me._id, 'method', -cost, book.name + ' · ' + nextLevel + '级', Date.now()])
+    }
+    await saveIdleSegment(c, st, rules)
+    await c.query('update xiu_state set idle_method=$2, idle_books=$3 where openid=$1',
+      [me._id, book.key, JSON.stringify({ ...st.idle_books, [book.key]: nextLevel })])
+    return { charged: cost }
+  })
 }
 
 // ---------- 破境机缘（渡劫开放后，突破大境界需要一份） ----------
@@ -1287,6 +1390,7 @@ async function xiuDummyStart({ me, data }) {
 }
 
 async function xiuTribFinish({ me, data }) {
+  const idleRules = await rulesGet()
   need(me, 'member')
   const now = Date.now()
   const id = String((data && data.id) || '')
@@ -1310,6 +1414,7 @@ async function xiuTribFinish({ me, data }) {
     let reward = 0
     if (win) {
       reward = 50 * row.tier
+      await saveIdleSegment(c, st, idleRules)
       await c.query(
         `update xiu_state set realm_cap = greatest(realm_cap, $2), cap_at = $3, trib_fails = 0, talisman = 0, last_fail_at = 0
           where openid = $1`, [me._id, row.tier, cnDate(now)]
@@ -2040,7 +2145,7 @@ async function xiuMe({ me, data }) {
     week: { start: week, gain: wk.gain, rank: wk.rank, players: wk.players },
     cultivationRules: rules,
     wallet,
-    idle: idleView(Number(st.idle_from) || 0, status.realm, rules, now, idleBonusOf(st, status.realm)),
+    idle: idleView(Number(st.idle_from) || 0, status.realm, rules, now, idleBonusOf(st, status.realm), st),
     // 主修流派（筑基起才有）
     school: (() => { const k = schoolOf(st, status.realm); return k ? { key: k, name: SCHOOLS[k].name } : null })(),
     body: (() => { const b = bodyStatsOf(bodyRec); return b.has ? Object.assign({ atkPct: b.atkPct, hpPct: b.hpPct, gradeName: b.gradeName, gradePct: b.gradePct, byScore: b.byScore }, b.raw) : null })(),
@@ -2234,14 +2339,14 @@ async function xiuVoid({ me, data }) {
 }
 
 module.exports = {
-  xiuMe, xiuSeen, xiuLedger, xiuBoard, xiuVoid, xiuFigure, xiuIdleClaim, xiuTribStart, xiuTribFinish, xiuDummyStart,
+  xiuMe, xiuSeen, xiuLedger, xiuBoard, xiuVoid, xiuFigure, xiuIdleClaim, xiuMethodChange, xiuTribStart, xiuTribFinish, xiuDummyStart,
   xiuSpells, xiuSpellEquip, xiuSpellUpgrade,
   xiuMijing, xiuMijingStart, xiuMijingFinish, xiuMap,
   xiuDuel, xiuDuelStart, xiuDuelFinish, xiuDaohao,
   xiuBag, xiuItemEquip, xiuItemUnequip, xiuItemSalvage,
   // 内部工具：放在对象里，index.js 只注册函数，不会把它们暴露成 action
   internal: {
-    REALMS, LAYERS, MAX_LEVEL, DEFAULT_RULES, SOURCE_NAMES,
+    REALMS, LAYERS, MAX_LEVEL, DEFAULT_RULES, SOURCE_NAMES, saveIdleSegment,
     rulesGet, rulesSet, rulesDescribe, normalizeRules, checkinValue, checkinNote, realmOf, levelName, mondayOf,
     SCHOOLS, SCHOOL_REALM, SCHOOL_JOIN, SCHOOL_SWITCH, BENMING_CRIT, schoolOf, zhenMaxOf, idleBonusOf, jianMarks,
     computeEntries, syncMembers, bodyStatsOf, bodyLatest, needBody, stateOf, artOf, lookOf, figureOf, grantItem, itemView, ART_VERSION, BODY_STD, MAP_REGIONS, MAP_ART, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach

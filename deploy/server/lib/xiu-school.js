@@ -69,7 +69,7 @@ async function xiuSchoolJoin({ me, data }) {
   await query('insert into xiu_state (openid) values ($1) on conflict (openid) do nothing', [me._id])
   const res = await tx(async c => {
     // 锁住修炼状态行：入门 / 转修和扣灵石串行
-    const st = (await c.query('select total, realm_cap, school, schools from xiu_state where openid = $1 for update', [me._id])).rows[0]
+    const st = (await c.query('select * from xiu_state where openid = $1 for update', [me._id])).rows[0]
     const realm = X.realmCapped(st.total, st.realm_cap, rules.thresholds).realm
     if (realm < X.SCHOOL_REALM) fail('到' + X.REALMS[X.SCHOOL_REALM] + '才能修' + NAMES[target])
     const cur = X.schoolOf(st, realm)
@@ -84,6 +84,7 @@ async function xiuSchoolJoin({ me, data }) {
          values ($1, $2, 'school', 0, $3, 0, 0, $4, '', $5)`,
         [newId(), me._id, -cost, (cur ? '转修' : '入门') + NAMES[target], now])
     }
+    await X.saveIdleSegment(c, st, rules)
     if (learned.indexOf(target) < 0) learned.push(target)
     await c.query('update xiu_state set school = $2, schools = $3 where openid = $1', [me._id, target, JSON.stringify(learned)])
     return { charged: cost, from: cur }
