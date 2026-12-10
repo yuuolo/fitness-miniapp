@@ -98,7 +98,8 @@ const DEFAULT_COMBAT = {
   baseAtk: 20,
   atkPerRealm: 5,
   lookFree: 3,             // 免费改形象次数
-  lookCost: 50             // 超过免费次数改形象花费灵石
+  lookCost: 50,            // 超过免费次数改形象花费灵石
+  resultDelaySec: 1.0      // 打斗结束后延迟多少秒弹出结算界面
 }
 
 // [key, name, min, max, step]
@@ -195,7 +196,8 @@ const COMBAT_FIELDS = [
   ['baseAtk', '淬体基础攻击', 5, 500, 1],
   ['atkPerRealm', '每大境界新增攻击', 1, 200, 1],
   ['lookFree', '免费改形象次数', 0, 50, 1],
-  ['lookCost', '改形象花费灵石', 0, 1000, 1]
+  ['lookCost', '改形象花费灵石', 0, 1000, 1],
+  ['resultDelaySec', '打斗后延迟出结算(秒)', 0, 5, 0.1]
 ]
 
 const COMBAT_GROUPS = [
@@ -214,7 +216,7 @@ const COMBAT_GROUPS = [
   { name: '普攻、连招与流派（剑修 / 阵修）', hint: '三连 / 六连倍率、剑意与剑分三光、阵眼参数、流派入门与转修费用',
     keys: ['comboBonus3', 'comboBonus6', 'burstMul3', 'burstMul6', 'critDmgMul', 'flyDmgK', 'jianMax', 'jianSplitDmg', 'jianSplitWin', 'benmingCrit', 'zhenCd', 'zhenR', 'zhenRegenPct', 'zhenSlowPct', 'zhenHpPct', 'schoolJoin', 'schoolSwitch'] },
   { name: '首领、五行与基础属性', hint: '首领全局技能伤害系数、五行克制、各境界基础血攻与改形象费用',
-    keys: ['bossSkillDmgMul', 'elemBeatPct', 'elemWeakPct', 'baseHp', 'hpPerRealm', 'baseAtk', 'atkPerRealm', 'lookFree', 'lookCost'] }
+    keys: ['bossSkillDmgMul', 'elemBeatPct', 'elemWeakPct', 'baseHp', 'hpPerRealm', 'baseAtk', 'atkPerRealm', 'lookFree', 'lookCost', 'resultDelaySec'] }
 ]
 
 let combatCache = { at: 0, value: null }

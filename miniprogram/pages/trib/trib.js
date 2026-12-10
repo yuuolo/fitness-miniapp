@@ -278,6 +278,7 @@ Page({
   onUnload() {
     this._dead = true
     clearTimeout(this._endWatch)
+    clearTimeout(this._resultDelayTimer)
     // 战斗中途离开：按失败结算（一张票只结算一次）
     if (this.ticket && this.ticket.id && !this.settled) {
       this.settled = true
@@ -675,61 +676,88 @@ Page({
     })
   },
 
+  // 结算展示统一延迟（默认 1 秒，后台参数 resultDelaySec 可调），与结算接口并发等待；
+  // 延迟期间战斗画面继续收尾播放，时间到再暂停画布并弹出结算界面。
+  resultDelayMs() {
+    const cfg = this.ticket && this.ticket.combatCfg
+    const sec = cfg && cfg.resultDelaySec !== undefined && Number.isFinite(Number(cfg.resultDelaySec))
+      ? Number(cfg.resultDelaySec) : 1.0
+    return Math.max(0, Math.round(sec * 1000))
+  },
+
+  revealResult(resultObj) {
+    if (this._dead) return
+    if (this.arena) this.arena.pause()
+    this.setData({ stage: 'result', result: resultObj })
+  },
+
+  waitResultDelay(startedAt) {
+    const left = Math.max(0, this.resultDelayMs() - (Date.now() - startedAt))
+    if (!left) return Promise.resolve()
+    return new Promise(resolve => {
+      clearTimeout(this._resultDelayTimer)
+      this._resultDelayTimer = setTimeout(resolve, left)
+    })
+  },
+
   onEnd(res) {
     if (this._dead || this.settled || !this.ticket) return
     this.settled = true
     clearTimeout(this._endWatch)
-    // 出结果了：战斗画面停住（结果页盖在上面，不用再每秒画 60 帧）
-    if (this.arena) this.arena.pause()
-    if (this.MJ) return this.endMijing(res)
-    if (this.DUEL) return this.endDuel(res)
+    const t0 = Date.now()
+    if (this.MJ) return this.endMijing(res, t0)
+    if (this.DUEL) return this.endDuel(res, t0)
     if (!this.ticket.id) {
-      this.setData({ stage: 'result', result: { win: !!res.win, name: this.ticket.name, targetName: this.ticket.targetName, reward: 0, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, strikes: res.strikesTaken } })
+      this.waitResultDelay(t0).then(() => {
+        this.revealResult({ win: !!res.win, name: this.ticket.name, targetName: this.ticket.targetName, reward: 0, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, strikes: res.strikesTaken })
+      })
       return
     }
-    this.finishCall('xiuTribFinish', { id: this.ticket.id, win: !!res.win, ms: res.ms }).then(r => {
-      this.setData({ stage: 'result', result: Object.assign({}, r, { hits: res.hits, strikes: res.strikesTaken }) })
-    }, err => {
-      this.setData({ stage: 'result', result: { win: false, note: err.message || '结算失败', name: this.ticket.name } })
-    })
+    this.finishCall('xiuTribFinish', { id: this.ticket.id, win: !!res.win, ms: res.ms }).then(
+      r => this.waitResultDelay(t0).then(() => this.revealResult(Object.assign({}, r, { hits: res.hits, strikes: res.strikesTaken }))),
+      err => this.waitResultDelay(t0).then(() => this.revealResult({ win: false, note: err.message || '结算失败', name: this.ticket.name }))
+    )
   },
 
-  endMijing(res) {
+  endMijing(res, t0) {
+    const startedAt = t0 || Date.now()
     const local = () => {
       const stars = res.win ? 1 + (res.hpPct >= 50 ? 1 : 0) + (res.ms <= 180e3 ? 1 : 0) : 0
       return { mj: true, win: !!res.win, name: this.ticket.name, stars, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, rewards: { stones: 0, herbs: 0, scrolls: 0 }, story: [], floor: res.floor, loot: res.loot }
     }
-    if (!this.ticket.id) { this.setData({ stage: 'result', result: local() }); return }
+    if (!this.ticket.id) {
+      this.waitResultDelay(startedAt).then(() => this.revealResult(local()))
+      return
+    }
     this.finishCall('xiuMijingFinish', {
       id: this.ticket.id, win: !!res.win, ms: res.ms, hpPct: res.hpPct, floor: res.floor, loot: res.loot, doubled: !!res.doubled, chest: !!res.chest
     }).then(r => {
       const base = api.base()
       r.drops = (r.drops || []).map(d => Object.assign(d, { iconUrl: base + d.icon }))
-      this.setData({ stage: 'result', result: Object.assign({ mj: true, floor: res.floor, loot: res.loot, doubled: res.doubled, ms: res.ms, hpPct: res.hpPct }, r) })
+      return this.waitResultDelay(startedAt).then(() => this.revealResult(Object.assign({ mj: true, floor: res.floor, loot: res.loot, doubled: res.doubled, ms: res.ms, hpPct: res.hpPct }, r)))
     }, err => {
-      this.setData({ stage: 'result', result: Object.assign(local(), { note: err.message || '结算失败' }) })
+      return this.waitResultDelay(startedAt).then(() => this.revealResult(Object.assign(local(), { note: err.message || '结算失败' })))
     })
   },
 
-  endDuel(res) {
+  endDuel(res, t0) {
+    const startedAt = t0 || Date.now()
     const name = (this.ticket.opp && this.ticket.opp.name) || '分身'
     if (this.QIYU) {
-      this.finishCall('xiuQiyuFightFinish', { key: this.qkey, win: !!res.win, ms: res.ms }).then(r => {
-        this.setData({ stage: 'result', result: { qiyu: true, win: !!r.win, oppName: name, note: r.note || '', lines: (r.result && r.result.lines) || [], gains: (r.result && r.result.gains) || [], ending: r.ending || null, hpPct: res.hpPct, oppHpPct: res.oppHpPct } })
-      }, err => {
-        this.setData({ stage: 'result', result: { qiyu: true, win: false, oppName: name, note: err.message || '结算失败', lines: [], gains: [] } })
-      })
+      this.finishCall('xiuQiyuFightFinish', { key: this.qkey, win: !!res.win, ms: res.ms }).then(
+        r => this.waitResultDelay(startedAt).then(() => this.revealResult({ qiyu: true, win: !!r.win, oppName: name, note: r.note || '', lines: (r.result && r.result.lines) || [], gains: (r.result && r.result.gains) || [], ending: r.ending || null, hpPct: res.hpPct, oppHpPct: res.oppHpPct })),
+        err => this.waitResultDelay(startedAt).then(() => this.revealResult({ qiyu: true, win: false, oppName: name, note: err.message || '结算失败', lines: [], gains: [] }))
+      )
       return
     }
     if (!this.ticket.id) {
-      this.setData({ stage: 'result', result: { duel: true, win: !!res.win, oppName: name, rewards: { stones: 0 }, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, hpPct: res.hpPct, oppHpPct: res.oppHpPct } })
+      this.waitResultDelay(startedAt).then(() => this.revealResult({ duel: true, win: !!res.win, oppName: name, rewards: { stones: 0 }, note: this.ticket.practice ? '试炼，不结算' : '演示模式，不结算', practice: !!this.ticket.practice, hpPct: res.hpPct, oppHpPct: res.oppHpPct }))
       return
     }
-    this.finishCall('xiuDuelFinish', { id: this.ticket.id, win: !!res.win, ms: res.ms }).then(r => {
-      this.setData({ stage: 'result', result: Object.assign({ duel: true, oppName: name, hpPct: res.hpPct, oppHpPct: res.oppHpPct }, r) })
-    }, err => {
-      this.setData({ stage: 'result', result: { duel: true, win: false, oppName: name, rewards: { stones: 0 }, note: err.message || '结算失败' } })
-    })
+    this.finishCall('xiuDuelFinish', { id: this.ticket.id, win: !!res.win, ms: res.ms }).then(
+      r => this.waitResultDelay(startedAt).then(() => this.revealResult(Object.assign({ duel: true, oppName: name, hpPct: res.hpPct, oppHpPct: res.oppHpPct }, r))),
+      err => this.waitResultDelay(startedAt).then(() => this.revealResult({ duel: true, win: false, oppName: name, rewards: { stones: 0 }, note: err.message || '结算失败' }))
+    )
   },
 
   // 首通剧情：点一下下一句，讲完开打
