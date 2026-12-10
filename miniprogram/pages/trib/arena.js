@@ -1153,11 +1153,17 @@ function createArena (opt) {
     if (k !== 'dash') { shout(SPELL_DEF[k].name + '！', ELEM_COLOR[SPELL_DEF[k].elem] || '#9ff0ff'); sfx('vox:' + k) }
     sfx({ dash: 'dash', fireball: 'fire_cast', ice: 'ice_cast', heal: 'heal', guard: 'guard', spike: 'spike', vine: 'vine', palm: 'zap', shield: 'shield', sword: 'sword_fly' }[k] || 'cast')
     if (k !== 'dash') {
-      // 掐诀施法：面向目标，抬手一下（不挡移动）
-      const tg = nearestEnemy(420 * S)
-      if (tg) P.dir = dirOf(tg.x - P.x, tg.y - P.y)
-      P.act = { kind: 'cast', t: 0, dur: 0.36 }
-      if (P.rig) P.rig.play('cast', { dur: 0.36, restart: true })
+      // 掐诀施法：蓄力拖动方向时朝拖动方向释放，否则面向最近目标
+      if (customDir) {
+        P.dir = dirOf(customDir.x, customDir.y)
+        P.face = customDir.x < -0.1 ? -1 : (customDir.x > 0.1 ? 1 : P.face)
+      } else {
+        const tg = nearestEnemy(420 * S)
+        if (tg) P.dir = dirOf(tg.x - P.x, tg.y - P.y)
+      }
+      const castDur = chargeT >= 2 ? 0.42 : 0.36
+      P.act = { kind: 'cast', t: 0, dur: castDur }
+      if (P.rig) P.rig.play('cast', { dur: castDur, restart: true })
       FX.push({ k: 'sigil', x: P.x, y: P.y, c: ELEM_COLOR[SPELL_DEF[k].elem] || '#9ff0ff', t: 0, life: 0.5 })
     }
     pushHud(true)
@@ -2337,8 +2343,8 @@ function createArena (opt) {
       if (P.rootT > 0) P.rootT -= dt
       if (P.stunT > 0) P.stunT -= dt
       P.ivx = 0; P.ivy = 0
-    } else if (P.chg && P.chg.t >= 2) {
-      // 蓄力到 2 秒后站定聚能，不能移动
+    } else if (P.chg) {
+      // 蓄力全程扎马步站定聚能，不能移动
       P.ivx = 0; P.ivy = 0
     } else if ((P.act && P.act.kind === 'atk' && flyOn() && !P.act.hand) || (flyNow() && (SW.mode === 'fly' || SW.mode === 'strike'))) {
       // 御剑：这一下放剑出去、剑在飞 / 在砍的时候站定不动（冰面也不滑）；剑停在怪头顶 / 飞回来时能走
@@ -5132,12 +5138,22 @@ function createArena (opt) {
     drawChargeAura(true)
     if (P.rig) {
       // 纸娃娃：受击时闪一下白（不再整个人隐身闪烁）
-      // 被击退时以脚底为轴往后仰，先快后慢回正
+      // 被击退时以脚底为轴往后仰，先快后慢回正；蓄力时以脚底为轴下蹲扎马步（重心压低、双腿开立微宽）
       const L = P.lean
       const lean = L ? L.dir * L.amp * Math.sin(Math.min(1, L.t / L.dur) * Math.PI) * Math.pow(1 - Math.min(1, L.t / L.dur), 0.5) : 0
-      if (lean) { ctx.save(); ctx.translate(P.x, P.y + 2 * S); ctx.rotate(lean); ctx.translate(-P.x, -(P.y + 2 * S)) }
+      const chg = P.chg
+      const stance = chg ? Math.min(1, chg.t / 0.18) : 0
+      const jitterX = chg && chg.t >= 2 ? (Math.sin(total * 46) * (chg.t >= 3 ? 1.1 : 0.55) * S) : 0
+      const needTx = !!(lean || stance)
+      if (needTx) {
+        ctx.save()
+        ctx.translate(P.x + jitterX, P.y + 2 * S)
+        if (lean) ctx.rotate(lean)
+        if (stance) ctx.scale(1 + 0.13 * stance, 1 - 0.14 * stance)
+        ctx.translate(-P.x, -(P.y + 2 * S))
+      }
       P.rig.draw(ctx, P.x, P.y + 2 * S, rigK(RIGS.player), { white: P.hurtFlash > 0.12 ? 0.6 : (blink ? 0.25 : 0), noWeapon: flyNow(), weaponShadow: swordShadow(P.act && P.act.light), weaponLight: P.act && P.act.light && !swordShadow(P.act.light) ? P.act.light : null })
-      if (lean) ctx.restore()
+      if (needTx) ctx.restore()
     } else if (!blink && !drawImg(IMG.player, P.x - w / 2, P.y - h + bob, w, h, P.face < 0)) {
       ellipse(P.x, P.y - h * 0.5, w * 0.35, h * 0.45, '#d9c7a3', '#2a1c08', 2)
     }
