@@ -619,6 +619,16 @@ function createArena (opt) {
     // 血条细节：延迟追赶 + 受击闪抖
     P.hpTrail = Math.max(P.hpTrail || prevHp, prevHp)
     P.hpTrailHold = 0.34
+    // 蓄力期间受击打断；回春术期间受击中止回复
+    if (P.chg) {
+      P.chg = null
+      text(P.x, P.y - 54 * S, '蓄力打断！', '#ff8a6a', 13)
+    }
+    if (P.healT > 0) {
+      P.healT = 0
+      P.healPer = 0
+      text(P.x, P.y - 54 * S, '回春中止！', '#ffb36b', 13)
+    }
     // 挨打：手机震动（重的震得更重）+ 镜头一推
     const heavy = d >= P.maxHp * 0.08
     P.hpHitT = heavy || crit ? 0.28 : 0.18
@@ -644,10 +654,10 @@ function createArena (opt) {
       finish(false)
     }
   }
-  // 玄冰锥冻住：动不了、出不了招（首领只冻 0.6 秒）；身上一层冰
-  function freezeEnemy (e) {
+  // 玄冰锥冻住：动不了、出不了招（支持自定义时长 dur）；身上一层冰
+  function freezeEnemy (e, dur) {
     if (e.dead || e.kind === 'node') return
-    const t = e.boss ? 0.6 : (e.kind === 'clone' ? 1.2 : ICE_FREEZE_T)
+    const t = dur != null ? dur : (e.boss ? 0.6 : (e.kind === 'clone' ? 1.2 : ICE_FREEZE_T))
     if (!(e.frozenT > 0)) {
       // 冰晶：从脚底长到腰，每只怪的冰棱长得不一样
       e.icyS = []
@@ -988,13 +998,46 @@ function createArena (opt) {
     }
     return best
   }
-  function cast (k) {
+  // 满级（LV >= 5）火弹术 / 玄冰锥支持按住蓄力 + 拖动方向放出（最多 3 秒）
+  function canCharge (k) {
+    return (k === 'fireball' || k === 'ice') && (LV[k] || 1) >= 5 && !ended && phase !== 'intro' && P.stunT <= 0 && (k in CD) && CD[k] <= 0 && !P.dash
+  }
+  function startCharge (k) {
+    if (!canCharge(k)) return false
+    const ne = nearestEnemy(420 * S)
+    const a = aimAt(ne)
+    P.chg = { k, t: 0, dx: a.x, dy: a.y, aimed: false }
+    P.dir = dirOf(a.x, a.y)
+    P.face = a.x < -0.1 ? -1 : (a.x > 0.1 ? 1 : P.face)
+    pushHud(true)
+    return true
+  }
+  function aimCharge (dx, dy) {
+    if (!P.chg) return
+    const l = Math.hypot(dx, dy)
+    if (l < 0.05) return
+    P.chg.dx = dx / l
+    P.chg.dy = dy / l
+    P.chg.aimed = true
+    P.dir = dirOf(P.chg.dx, P.chg.dy)
+    P.face = P.chg.dx < -0.1 ? -1 : (P.chg.dx > 0.1 ? 1 : P.face)
+  }
+  function releaseCharge () {
+    const chg = P.chg
+    if (!chg) return false
+    P.chg = null
+    return cast(chg.k, { chargeT: chg.t, dir: chg.aimed ? { x: chg.dx, y: chg.dy } : null })
+  }
+  function cast (k, optCast) {
     if (ended || phase === 'intro' || !(k in CD)) return false
     if (P.stunT > 0) return false
     if (k === 'dash') {
       if (P.dashChg <= 0 || P.dashGap > 0 || P.dash) return false
+      P.chg = null
     } else if (CD[k] > 0) return false
     if (k === 'zhen') return placeZhen()
+    const chargeT = (optCast && optCast.chargeT) || 0
+    const customDir = optCast && optCast.dir
     if (k === 'dash') {
       let dx = moveX
       let dy = moveY
@@ -1011,14 +1054,32 @@ function createArena (opt) {
       FX.push({ k: 'after', x: P.x, y: P.y, t: 0, life: 0.35, snap: P.rig ? Object.assign(P.rig.snap(), { dir: P.dir }) : null })
     } else if (k === 'fireball' || k === 'ice') {
       const e = nearestEnemy(420 * S)
-      const a = aimAt(e)
+      const a = customDir || aimAt(e)
       const ice = k === 'ice'
-      recoil(a.x, a.y, ice ? 7 : 10)
-      B.push({
-        x: P.x, y: P.y - 22 * S, vx: a.x * (ice ? 260 : 210) * S, vy: a.y * (ice ? 260 : 210) * S,
-        r: (ice ? 6 : 8) * S, dmg: P.atk * (ice ? 3.0 : 4.3) * pw(k), mine: true,
-        fire: !ice, ice, elem: SPELL_DEF[k].elem, life: 2.2, crit: !ice
-      })
+      const lvMax = (LV[k] || 1) >= 5
+      const tier = lvMax ? (chargeT >= 3 ? 3 : (chargeT >= 2 ? 2 : 1)) : 1
+      recoil(a.x, a.y, (ice ? 7 : 10) * (1 + (tier - 1) * 0.35))
+      if (ice) {
+        B.push({
+          x: P.x, y: P.y - 22 * S, vx: a.x * (260 + (tier - 1) * 35) * S, vy: a.y * (260 + (tier - 1) * 35) * S,
+          r: 6 * S * (tier === 3 ? 1.55 : (tier === 2 ? 1.3 : 1)),
+          scale: tier === 3 ? 1.55 : (tier === 2 ? 1.3 : 1),
+          dmg: P.atk * 3.0 * pw(k) * (tier === 3 ? 1.45 : (tier === 2 ? 1.2 : 1)),
+          mine: true, fire: false, ice: true, elem: SPELL_DEF[k].elem, life: 2.2,
+          iceTier: tier
+        })
+      } else {
+        // 火弹术：瞬放 30% 暴击；满级蓄力 2 秒体积/伤害×2 + 60% 暴击；蓄力 3 秒体积/伤害×3 + 90% 暴击
+        const mul = tier
+        const critProb = tier === 3 ? 0.9 : (tier === 2 ? 0.6 : 0.3)
+        B.push({
+          x: P.x, y: P.y - 22 * S, vx: a.x * 210 * S, vy: a.y * 210 * S,
+          r: 8 * S * mul, scale: mul,
+          dmg: P.atk * 4.3 * pw(k) * mul, mine: true,
+          fire: true, ice: false, elem: SPELL_DEF[k].elem, life: 2.2,
+          crit: rnd() < critProb
+        })
+      }
     } else if (k === 'heal') {
       P.healT = 5
       P.healPer = P.maxHp * HEAL_BASE * pw(k) * (DUEL ? 0.7 : 1) / 5
@@ -1100,7 +1161,7 @@ function createArena (opt) {
 
   // ---------- 普攻：三段连击 ----------
   function canAct () {
-    return !ended && !P.dash && P.frozenT <= 0 && P.stunT <= 0 && phase !== 'intro'
+    return !ended && !P.dash && !P.chg && P.frozenT <= 0 && P.stunT <= 0 && phase !== 'intro'
   }
   function tickAttack (dt) {
     if (P.atkBuf > 0) P.atkBuf -= dt
@@ -2275,7 +2336,7 @@ function createArena (opt) {
     } else {
       // 施法不影响走位；近身普攻（出拳、手持剑砍）连招时只能挪 20% 的速度（朝向仍对着目标）
       const atkK = P.act && P.act.kind === 'atk' ? ATK_MOVE : 1
-      const sp = P.spd * atkK * (P.slowT > 0 ? 0.6 : 1) * (ZH.length ? zhenSlowOf(P) : 1)
+      const sp = P.spd * atkK * (P.chg ? 0.45 : 1) * (P.slowT > 0 ? 0.6 : 1) * (ZH.length ? zhenSlowOf(P) : 1)
       if (ICE) {
         // 冰面：速度慢慢跟上摇杆，松手还会滑一段
         const k = Math.min(1, 3.4 * dt)
@@ -2313,6 +2374,13 @@ function createArena (opt) {
           hurtEnemy(e, P.atk * 1.1 * pw('sword'), ELEM_COLOR.金, '金')
           if (!playFx('slash', e.x - 6 * S, e.y - e.size * 0.4, { flip: rnd() < 0.5 })) FX.push({ k: 'slash', x: e.x, y: e.y - e.size * 0.4, t: 0, life: 0.25 })
         } else P.swordCd = 0.15
+      }
+    }
+    if (P.chg) {
+      P.chg.t = Math.min(3, P.chg.t + dt)
+      if (!P.chg.aimed) {
+        const ne = nearestEnemy(420 * S)
+        if (ne) { const a = aimAt(ne); P.chg.dx = a.x; P.chg.dy = a.y; P.dir = dirOf(a.x, a.y); P.face = a.x < -0.1 ? -1 : (a.x > 0.1 ? 1 : P.face) }
       }
     }
     if (P.hurtFlash > 0) P.hurtFlash -= dt
@@ -2383,7 +2451,7 @@ function createArena (opt) {
       if (e.flash > 0) e.flash -= dt
       if (e.wardHit > 0) e.wardHit -= dt
       if (e.hitCd > 0) e.hitCd -= dt
-      if (e.slowT > 0) e.slowT -= dt
+      if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slowMul = 0 }
       if (e.rootT > 0) e.rootT -= dt
       if (e.stunT > 0) e.stunT -= dt
       if (e.frozenT > 0) e.frozenT -= dt
@@ -2428,11 +2496,12 @@ function createArena (opt) {
       if (sleeping) continue
       let tx = P.x
       let ty = P.y
-      let spd = e.spd * (e.slowT > 0 ? 0.6 : 1)
+      const slowK = e.slowT > 0 ? (e.slowMul || 0.6) : 1
+      let spd = e.spd * slowK
       const held = e.rootT > 0 || e.stunT > 0 || e.stagger > 0
       if (e.kind === 'clone') {
         const o = cloneAi(e, dt)
-        if (o) { tx = o.x; ty = o.y; spd = e.spd * o.k * (e.slowT > 0 ? 0.6 : 1) }
+        if (o) { tx = o.x; ty = o.y; spd = e.spd * o.k * slowK }
       } else if (e.boss) {
         if (!e.phase2 && e.hp < e.maxHp * 0.5 && !e.shielded) {
           e.phase2 = true
@@ -2444,18 +2513,18 @@ function createArena (opt) {
         // 走位、普攻、技能：首领 AI（护体站桩时不动）
         if (e.stunT <= 0 && !(MJ && e.shielded)) {
           const o = bossBrain(e, dt)
-          if (o) { tx = o.x; ty = o.y; spd = e.spd * o.k * (e.slowT > 0 ? 0.6 : 1) }
+          if (o) { tx = o.x; ty = o.y; spd = e.spd * o.k * slowK }
           // 馋鬼：闲着的时候去抢灵果
           if (P0.boss === 'changgui' && FRUIT.length && e.ai && e.ai.mode === 'move') { tx = FRUIT[0].x; ty = FRUIT[0].y; spd = e.spd * 1.3 }
         }
       }
       if (MJ && e.elite) {
         const o = eliteAi(e, dt)
-        if (o) { tx = o.x; ty = o.y; spd = e.spd * o.k * (e.slowT > 0 ? 0.6 : 1) }
+        if (o) { tx = o.x; ty = o.y; spd = e.spd * o.k * slowK }
       } else if (MJ && e.kind !== 'clone' && e.stunT <= 0 && !(e.frozenT > 0) && (!e.boss || !e.shielded)) {
         // 冻住 / 眩晕时不出新招（冰蚣不吐冰、山猪妖不冲），解冻后接着按冷却出手
         const o = mjAim(e, dt)
-        if (o) { tx = o.x; ty = o.y; spd = e.spd * o.k * (e.slowT > 0 ? 0.6 : 1) }
+        if (o) { tx = o.x; ty = o.y; spd = e.spd * o.k * slowK }
       }
       if (e.kind === 'node') continue
       // 秘境首领护体时站桩维持护体，不追人
@@ -2542,11 +2611,36 @@ function createArena (opt) {
             else if (b.ice) sfx('shatter')
             if (!b.wave) { const l = Math.hypot(b.vx, b.vy) || 1; spray(b.x, b.y, b.vx / l, b.vy / l, b.fire ? 12 : 8, !!b.fire, b.fire ? '火' : (b.ice ? '水' : e.elem), e.y + 2 * S) }
             if (b.pierce) { b.hit.push(e); continue }
-            if (b.ice) { e.slowT = Math.max(e.slowT || 0, 2.5); playFx('ice_hit', b.x, b.y, { scale: 0.8 }); if (rnd() < ICE_FREEZE) freezeEnemy(e) }
-            if (b.fire && !playFx('fire_hit', b.x, b.y, { scale: 0.7 })) FX.push({ k: 'ring', x: b.x, y: b.y, r: 26 * S, c: 'rgba(255,150,70,', t: 0, life: 0.4 })
+            if (b.ice) {
+              const tier = b.iceTier || 1
+              e.slowT = Math.max(e.slowT || 0, 2.5)
+              playFx('ice_hit', b.x, b.y, { scale: 0.8 * (b.scale || 1) })
+              if (tier >= 2) {
+                // 满级蓄力 2 秒及以上：100% 冻住命中目标 3 秒
+                freezeEnemy(e, 3)
+              } else if (rnd() < ICE_FREEZE) {
+                freezeEnemy(e)
+              }
+              if (tier >= 3) {
+                // 满级蓄力 3 秒：以命中目标为中心释放冰环（30% 几率冻住 2 秒 + 减 70% 移速 5 秒）
+                const ringR = 88 * S
+                FX.push({ k: 'ring', x: e.x, y: e.y, r: ringR, c: 'rgba(150,225,255,', t: 0, life: 0.55 })
+                FX.push({ k: 'ring', x: e.x, y: e.y, r: ringR * 0.65, c: 'rgba(230,248,255,', t: 0, life: 0.4 })
+                sfx('freeze')
+                for (const o of E) {
+                  if (o.dead || o.kind === 'node') continue
+                  if (Math.hypot(o.x - e.x, (o.y - e.y) / 0.78) > ringR + o.r) continue
+                  o.slowT = Math.max(o.slowT || 0, 5)
+                  o.slowMul = 0.3
+                  if (o !== e && rnd() < 0.3) freezeEnemy(o, 2)
+                }
+              }
+            }
+            const fScale = b.scale || 1
+            if (b.fire && !playFx('fire_hit', b.x, b.y, { scale: 0.7 * fScale })) FX.push({ k: 'ring', x: b.x, y: b.y, r: 26 * S * fScale, c: 'rgba(255,150,70,', t: 0, life: 0.4 })
             if (b.fire) {
               const l = Math.hypot(b.vx, b.vy) || 1
-              const near = E.filter(o => o !== e && !o.dead && dist(o, b) < 26 * S)
+              const near = E.filter(o => o !== e && !o.dead && dist(o, b) < 26 * S * fScale)
               deferPoof = true
               for (const o of near) hurtEnemy(o, b.dmg * 0.5, '#ff9a4d', b.elem, false, b.crit)
               deferPoof = false
@@ -4222,6 +4316,52 @@ function createArena (opt) {
     }
     drawSword()
     drawSplitSwords()
+    // 满级火弹术 / 玄冰锥蓄力指示：脚下蓄力进度弧 + 聚能球 + 方向瞄准虚线箭头
+    if (P.chg) {
+      const ch = P.chg
+      const ice = ch.k === 'ice'
+      const tier = ch.t >= 3 ? 3 : (ch.t >= 2 ? 2 : 1)
+      const col = ice
+        ? (tier === 3 ? '#ffffff' : (tier === 2 ? '#9ee8ff' : '#66bfff'))
+        : (tier === 3 ? '#ff5733' : (tier === 2 ? '#ffb84d' : '#ff9a4d'))
+      const p = Math.min(1, ch.t / 3)
+      // 瞄准方向虚线 + 箭头
+      const ax = ch.dx, ay = ch.dy
+      const len = (95 + tier * 24) * S
+      const sx = P.x + ax * 16 * S, sy = P.y - 22 * S + ay * 12 * S
+      const ex = sx + ax * len, ey = sy + ay * len * 0.85
+      ctx.save()
+      ctx.strokeStyle = col
+      ctx.lineWidth = (1.6 + tier * 0.5) * S
+      ctx.globalAlpha = 0.78
+      ctx.setLineDash([6 * S, 5 * S])
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke()
+      ctx.setLineDash([])
+      const angA = Math.atan2(ey - sy, ex - sx)
+      ctx.fillStyle = col
+      ctx.beginPath()
+      ctx.moveTo(ex, ey)
+      ctx.lineTo(ex - Math.cos(angA - 0.45) * 9 * S, ey - Math.sin(angA - 0.45) * 9 * S)
+      ctx.lineTo(ex - Math.cos(angA + 0.45) * 9 * S, ey - Math.sin(angA + 0.45) * 9 * S)
+      ctx.closePath(); ctx.fill()
+      // 脚下蓄力进度环
+      ctx.globalAlpha = 0.9
+      ctx.lineWidth = 3 * S
+      ctx.beginPath(); ctx.arc(P.x, P.y + 2 * S, 24 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); ctx.stroke()
+      // 身前聚能球（随蓄力膨胀）
+      const orbR = (5 + tier * 3.5) * S * (0.9 + 0.1 * Math.sin(total * 16))
+      ctx.globalAlpha = 0.45
+      ctx.beginPath(); ctx.arc(sx, sy, orbR * 1.5, 0, Math.PI * 2); ctx.fill()
+      ctx.globalAlpha = 0.95
+      ctx.fillStyle = '#ffffff'
+      ctx.beginPath(); ctx.arc(sx, sy, orbR * 0.6, 0, Math.PI * 2); ctx.fill()
+      // 头顶档位提示
+      ctx.font = 'bold ' + Math.round(12 * Math.min(1.3, S)) + 'px sans-serif'
+      ctx.textAlign = 'center'; ctx.fillStyle = col
+      const lbl = tier === 3 ? (ice ? '满蓄·冰环！' : '满蓄×3！') : (tier === 2 ? (ice ? '二档·必冻3s' : '二档×2') : ('蓄力 ' + ch.t.toFixed(1) + 's'))
+      ctx.fillText(lbl, P.x, P.y - 68 * S)
+      ctx.restore()
+    }
     drawJian()
     drawCombo()
     drawShout()
@@ -4269,9 +4409,9 @@ function createArena (opt) {
         ctx.lineWidth = 1.4 * S; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.stroke()
         ctx.restore()
       } else if ((b.fire || b.c2 === 'fire') && hasFx('fire_fly')) {
-        drawFx('fire_fly', b.x, b.y, total + (b.seed || 0), { ang: Math.atan2(b.vy, b.vx), scale: 0.8 })
+        drawFx('fire_fly', b.x, b.y, total + (b.seed || 0), { ang: Math.atan2(b.vy, b.vx), scale: 0.8 * (b.scale || 1) })
       } else if ((b.ice || b.c2 === 'ice') && hasFx('ice_fly')) {
-        drawFx('ice_fly', b.x, b.y, total + (b.seed || 0), { ang: Math.atan2(b.vy, b.vx), scale: 0.8 })
+        drawFx('ice_fly', b.x, b.y, total + (b.seed || 0), { ang: Math.atan2(b.vy, b.vx), scale: 0.8 * (b.scale || 1) })
       } else if (b.c === 'volley' || b.c === 'lazy') {
         drawOrb(b, total)
       } else if (b.mine) {
@@ -5305,6 +5445,10 @@ function createArena (opt) {
       if (down) { atkHeld = true; P.atkBuf = 0.25 } else atkHeld = false
     },
     cast,
+    canCharge,
+    startCharge,
+    aimCharge,
+    releaseCharge,
     // 木人桩：伤害统计清零
     dummyReset () { DS = { total: 0, basic: 0, hits: 0, max: 0, maxCrit: false, t0: -1, log: [] }; pushHud(true) },
     setBot (on) { bot = !!on; if (!bot) { atkHeld = false; moveX = 0; moveY = 0 } },

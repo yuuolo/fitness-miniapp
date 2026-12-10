@@ -114,6 +114,7 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
   background: rgba(30, 22, 40, 0.78); border: 3rpx solid rgba(242, 193, 78, 0.55); color: #f4ead8;
 }
 .sp.cd { opacity: 0.55; border-color: rgba(255, 255, 255, 0.2); }
+.sp.chg { transform: scale(1.1); box-shadow: 0 0 26rpx rgba(255, 210, 110, 0.85); background: rgba(65, 42, 32, 0.92); }
 .sp-l { font-size: 40rpx; font-weight: 900; line-height: 1; }
 .sp-n { font-size: 18rpx; margin-top: 4rpx; color: #b5a58c; }
 .sp-cd { position: absolute; font-size: 34rpx; font-weight: 900; color: #fff; text-shadow: 0 0 8rpx #000; }

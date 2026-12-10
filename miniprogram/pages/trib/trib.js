@@ -74,6 +74,7 @@ Page({
     status: null,
     hud: null,
     spellBtns: [],
+    chargingKey: '',
     joy: null,          // { x, y, kx, ky } 摇杆位置（px）
     result: null,
     err: '',
@@ -829,13 +830,41 @@ Page({
     this.arena.setBot(on)
     this.setData({ auto: on })
   },
-  // 法术键用 touchstart 触发：左手按着摇杆时右手点法术是两指同时在屏上，
-  // 真机上这种情况 tap 事件经常不触发（开发者工具只有一个触点，测不出来）
-  tapSpell(e) {
+  // 法术键用 touchstart 触发（多指安全）；满级火弹术 / 玄冰锥支持按住蓄力 + 拖动方向放出
+  spellDown(e) {
     const k = e.currentTarget.dataset.k
     if (!this.arena || !k) return
+    if (this.arena.canCharge && this.arena.canCharge(k)) {
+      const t = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0])
+      if (this.arena.startCharge(k)) {
+        this._chgTouch = t ? { id: t.identifier, k, x: t.clientX, y: t.clientY } : { id: null, k, x: 0, y: 0 }
+        this.setData({ chargingKey: k })
+        try { wx.vibrateShort({ type: 'light' }) } catch (er) {}
+      }
+      return
+    }
     if (this.arena.cast(k)) { try { wx.vibrateShort({ type: 'light' }) } catch (er) {} }
   },
+  spellMove(e) {
+    const c = this._chgTouch
+    if (!c || !this.arena) return
+    const list = e.touches || []
+    let t = null
+    for (let i = 0; i < list.length; i++) if (c.id === null || list[i].identifier === c.id) { t = list[i]; break }
+    if (!t) return
+    const dx = t.clientX - c.x
+    const dy = t.clientY - c.y
+    if (Math.hypot(dx, dy) > 12) this.arena.aimCharge(dx, dy)
+  },
+  spellUp() {
+    if (!this._chgTouch) return
+    this._chgTouch = null
+    if (this.data.chargingKey) this.setData({ chargingKey: '' })
+    if (this.arena && this.arena.releaseCharge && this.arena.releaseCharge()) {
+      try { wx.vibrateShort({ type: 'medium' }) } catch (er) {}
+    }
+  },
+  tapSpell(e) { this.spellDown(e) },
 
   noop() {},
 
