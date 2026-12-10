@@ -6,6 +6,7 @@ const { loadPack } = require('../../trib/fighter')
 const { createScene } = require('./scene')
 
 const HINT_KEY = 'xiuSmHint'
+const SM_AUDIO_V = 2
 
 // 只留走动要用的动作，少下几张图
 function slim(meta, keep) {
@@ -28,6 +29,7 @@ Page({
     near: null,      // 靠近的门口 / 同门：{ kind, key, name }
     sheet: null,     // 打开的面板
     hint: false,     // 第一次来：操作提示
+    bgmOn: false,    // 山门背景音乐是否正在播放
     info: {}
   },
 
@@ -48,6 +50,8 @@ Page({
     if (this._shown) {
       if (this.scene) this.scene.start()
       this.loadMap(true)
+      if (this._bgmWasPlaying && this.soundOn()) this.playBgm()
+      else this.syncStep()
     }
     this._shown = true
   },
@@ -55,13 +59,16 @@ Page({
   onHide() {
     if (this.scene) { this.scene.setJoy(null); this.scene.stop() }
     this._touch = null
+    this._moving = false
+    this._bgmWasPlaying = !!this._bgmPlaying
+    this.pauseAudio()
   },
 
   onUnload() {
     this._dead = true
     if (this.scene) this.scene.stop()
     this.scene = null
-    if (this._tap) { try { this._tap.destroy() } catch (e) {} this._tap = null }
+    this.destroyAudio()
   },
 
   // ---------- 加载 ----------
@@ -103,10 +110,12 @@ Page({
             badges: this.badges,
             joyView: () => this._joyView || null,
             onNear: n => this.setData({ near: n ? { kind: n.kind, key: n.key, name: n.name } : null }),
+            onMove: mv => this.setMoving(mv),
             onArrive: tg => this.open(tg)
           })
           this.scene.start()
           this.setData({ ready: true })
+          this.playBgm()
         })
       }).catch(e => { if (!this._dead) this.setData({ err: (e && e.message) || '山门没加载出来' }) })
     })
@@ -216,13 +225,15 @@ Page({
         line = ls[this._lineI]
       }
       this.setData({ sheet: { kind: 'npc', name: n.name, line } })
+      this.syncStep()
       return
     }
     const sp = tg.ref || (this.layout.spots || []).find(x => x.key === tg.key)
     if (!sp) return
     this.setData({ sheet: { kind: 'spot', key: sp.key, go: sp.go, name: sp.name, sub: sp.sub || '', desc: sp.desc || '' } })
+    this.syncStep()
   },
-  closeSheet() { this.setData({ sheet: null }) },
+  closeSheet() { this.setData({ sheet: null }); this.syncStep() },
   noop() {},
 
   go() {
@@ -266,15 +277,98 @@ Page({
     wx.navigateTo({ url: '/pages/xiu/qiyu/qiyu?key=' + encodeURIComponent(k) })
   },
 
-  // 声音开关和洞府共用（xiuSound）
-  tapSound() {
+  // 声音开关和洞府共用（xiuSound）：山门进场播背景音乐，背景音乐停止后人物跑动播跑步声
+  soundOn() {
     let on = true
     try { on = wx.getStorageSync('xiuSound') !== 'off' } catch (e) {}
-    if (!on) return
+    return on
+  },
+  playBgm() {
+    if (this._dead || !this.soundOn()) { this._bgmPlaying = false; this.setData({ bgmOn: false }); this.syncStep(); return }
+    try { wx.setInnerAudioOption && wx.setInnerAudioOption({ obeyMuteSwitch: true, mixWithOther: true }) } catch (e) {}
+    if (!this._bgm) {
+      try {
+        const a = wx.createInnerAudioContext()
+        a.src = api.base() + '/xiu/audio/bgm_shanmen.mp3?v=' + SM_AUDIO_V
+        a.loop = false
+        a.volume = 0.36
+        a.onEnded(() => {
+          this._bgmPlaying = false
+          if (!this._dead) this.setData({ bgmOn: false })
+          this.syncStep()
+        })
+        a.onStop(() => {
+          this._bgmPlaying = false
+          if (!this._dead) this.setData({ bgmOn: false })
+          this.syncStep()
+        })
+        a.onError(() => {
+          this._bgmPlaying = false
+          if (!this._dead) this.setData({ bgmOn: false })
+          this.syncStep()
+        })
+        this._bgm = a
+      } catch (e) { return }
+    }
+    this._bgmPlaying = true
+    this.setData({ bgmOn: true })
+    this.syncStep()
+    try { this._bgm.play() } catch (e) {}
+  },
+  stopBgm() {
+    this._bgmPlaying = false
+    if (!this._dead) this.setData({ bgmOn: false })
+    if (this._bgm) { try { this._bgm.stop() } catch (e) {} }
+    this.syncStep()
+  },
+  toggleBgm() {
+    if (this._bgmPlaying) this.stopBgm()
+    else {
+      try { wx.setStorageSync('xiuSound', 'on') } catch (e) {}
+      this.playBgm()
+    }
+  },
+  setMoving(mv) {
+    this._moving = !!mv
+    this.syncStep()
+  },
+  syncStep() {
+    const want = !this._dead && !this._bgmPlaying && this._moving && !this.data.sheet && this.soundOn()
+    if (want) {
+      if (!this._step) {
+        try {
+          const s = wx.createInnerAudioContext()
+          s.src = api.base() + '/xiu/audio/step_run.mp3?v=' + SM_AUDIO_V
+          s.loop = true
+          s.volume = 0.45
+          this._step = s
+        } catch (e) { return }
+      }
+      if (!this._stepPlaying) { this._stepPlaying = true; try { this._step.play() } catch (e) {} }
+    } else if (this._step && this._stepPlaying) {
+      this._stepPlaying = false
+      try { this._step.pause() } catch (e) {}
+    }
+  },
+  pauseAudio() {
+    this._bgmPlaying = false
+    if (this._bgm) { try { this._bgm.pause() } catch (e) {} }
+    this._stepPlaying = false
+    if (this._step) { try { this._step.pause() } catch (e) {} }
+  },
+  destroyAudio() {
+    this._bgmPlaying = false
+    this._stepPlaying = false
+    if (this._bgm) { try { this._bgm.stop(); this._bgm.destroy() } catch (e) {} this._bgm = null }
+    if (this._step) { try { this._step.stop(); this._step.destroy() } catch (e) {} this._step = null }
+    if (this._tap) { try { this._tap.destroy() } catch (e) {} this._tap = null }
+  },
+  tapSound() {
+    if (!this.soundOn()) return
     try {
       if (!this._tap) {
         this._tap = wx.createInnerAudioContext()
-        this._tap.src = api.base() + '/xiu/audio/ui_tap.mp3?v=3'
+        this._tap.src = api.base() + '/xiu/audio/ui_tap.mp3?v=4'
         this._tap.volume = 0.35
       }
       this._tap.stop(); this._tap.play()

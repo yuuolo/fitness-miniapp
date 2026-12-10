@@ -7,6 +7,7 @@
   <view wx:if="{{err}}" class="msg">{{err}}</view>
 
   <view wx:if="{{ready && hint}}" class="hint">拖动屏幕走路 · 点一下自动走过去</view>
+  <view wx:if="{{ready}}" class="bgm-btn {{bgmOn ? 'on' : ''}}" catchtap="toggleBgm">{{bgmOn ? '🎵' : '🔇'}}</view>
 
   <!-- 走到门口 / 同门跟前：弹一个按钮 -->
   <view wx:if="{{ready && near && !sheet}}" class="near" bindtap="tapNear">

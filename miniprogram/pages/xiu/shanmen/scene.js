@@ -255,7 +255,9 @@ function createScene (o) {
       if (moving) rig.play('run', { rate: 11 }); else rig.play('idle')
       rig.update(dt)
     }
+    const wasMoving = P.moving
     P.moving = moving
+    if (moving !== wasMoving && o.onMove) o.onMove(moving)
     npcs.forEach(n => { if (n.rig) n.rig.update(dt) })
     // 靠近谁：同门优先，其次门口
     let nb = null

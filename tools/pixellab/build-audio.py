@@ -24,6 +24,7 @@ BGM = {
     "bgm_lingu": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/b5a7322c-3240-4e2d-9620-f8cba3b19a81/bgm-lingu.mp3",
     "bgm_hantan": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/9ec7cc3c-99e7-4843-97df-74a95b40ee03/bgm-hantan.mp3",
     "bgm_yanyu": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/5e4a2c84-94fa-4194-a403-145832fb2c7f/bgm-yanyu.mp3",
+    "bgm_shanmen": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/35fec5c7-2f85-40b7-8e8b-602898ccf893/bgm-shanmen.mp3",
 }
 
 AMBIENCE = {
@@ -81,6 +82,7 @@ SFX = {
     "mote": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/c159f0c4-e3c4-4c5a-af11-8b80d8c4e43c/mote.wav",
     "crane": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/bb6e1bf5-8e0a-494c-a31e-0bad9d85ae03/crane.wav",
     "dragon_roar": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/f31eb44f-a1dd-4866-87a1-28397474e1a1/dragon-roar.wav",
+    "step_run": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/6ae88086-0120-4805-9cfc-c241cfd3b0a3/step-run.wav",
     "pig": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/e036522a-fbe0-4eb9-b37a-0cd663a6563a/pig.wav",
     "boss_jiao": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/214e383d-88eb-46c4-acd8-d164ec9ce35f/boss-jiao.wav",
     "boss_chan": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/8c4da4bd-14be-4759-9149-fb2f09f6ed37/boss-chan.wav",
@@ -175,9 +177,18 @@ def run_item(kind: str, key: str, url: str):
     src = download(key, url, ext)
     out = OUT_DIR / f"{key}.mp3"
     if kind == "bgm":
+        if key == "bgm_shanmen":
+            # 山门背景音乐播完一遍自然淡出停止，然后切换为人物跑步声
+            dur = probe_duration(src)
+            fade_st = max(10.0, dur - 2.5)
+            af = f"afade=t=in:st=0:d=0.6,afade=t=out:st={fade_st:.2f}:d=2.2,loudnorm=I=-16:TP=-1.5:LRA=9"
+            subprocess.run([FFMPEG, "-y", "-v", "error", "-i", str(src), "-af", af, "-ac", "2", "-ar", "44100", "-b:a", "80k", str(out)], check=True)
+            return key, out.stat().st_size
         return process_loop(key, src, out, trim_start=1.2, trim_end=1.8, xfade=2.0, lufs=-16, bitrate="80k")
     if kind == "amb":
         return process_loop(key, src, out, trim_start=0.5, trim_end=0.5, xfade=2.0, lufs=-22, bitrate="64k", extra_af="highpass=f=80")
+    if key == "step_run":
+        return process_loop(key, src, out, trim_start=0.1, trim_end=0.1, xfade=0.35, lufs=-16, bitrate="64k", extra_af="highpass=f=90")
     return process_sfx(key, src, out)
 
 

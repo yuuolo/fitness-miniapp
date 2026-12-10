@@ -4,6 +4,9 @@ page { background: #15110d; height: 100%; overflow: hidden; }
 .msg { position: absolute; z-index: 5; left: 0; right: 0; top: 40%; text-align: center; color: #b5a58c; font-size: 28rpx; }
 .hint { position: absolute; z-index: 5; left: 50%; top: 24rpx; transform: translateX(-50%); padding: 10rpx 26rpx; border-radius: 30rpx;
   background: rgba(21, 17, 13, 0.78); color: #f4ead8; font-size: 24rpx; white-space: nowrap; pointer-events: none; }
+.bgm-btn { position: absolute; z-index: 6; right: 24rpx; top: 20rpx; width: 64rpx; height: 64rpx; line-height: 62rpx; text-align: center;
+  border-radius: 50%; font-size: 30rpx; background: rgba(21, 17, 13, 0.72); border: 2rpx solid rgba(242, 207, 122, 0.4); }
+.bgm-btn.on { border-color: #f2cf7a; box-shadow: 0 0 12rpx rgba(242, 207, 122, 0.35); }
 .near { position: absolute; z-index: 5; left: 50%; bottom: calc(60rpx + env(safe-area-inset-bottom)); transform: translateX(-50%);
   padding: 20rpx 44rpx; border: 2rpx solid #f2cf7a; border-radius: 40rpx; background: rgba(31, 26, 20, 0.92);
   color: #ffe7a8; font-size: 30rpx; font-weight: bold; letter-spacing: 2rpx; white-space: nowrap;
