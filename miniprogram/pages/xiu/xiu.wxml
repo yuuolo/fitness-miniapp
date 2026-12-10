@@ -13,8 +13,15 @@
     <!-- 动态洞府：远景 → 雾 → 星星（夜里）→ 松针 → 洞壁（洞口挖空）→ 水光 → 灯火和光晕 -->
     <block wx:if="{{df}}">
       <image class="lay px" src="{{df.far}}" style="height:{{df.h}}rpx" />
+      <view wx:if="{{df.night}}" class="ridge-dragon">
+        <image class="ridge-dragon-frames px" src="/assets/cave-dragon-flight.png" />
+      </view>
       <view wx:for="{{df.mist}}" wx:key="top" class="mist {{item.rev ? 'rev' : ''}}"
         style="top:{{item.top}}rpx;height:{{item.h}}rpx;opacity:{{item.op}};animation-duration:{{item.dur}}s;background-image:url({{df.mistUrl}})"></view>
+      <block wx:if="{{!df.night}}">
+        <view class="cave-crane crane-far"><image class="crane-wings px" src="/assets/cave-crane.png" /></view>
+        <view class="cave-crane"><image class="crane-wings px" src="/assets/cave-crane.png" /></view>
+      </block>
       <block wx:if="{{df.night}}">
         <image class="lay px twinkle" src="{{df.stars1}}" style="height:{{df.h}}rpx" />
         <image class="lay px twinkle t2" src="{{df.stars2}}" style="height:{{df.h}}rpx" />
@@ -117,8 +124,21 @@
     </view>
   </view>
 
-  <!-- 怎么涨修为（一句话） -->
-  <view class="tip">由教练代发带照片或视频的修炼记录就是一次打卡，每天算一次；录力量、体测、运动，参加挑战和竞赛，给同门打卡点赞，都会涨修为。一周练满 3 天、5 天另有周天奖励。</view>
+  <view wx:if="{{cultivationRules}}" class="panel guide">
+    <view class="guide-head" bindtap="toggleGuide">
+      <text>修炼指南</text><text class="guide-toggle">{{guideOpen ? '收起' : '查看修为来源 ›'}}</text>
+    </view>
+    <block wx:if="{{guideOpen}}">
+      <view class="guide-row"><text>修炼打卡</text>请教练在「修炼」里为你代发，修为记在你名下。现拍照片 +{{cultivationRules.checkinImage}}，满 {{cultivationRules.videoMinSec}} 秒的现拍视频 +{{cultivationRules.checkinVideo}}，较短的视频按照片计。相册素材按 {{cultivationRules.albumPct}}% 计。每天取最高的一条，纯文字和重复素材不计分。</view>
+      <view class="guide-row"><text>打卡加奖</text>首次有效打卡额外 +{{cultivationRules.newbie}}。教练或管理员给你的有效打卡点赞，当天额外 +{{cultivationRules.coachBonus}}，每天一次，代发本身不触发这项奖励。每周一重新累计，打卡满 3 天 +{{cultivationRules.week3}}，满 5 天再 +{{cultivationRules.week5}}。</view>
+      <view class="guide-row"><text>训练记录</text>录入力量成绩 +{{cultivationRules.strength}}，记录运动 +{{cultivationRules.activity}}，两项每天各算一次。录入体测 +{{cultivationRules.body}}，距上次计分满 {{cultivationRules.bodyGapDays}} 天可再得。</view>
+      <view class="guide-row"><text>挑战与竞赛</text>会员挑战判定后，双方各 +{{cultivationRules.challenge}}。参加竞赛并录入成绩，每场 +{{cultivationRules.competition}}。</view>
+      <view class="guide-row"><text>同门点赞</text>给别人的有效打卡点赞，每个 +{{cultivationRules.likeGive}}，每天最多 {{cultivationRules.likeGiveCap}}。你的有效打卡收到他人点赞，每个 +{{cultivationRules.likeGet}}，每天最多 {{cultivationRules.likeGetCap}}。两项都按打卡发布的日期归账。</view>
+      <view class="guide-row"><text>洞府闭关</text>离线也能积攒，回洞府点「收取」后入账。基础每小时 +{{cultivationRules.idleXpPerHour}}，每升一个大境界增加基础产速的 {{cultivationRules.idleRealmBonus}}%，最多攒 {{cultivationRules.idleCapHours}} 小时。阵修的护山大阵还有加成。</view>
+      <view class="guide-row"><text>剧情奇遇</text>出关游历时，部分奇遇选项会给修为。例如「顺着风声调息」+15，「递给他一壶水」+8。静修打卡能推进奇遇，本身不加修为。</view>
+      <view class="guide-note">秘境、斗法台、渡劫和木人桩对战本身不直接增加修为。已入账的奖励可在「修为明细」查看。</view>
+    </block>
+  </view>
 
   <!-- 渡劫：修为到了后期就提前告诉会员，下一关要渡什么劫、还差什么 -->
   <view wx:if="{{trib}}" class="trib">

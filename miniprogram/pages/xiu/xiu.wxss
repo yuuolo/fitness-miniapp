@@ -22,6 +22,33 @@ page {
 
 /* 动态洞府：各层都是 288×512 美术像素，铺满宽度 */
 .lay { position: absolute; left: 0; top: 0; width: 750rpx; display: block; }
+/* ??????????????48 ??????????????? */
+.ridge-dragon { position: absolute; left: 328.125rpx; top: 541.667rpx; width: 156.25rpx; height: 93.75rpx; overflow: hidden; pointer-events: none; animation: ridge-dragon-pass 36s linear infinite; }
+.ridge-dragon-frames { display: block; width: 4800%; height: 100%; animation: ridge-dragon-pose 36s linear infinite; }
+@keyframes ridge-dragon-pass {
+  0% { opacity: 0; transform: translate(0, 0); }
+  3%, 17% { opacity: .88; transform: translate(0, 0); }
+  24% { opacity: .93; transform: translate(5.21rpx, -10.42rpx); }
+  31% { opacity: .94; transform: translate(31.25rpx, -33.85rpx) scale(.96); }
+  40% { opacity: .8; transform: translate(75.52rpx, -72.92rpx) scale(.79); }
+  49%, 100% { opacity: 0; transform: translate(117.19rpx, -104.17rpx) scale(.56); }
+}
+@keyframes ridge-dragon-pose {
+  0% { transform: translateX(0); animation-timing-function: steps(47, end); }
+  49%, 100% { transform: translateX(-97.916667%); }
+}
+.cave-crane { position: absolute; left: 0; top: 620rpx; width: 117rpx; height: 82rpx; overflow: hidden; pointer-events: none; animation: crane-pass 25s linear infinite; }
+.crane-far { top: 585rpx; width: 86rpx; height: 60rpx; animation-delay: 0.9s; }
+.crane-wings { display: block; width: 900%; height: 100%; animation: crane-flap 1.5s steps(8, end) infinite; }
+.crane-far .crane-wings { animation-duration: 1.9s; animation-delay: -0.6s; }
+@keyframes crane-pass {
+  0% { transform: translate(0, 0); }
+  24%, 100% { transform: translate(780rpx, -96rpx); }
+}
+@keyframes crane-flap {
+  0% { transform: translateX(0); }
+  65%, 100% { transform: translateX(-88.888889%); }
+}
 /* 雾带：576 美术像素一段 = 1500rpx，两段首尾相接横着飘 */
 .mist {
   position: absolute; left: 0; width: 3000rpx; background-repeat: repeat-x; background-size: 1500rpx 100%;
@@ -161,7 +188,11 @@ page {
 }
 .sa-main { background: linear-gradient(90deg, #e0a93a, var(--gold)); color: #2a1c08; border: none; box-shadow: 0 8rpx 24rpx rgba(242, 193, 78, 0.35); }
 
-.tip { margin: 28rpx 28rpx 0; font-size: 24rpx; line-height: 1.7; color: var(--dim); }
+.guide-head { display: flex; align-items: center; justify-content: space-between; padding: 18rpx 0 10rpx; font-weight: 700; color: var(--gold); }
+.guide-toggle, .guide-note { font-size: 24rpx; font-weight: 400; color: var(--dim); }
+.guide-row, .guide-note { padding: 10rpx 0; line-height: 1.65; }
+.guide-row { font-size: 26rpx; }
+.guide-row text { display: block; font-weight: 700; color: var(--gold); }
 
 /* ---------- 标签页 ---------- */
 .tabs { display: flex; margin: 28rpx 28rpx 0; background: var(--panel); border-radius: 20rpx; padding: 8rpx; }

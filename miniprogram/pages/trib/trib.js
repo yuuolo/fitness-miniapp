@@ -11,25 +11,28 @@ const { loadPack, silhouette } = require('./fighter')
 const sfxBank = require('./sfxbank')
 
 // ---------- 声音 ----------
-// 音效和背景音乐都在服务器 /xiu/audio/（scripts/gen-xiu-audio.js 合成，代码生成、无版权问题）
-const AUDIO_V = 1
-const SFX_VOL = { pig: 0.75, slice: 1, slice_big: 1, punch: 0.8, punch_big: 0.9, whoosh: 0.45, swing: 0.55, hurt: 0.7, coin: 0.5, thunder: 0.85, boom: 0.8, crit: 0.55, thump: 0.85, kill: 0.9, freeze: 0.7 }
+// 音效和背景音乐都在服务器 /xiu/audio/（v=2 升级为 PixelLab 音乐/音效 + 人声配音，见 tools/pixellab/build-audio.py）
+const AUDIO_V = 2
+const SFX_VOL = { pig: 0.85, boss_jiao: 0.9, boss_chan: 0.9, boss_mo: 0.9, sword_split: 0.9, zhen_cast: 0.85, zhen_break: 0.85, slice: 1, slice_big: 1, punch: 0.8, punch_big: 0.9, whoosh: 0.45, swing: 0.55, hurt: 0.7, coin: 0.55, thunder: 0.85, boom: 0.8, crit: 0.6, thump: 0.85, kill: 0.9, freeze: 0.7 }
 // 变体：同一个音效有几个版本，每次随机挑一个（不连着重复）
 const SFX_VARIANTS = { punch: ['punch', 'punch_2', 'punch_3'], slice: ['slice', 'slice_2', 'slice_3'], hurt: ['hurt', 'hurt_2', 'hurt_3'], whoosh: ['whoosh', 'whoosh_2'], swing: ['swing', 'swing_2'] }
-// 每次播放音高 ±6%、音量 ±10% 随机抖一下（乐音类的不抖：回春、胜负、钟声）
-const SFX_STEADY = { heal: 1, guard: 1, win: 1, lose: 1, coin: 1, shield: 1 }
+// 每次播放音高 ±6%、音量 ±10% 随机抖一下（乐音类不抖：回春、胜负、钟声、剑吟、阵法）
+const SFX_STEADY = { heal: 1, guard: 1, win: 1, lose: 1, coin: 1, shield: 1, sword_split: 1, zhen_cast: 1, zhen_break: 1 }
 // 这些声音响时背景音乐让一让（音量压到 duck 倍，hold 秒后 0.6 秒回来）
-const SFX_DUCK = { pig: [0.35, 0.5], kill: [0.3, 0.7], boom: [0.6, 0.2], thunder: [0.5, 0.4], thump: [0.6, 0.15] }
-// 各首背景音乐的音量（寒潭那首本身偏轻）
-const BGM_VOL = { bgm_hantan: 0.52 }
+const SFX_DUCK = { pig: [0.35, 0.5], boss_jiao: [0.35, 0.7], boss_chan: [0.35, 0.7], boss_mo: [0.35, 0.8], sword_split: [0.6, 0.35], kill: [0.3, 0.7], boom: [0.6, 0.2], thunder: [0.5, 0.4], thump: [0.6, 0.15] }
+// 各首背景音乐的音量
+const BGM_VOL = { bgm_hantan: 0.46, bgm_lingu: 0.42 }
 // 普攻键上的字：兵器简称（以后加刀枪在这里补）；空手 / 认不出的兵器都是「拳」
 const WEAPON_ABBR = { sword: '剑' }
 function atkLabelOf (w) { return (w && WEAPON_ABBR[w.type]) || '拳' }
 const BGM_BASE = 0.4
 // 同一个音效最短间隔（秒），一圈弹幕同时命中时不会叠成噪音
 const SFX_GAP = 0.06
-const SFX_KEYS = ['crit', 'thump', 'kill', 'freeze', 'punch_2', 'punch_3', 'slice_2', 'slice_3', 'hurt_2', 'hurt_3', 'whoosh_2', 'swing_2', 'pig', 'whoosh', 'swing', 'punch', 'punch_big', 'slice', 'slice_big', 'sword_fly', 'dash', 'fire_cast', 'boom', 'ice_cast', 'shatter',
+const SFX_KEYS = ['crit', 'thump', 'kill', 'freeze', 'punch_2', 'punch_3', 'slice_2', 'slice_3', 'hurt_2', 'hurt_3', 'whoosh_2', 'swing_2', 'pig', 'boss_jiao', 'boss_chan', 'boss_mo', 'whoosh', 'swing', 'punch', 'punch_big', 'slice', 'slice_big', 'sword_fly', 'sword_split', 'zhen_cast', 'zhen_break', 'dash', 'fire_cast', 'boom', 'ice_cast', 'shatter',
   'heal', 'guard', 'shield', 'zap', 'spike', 'vine', 'cast', 'thunder', 'hurt', 'poof', 'coin', 'win', 'lose']
+// 男女修人声：战斗喝声/受击 + 中文喊招（按当前角色性别按需预加载）
+const VOX_SUFFIXES = ['atk1', 'atk2', 'big', 'hurt', 'fireball', 'heal', 'ice', 'guard', 'spike', 'vine', 'palm', 'shield', 'sword', 'zhen', 'split', 'tianjian', 'bengshan', 'jianxuan', 'zhongquan']
+const VOX_GRUNT = { atk: 1, atk1: 1, atk2: 1, big: 1, hurt: 1 }
 // 离屏 canvas（做影子剪影）；基础库太老没有就返回 null，影子退回椭圆
 function offscreen(w, h) {
   try { return wx.createOffscreenCanvas ? wx.createOffscreenCanvas({ type: '2d', width: w, height: h }) : null } catch (e) { return null }
@@ -290,7 +293,7 @@ Page({
   },
 
   // ---------- 声音 ----------
-  initAudio() {
+  initAudio(params) {
     if (this._audioReady || this._dead) return
     this._audioReady = true
     let on = true
@@ -299,13 +302,39 @@ Page({
     // 跟随手机静音键；和别的应用的声音混着放，不打断
     try { wx.setInnerAudioOption && wx.setInnerAudioOption({ obeyMuteSwitch: true, mixWithOther: true }) } catch (e) {}
     this.sfxAt = {}
+    this._voxAt = 0
+    const g = (params && params.player && params.player.look && params.player.look.body === 'f') ? 'f' : 'm'
+    this._voxG = g
+    const voxKeys = VOX_SUFFIXES.map(s => 'vox_' + g + '_' + s)
     // 音效走全局音效库（sfxbank.js）：每个音效整个小程序只下载、解码一次，之后每一仗复用
-    sfxBank.preload(SFX_KEYS.map(k => [k, api.base() + '/xiu/audio/' + k + '.mp3?v=' + AUDIO_V]))
+    sfxBank.preload(SFX_KEYS.concat(voxKeys).map(k => [k, api.base() + '/xiu/audio/' + k + '.mp3?v=' + AUDIO_V]))
     sfxBank.resume()
   },
   playSfx(k) {
-    if (!this.data.sound || !this._audioReady || SFX_KEYS.indexOf(k) < 0) return
+    if (!this.data.sound || !this._audioReady) return
     const now = Date.now() / 1000
+    // 角色人声通道（vox:<suffix>）：喊招与喝声互斥，避免人声叠话
+    if (k && k.indexOf('vox:') === 0) {
+      const sub = k.slice(4)
+      const isGrunt = !!VOX_GRUNT[sub]
+      const minGap = isGrunt ? 0.95 : 0.55
+      if (now - (this._voxAt || 0) < minGap) return
+      const g = this._voxG || 'm'
+      let s = sub
+      if (sub === 'atk') {
+        s = this._lastAtkVox === 'atk1' ? 'atk2' : 'atk1'
+        this._lastAtkVox = s
+      }
+      if (VOX_SUFFIXES.indexOf(s) < 0) return
+      this._voxAt = now
+      const key = 'vox_' + g + '_' + s
+      if (!isGrunt) this.duckBgm(0.55, 0.55)
+      const vol = isGrunt ? (sub === 'big' ? 0.8 : 0.65) : 0.88
+      const rate = isGrunt ? 0.96 + Math.random() * 0.08 : 1
+      sfxBank.play(key, vol, rate)
+      return
+    }
+    if (SFX_KEYS.indexOf(k) < 0) return
     if (now - (this.sfxAt[k] || 0) < SFX_GAP) return
     this.sfxAt[k] = now
     if (k === 'win' || k === 'lose') this.fadeBgm(0, 0.5)
@@ -510,10 +539,10 @@ Page({
           // 开发版：留一份素材，自动化测试能在别的尺寸的离屏画布上重建战场
           if (isDevelop()) this._devAssets = { params, images, rigs, fx, mon }
           this.arena.start()
-          this.initAudio()
+          this.initAudio(params)
           // 斗法一开场就是一对一，直接用紧张的那首
-          // 秘境各章有自己的曲子（灵谷竹笛、寒潭冷调）；渡劫用原来那首
-          const chapterBgm = { lingu: 'bgm_lingu', hantan: 'bgm_hantan' }[params.key]
+          // 秘境各章有自己的曲子（灵谷竹笛、寒潭冷调、炎狱战鼓）；渡劫用原来那首
+          const chapterBgm = { lingu: 'bgm_lingu', hantan: 'bgm_hantan', yanyu: 'bgm_yanyu' }[params.key]
           // 木人桩：练功用灵谷那首竹笛，不紧张
           this.playBgm(params.mode === 'duel' ? 'bgm_boss' : (params.mode === 'dummy' ? 'bgm_lingu' : (params.mode === 'mijing' && chapterBgm) || 'bgm_battle'))
           resolve()

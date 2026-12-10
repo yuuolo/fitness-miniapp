@@ -66,21 +66,17 @@ heal / guard / shield（光环，画在角色身后）。PixelLab 网站「My ef
 3. 只加一个动作 / 另起一张姿势图（不重新下载原来的帧）：`python add-mon-rows.py`（用法和赤鬃猪王 tusk / zhuwang_q 的来历写在脚本开头）。
    `<首领>_q` 这种另起的图战斗页会跟着首领一起加载，帧可以比站姿宽（引擎按宽高比画）。
 
-## 音效与背景音乐
+## 音效、背景音乐与人声
 
-PixelLab 的音效 / 音乐要 Tier 2，这里用代码合成（`scripts/gen-xiu-audio.js`，固定随机种子，可复现）：
-25 个音效（拳 / 剑 / 法术 / 天雷 / 受击 / 拾取 / 胜负）+ 两首循环背景音乐（D 小调五声：太鼓、低音、古筝拨弦，boss 版更快更密）。
+升级 Tier 2 后，全部音频已由代码合成升级为 **PixelLab 音乐/音效 + 中文喊招人声**（原 `scripts/gen-xiu-audio.js` 保留作兜底）：
 
-```sh
-node scripts/gen-xiu-audio.js .tmp/xiu-audio
-# 转 mp3（用体验服镜像里的 ffmpeg）：音效 64k、背景音乐 80k，单声道 22050Hz
-```
-放到 `deploy/server/public/xiu/audio/<名字>.mp3`；页面 trib.js 的 `AUDIO_V` 加 1 让手机换缓存。
-
-第二批（`node scripts/gen-xiu-audio.js <目录> --new`，各用自己的种子，不改动上面已有的）：
-命中变体（punch / slice / hurt 各 3 个，whoosh / swing 各 2 个）、叠层（crit 暴击叮、thump 重击闷鼓、kill 击杀慢动作、freeze 冻住）、
-洞府环境声 amb_day / amb_night（24 秒循环）、秘境章节曲 bgm_lingu（竹笛）/ bgm_hantan（冷调）、首领二阶段 bgm_boss2（与 bgm_boss 同速同长，交叉淡化）。
-页面（trib.js）：变体随机不连着重复、每次音高 ±6% 音量 ±10%、猪叫 / 击杀 / 爆炸等响时背景音乐让一让、换曲 1 秒交叉淡化、胜负时背景音乐淡出。
+1. **PixelLab 音乐与音效**（`python tools/pixellab/build-audio.py`）：
+   - **6 首无缝循环 BGM**（国风仙侠 + 16-bit 像素质感，80k 立体声，交叉淡化无缝循环）：`bgm_battle`、`bgm_boss`、`bgm_boss2`、`bgm_lingu`（灵谷）、`bgm_hantan`（寒潭）、`bgm_yanyu`（炎狱火山）。
+   - **2 首洞府环境声**（64k 立体声，无底噪无缝循环）：`amb_day`、`amb_night`。
+   - **59 个战斗 / 二期剑修阵修 / 洞府 UI / 首领吼叫 / 战斗喝声 SFX**（64k 单声道 22050Hz，去开头静音零延迟）：含新增 `sword_split`、`zhen_cast`、`zhen_break`、`boss_jiao`、`boss_chan`、`boss_mo`，以及男女修战斗喝声/受击声 `vox_<m|f>_{atk1,atk2,big,hurt}`。
+2. **中文喊招配音**（`python scripts/gen-xiu-tts.py`）：
+   - Edge TTS 生成男修（`zh-CN-YunjianNeural`）/ 女修（`zh-CN-XiaoyiNeural`）各 15 句招式喊招（`vox_<m|f>_<key>.mp3`），加轻微空间回声并统一响度。
+3. **缓存与接入**：成品放 `deploy/server/public/xiu/audio/`；战斗页 `trib.js`（`AUDIO_V = 2`）按角色性别按需预加载人声并带人声互斥冷却与 BGM 压低；洞府页 `xiu.js`（`AMB_V = 4`）。
 
 ## 选型要点（2026-12 按官方文档核对）
 

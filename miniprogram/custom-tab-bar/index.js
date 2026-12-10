@@ -4,7 +4,7 @@ const features = require('../utils/features')
 const ALL_TABS = [
   { pagePath: '/pages/index/index', text: '首页', feature: null },
   { pagePath: '/pages/moments/moments', text: '友圈', feature: 'moments' },
-  { pagePath: '/pages/xiu/xiu', text: '修仙', feature: 'xiuxian' },
+  { pagePath: '/pages/xiu/xiu', text: '修炼', feature: 'xiuxian' },
   { pagePath: '/pages/mine/mine', text: '我的', feature: null }
 ]
 

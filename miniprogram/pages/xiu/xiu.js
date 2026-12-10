@@ -2,8 +2,8 @@
 // 洞府场景（像素风立绘 + 竖版背景，图片都放服务器）+ 境界进度 + 宗门周榜 / 修为明细 / 境界墙
 // 修为全部由服务端从训练和友圈打卡推导（lib/xiu.js），这里只展示。
 const api = require('../../utils/api')
-// 洞府声音：环境声（v=2 去掉风声，v=3 流水也去掉、换成纯音滴水，没有持续噪声）和界面音都在 /xiu/audio/，由 scripts/gen-xiu-audio.js 合成
-const AMB_V = 3
+// 洞府声音：环境声与界面音都在 /xiu/audio/（v=4 升级为 PixelLab 音频，见 tools/pixellab/build-audio.py）
+const AMB_V = 4
 const UI_VOL = { ui_tap: 0.35, gain: 0.6, levelup: 0.7, look_pick: 0.4, look_save: 0.55, eyes: 0.28, mote: 0.12 }
 const features = require('../../utils/features')
 
@@ -182,6 +182,16 @@ Page({
     if (Object.keys(up).length) this.setData(up)
   },
 
+  syncSceneClock() {
+    clearTimeout(this.sceneClock)
+    this.applyScene()
+    if (this.forceNight === '0' || this.forceNight === '1') return
+    const now = new Date()
+    const next = new Date(now)
+    next.setHours(now.getHours() < 6 ? 6 : now.getHours() < 18 ? 18 : 30, 0, 0, 0)
+    this.sceneClock = setTimeout(() => this.syncSceneClock(), next - now)
+  },
+
   // 修仙是底部 tab 页：洞府场景的高度收到「一屏减去底部 tabBar」，场景底部的按钮不被 tabBar 挡住。
   // 背景是按宽度铺的，只裁掉最下面一点地面；最矮不低于 1180rpx（人物脚下还看得见）
   fitScene() {
@@ -289,6 +299,7 @@ Page({
       this.fitScene()
       this.loadScene()
     }
+    this.syncSceneClock()
     this.syncTabBar()
     this.setData({ sndOn: this.ambOn() })
     if (!this.data.noBody) { this.playAmb(); this.startSeatLife() }
@@ -300,6 +311,7 @@ Page({
   },
 
   onHide() {
+    clearTimeout(this.sceneClock)
     this.visit++
     this.setData({ accessReady: false })
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
@@ -308,6 +320,7 @@ Page({
   },
 
   onUnload() {
+    clearTimeout(this.sceneClock)
     this.visit++
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
     this.stopAmb(true)
@@ -355,6 +368,10 @@ Page({
     this.setData({ showIdleHint: false })
   },
 
+  toggleGuide() {
+    this.setData({ guideOpen: !this.data.guideOpen })
+  },
+
   load(entryVisit) {
     return api.call('xiuMe', {}, { silent: this.data.loaded }).then(r => {
       // 没体测过：无缘仙门（不建修炼档，关掉洞府的声音）
@@ -375,6 +392,7 @@ Page({
         loaded: true,
         status: st,
         week: r.week || null,
+        cultivationRules: r.cultivationRules || null,
         recent: r.recent || [],
         ledger: r.recent || [],
         ledgerMore: (r.recent || []).length >= 30,

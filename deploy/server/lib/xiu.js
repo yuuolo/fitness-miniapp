@@ -2038,6 +2038,7 @@ async function xiuMe({ me, data }) {
     seat: lookOf(figure, { outfitQ: Math.max(0, gear.bodyQ), weapon: gear.weaponQ >= 0 ? { type: 'sword', q: gear.weaponQ } : null }, st),
     status,
     week: { start: week, gain: wk.gain, rank: wk.rank, players: wk.players },
+    cultivationRules: rules,
     wallet,
     idle: idleView(Number(st.idle_from) || 0, status.realm, rules, now, idleBonusOf(st, status.realm)),
     // 主修流派（筑基起才有）

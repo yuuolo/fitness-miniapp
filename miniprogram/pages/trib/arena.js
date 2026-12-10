@@ -635,6 +635,7 @@ function createArena (opt) {
     if (why !== 'fire' && why !== 'basic' && why !== 'roar') P.invul = Math.max(P.invul, 0.4)
     stats2.hits++
     sfx('hurt')
+    if (why !== 'fire' && why !== 'roar' && (heavy || crit || rnd() < 0.35)) sfx('vox:hurt')
     text(P.x, P.y - 40 * S, (crit ? '暴 ' : '') + '-' + d, crit ? '#ff3b3b' : '#ff6b6b', crit ? 16 : 14)
     // 受击硬直动作：出拳中不打断（霸体），其余时候抖一下
     if (why !== 'fire' && why !== 'roar' && (!P.act || P.act.kind !== 'atk')) {
@@ -1067,7 +1068,7 @@ function createArena (opt) {
     }
     CD[k] = SPELL_DEF[k].cd * (k === 'dash' ? 1 : MOD.cd)
     swRecall()
-    if (k !== 'dash') shout(SPELL_DEF[k].name + '！', ELEM_COLOR[SPELL_DEF[k].elem] || '#9ff0ff')
+    if (k !== 'dash') { shout(SPELL_DEF[k].name + '！', ELEM_COLOR[SPELL_DEF[k].elem] || '#9ff0ff'); sfx('vox:' + k) }
     sfx({ dash: 'dash', fireball: 'fire_cast', ice: 'ice_cast', heal: 'heal', guard: 'guard', spike: 'spike', vine: 'vine', palm: 'zap', shield: 'shield', sword: 'sword_fly' }[k] || 'cast')
     if (k !== 'dash') {
       // 掐诀施法：面向目标，抬手一下（不挡移动）
@@ -1483,6 +1484,7 @@ function createArena (opt) {
       FX.push({ k: 'swoosh', x: fx, y: fy, ang, big: act.i === 2, t: 0, life: act.i === 2 ? 0.22 : 0.14 })
     }
     sfx(WTYPE === 'fist' ? 'whoosh' : 'swing')
+    if (act.i < 2 && rnd() < 0.35) sfx('vox:atk')
     // 剑修满剑意的第三段：分出 3 柄飞剑（替代下面那一柄剑气）
     const split = act.i === 2 && jianFull()
     act.light = split && act.n === 6 ? act.light || rollSwordLight() : null
@@ -1558,7 +1560,8 @@ function createArena (opt) {
     shout(n === 6 ? '天剑坠·剑分三光' : '剑分三光！', light || '#bfe8ff', true)
     P.shout.split = true
     if (!light) FX.push({ k: 'ring', x, y, r: 36 * S, c: 'rgba(190,230,255,', t: 0, life: 0.4 })
-    sfx('sword_fly')
+    sfx('sword_split')
+    sfx('vox:' + (n === 6 ? 'tianjian' : 'split'))
     stats2.splits = (stats2.splits || 0) + 1
   }
   // 头顶的剑意：一排小菱形，亮几个就是几层
@@ -1588,7 +1591,8 @@ function createArena (opt) {
     addZhen('p', P.x, P.y + 2 * S, P.maxHp)
     CD.zhen = SPELL_DEF.zhen.cd
     shout('布阵！', '#ffe08a')
-    sfx('guard')
+    sfx('zhen_cast')
+    sfx('vox:zhen')
     stats2.zhen = (stats2.zhen || 0) + 1
     pushHud(true)
     return true
@@ -1606,7 +1610,7 @@ function createArena (opt) {
       const a = k / 6 * Math.PI * 2
       FX.push({ k: 'dust', x: z.x, y: z.y - 10 * S, vx: Math.cos(a) * 60 * S, vy: Math.sin(a) * 40 * S, t: 0, life: 0.4, r: 4 * S })
     }
-    sfx('shatter')
+    sfx('zhen_break')
   }
   function updateZhen (dt) {
     if (P.zhTipT > 0) P.zhTipT -= dt
@@ -1673,6 +1677,7 @@ function createArena (opt) {
     // 同一下刚喊过「剑分三光」：不顶掉它
     if (P.shout && P.shout.split && P.shout.t < 0.5) return
     shout(n === 6 ? (WTYPE === 'sword' ? '天剑坠！' : '崩山！') : (WTYPE === 'sword' ? '剑旋！' : '重拳！'), n === 6 ? '#ffb347' : '#ffe08a', n === 6)
+    sfx('vox:' + (n === 6 ? (WTYPE === 'sword' ? 'tianjian' : 'bengshan') : (WTYPE === 'sword' ? 'jianxuan' : 'zhongquan')))
   }
   // 人物喊招：头顶冒出招式名（先放大再落定，停 0.9 秒淡出），新喊的顶掉旧的
   // 世界 x ↔ 屏幕 x（按 render 记下的这一帧换算）
@@ -2818,6 +2823,8 @@ function createArena (opt) {
       e.spd *= 1.3
       banner = { t1: (P0.bossName || '首领') + '狂躁了', t2: '出招更快更狠', life: 2 }
       music('bgm_boss2')
+      const roar = { zhuwang: 'pig', jiao: 'boss_jiao', chanwang: 'boss_chan' }[P0.boss] || 'boss_mo'
+      sfx(roar)
     }
     // 猪王护体：一直猪叫，声浪震全场，每秒掉血，直到你把阵眼全打碎
     if (e.shielded && P0.boss === 'zhuwang') {
@@ -3099,6 +3106,7 @@ function createArena (opt) {
     e.spray = f
     monAct(e, 'attack')
     sfx('ice_cast')
+    if (wide) sfx('boss_jiao')
     const C = stats2.spray || (stats2.spray = { basic: 0, breath: 0, hits: 0 })
     C[wide ? 'breath' : 'basic']++
   }
