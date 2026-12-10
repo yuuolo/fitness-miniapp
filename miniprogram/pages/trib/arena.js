@@ -267,7 +267,7 @@ function createArena (opt) {
   const OY = ZOOM > 1 ? 0 : (H - ART_H * AS) / 2
   const WW = ART_W * AS
   const WH = ART_H * AS
-  const cam = { x: 0, y: 0, scale: 1 }
+  const cam = { x: 0, y: 0, scale: 1, tgt: null, tgtHold: 0 }
   const A = { cx: OX + ARENA.cx * AS, cy: OY + ARENA.cy * AS, rx: ARENA.rx * AS, ry: ARENA.ry * AS }
   let shrink = 1   // 雷火劫：场地逐波收缩
 
@@ -1163,11 +1163,12 @@ function createArena (opt) {
   }
   // 够不够得着：拳 / 手持剑 = 招式距离 + 垫步能补上的 20；御剑 = 剑的品阶距离
   //（以前拳放宽到 +44，但垫步最多只补 24，中间那段必打空）
-  function inReach (e, i) {
+  function inReach (e, i, keep) {
     if (!e || e.dead || e.shielded || e.hp <= 0) return false
-    if (flyOn() && !swordTargetInView(e)) return false
+    if (flyOn() && !swordTargetInView(e, keep)) return false
     const d = dist(P, e)
-    return d <= (flyOn() ? SW_RANGE * S : (WHITS[i].reach + 20) * S) + e.r
+    const hyst = keep ? 14 * S : 0
+    return d <= (flyOn() ? SW_RANGE * S : (WHITS[i].reach + 20) * S) + e.r + hyst
   }
   // 这一下能打到谁（i = 第几段招式）
   function hitTarget (i) {
@@ -1178,7 +1179,7 @@ function createArena (opt) {
   // 出手到打中之间：目标死了 / 跑出范围就换一个够得着的；一个都没有就收招（不对着空气打完）；
   // 一直转身对着目标（目标绕到身后也不会背对着它挥）
   function trackTarget (act) {
-    if (!inReach(act.tgt, act.i)) {
+    if (!inReach(act.tgt, act.i, true)) {
       const t2 = hitTarget(act.i)
       if (!t2) {
         P.act = null
@@ -1251,12 +1252,13 @@ function createArena (opt) {
   }
   function swHome () { return { x: P.x - (P.face || 1) * 14 * S, y: P.y - 50 * S + Math.sin(total * 2.4) * 2.5 * S } }
   function swCenter (e) { return { x: e.x, y: e.y - (e.size || 30 * S) * 0.42 } }
-  function swordTargetInView (e) {
+  function swordTargetInView (e, keep) {
     const center = swCenter(e)
-    const z = VIEW.z
-    const x = W / 2 + VIEW.sx + VIEW.kx + z * (center.x - Math.round(cam.x) - W / 2)
-    const y = H * 0.55 + VIEW.sy + VIEW.ky + z * (center.y - Math.round(cam.y) - H * 0.55)
-    const pad = Math.min(e.r, 12 * S)
+    const z = cam.scale || 1
+    const x = W / 2 + z * (center.x - cam.x - W / 2)
+    const y = H * 0.55 + z * (center.y - cam.y - H * 0.55)
+    // 已锁定的目标留出屏外迟滞容差，避免镜头微调把边界怪弹掉导致来回抖动
+    const pad = keep ? -28 * S : Math.min(e.r, 12 * S)
     return x >= pad && x <= W - pad && y >= pad && y <= H - pad
   }
   // 一招在目标身上怎么走：返回 t（0~1）时剑的位置和朝向
@@ -1363,11 +1365,11 @@ function createArena (opt) {
     const x0 = SW.x
     const y0 = SW.y
     const e = SW.tgt
-    if (e && !swordTargetInView(e)) swRecall()
-    // 目标没了 / 走太远 / 一会儿没出招：飞回来
+    if (e && !swordTargetInView(e, true)) swRecall()
+    // 目标没了 / 走太远 / 一会儿没出招：飞回来（距离留 14px 迟滞避免边界反复撤剑）
     if (SW.mode !== 'hover' && SW.mode !== 'back' && SW.mode !== 'strike') {
       SW.idle += dt
-      if (!e || e.dead || e.hp <= 0 || dist(P, e) > SW_RANGE * S + e.r || SW.idle > 0.5) swRecall()
+      if (!e || e.dead || e.hp <= 0 || dist(P, e) > (SW_RANGE + 14) * S + e.r || SW.idle > 0.5) swRecall()
     }
     const goTo = (tx, ty, spd) => {
       const d = Math.hypot(tx - SW.x, ty - SW.y)
@@ -1995,7 +1997,19 @@ function createArena (opt) {
 
   // ---------- 镜头：跟着人走，人在屏幕中间略偏下（前面多看一点），不出世界边界 ----------
   function updateCam (dt, snap) {
-    const target = [SW.tgt, P.act && P.act.tgt, P.chase].find(e => e && !e.dead && e.hp > 0)
+    const rawTarget = [SW.tgt, P.act && P.act.tgt, P.chase].find(e => e && !e.dead && e.hp > 0)
+    // 目标滞留（0.65s 迟滞）：在武器距离边界进出或收招间隙时稳住镜头焦点，防止反复缩放与晃动
+    if (rawTarget) {
+      cam.tgt = rawTarget
+      cam.tgtHold = 0.65
+    } else if (cam.tgt) {
+      cam.tgtHold -= dt
+      if (cam.tgtHold <= 0 || cam.tgt.dead || cam.tgt.hp <= 0 || dist(P, cam.tgt) > 340 * S) {
+        cam.tgt = null
+        cam.tgtHold = 0
+      }
+    }
+    const target = cam.tgt
     const chief = boss && !boss.dead && boss.hp > 0 ? boss : null
     let left = P.x - P.r
     let right = P.x + P.r
@@ -2012,9 +2026,13 @@ function createArena (opt) {
     const desired = target || chief
       ? Math.max(minScale, Math.min(1.05, W * 0.78 / (right - left), H * 0.72 / (bottom - top)))
       : 1
-    const k = snap ? 1 : 1 - Math.exp(-dt * 6)
-    const zoomRate = desired < cam.scale ? 6 : 3
-    cam.scale += (desired - cam.scale) * (snap ? 1 : 1 - Math.exp(-dt * zoomRate))
+    // 缩放死区（±0.03）+ 柔化缩放阻尼，杜绝边界微小位移引起镜头呼吸抖动
+    if (snap) cam.scale = desired
+    else if (Math.abs(desired - cam.scale) > 0.03) {
+      const zoomRate = desired < cam.scale ? 3.5 : 1.8
+      cam.scale += (desired - cam.scale) * (1 - Math.exp(-dt * zoomRate))
+    }
+    const k = snap ? 1 : 1 - Math.exp(-dt * 4.5)
     const w = W / cam.scale
     const h = H / cam.scale
     // 极远的首领放不进来时，优先保住人物和当前交手目标。
