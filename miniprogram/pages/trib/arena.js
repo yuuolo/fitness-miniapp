@@ -203,7 +203,7 @@ const BREAK_SEC = 2.6
 
 // 法术（和服务端 lib/xiu.js 的 SPELLS 对应：key / cd 要一致）。等级每升 1 级效果 +15%
 const SPELL_DEF = {
-  dash: { name: '缩地成寸', elem: '', cd: 3 },
+  dash: { name: '缩地成寸', elem: '', cd: 4 },
   fireball: { name: '火弹术', elem: '火', cd: 4 },
   heal: { name: '回春术', elem: '木', cd: 14 },
   ice: { name: '玄冰锥', elem: '水', cd: 5 },
