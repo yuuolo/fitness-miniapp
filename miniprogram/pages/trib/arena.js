@@ -8,8 +8,8 @@
 //   雷火劫：落雷留下火圈、场地逐波收缩；首领「馋鬼」—— 会去抢场上的回血灵果，吃到就回血
 // 胜：打倒心魔；败：生命归零。数值全部来自服务端 xiuTribStart 下发的 params。
 //
-// mode = 'mijing'（秘境章节，数值来自 xiuMijingStart）：5 层 —— 1、2 普通战 → 3 奇遇三选一 → 4 精英 → 5 首领。
-//   层与层之间「顿悟」三选一强化；奇遇：灵泉（回满）/ 古修遗府（宝箱）/ 心魔考验（20 秒清怪，成功奖励翻倍、失败气血减半）
+// mode = 'mijing'（秘境章节，数值来自 xiuMijingStart）：5 层 —— 1、2 普通战 → 3 随机奇遇 → 4 精英 → 5 首领。
+//   战斗清场后直接进下一层；第三层奇遇：灵泉（回满）/ 古修遗府（宝箱）/ 心魔考验（20 秒清怪，成功奖励翻倍、失败气血减半）
 //   精英词缀：狂暴 / 分裂 / 护盾 / 五行护体（非克制属性只吃一半伤害）
 //   首领：血量 70%、35% 时护体，场上出现 3 个阵眼，全部击碎才能继续打；50% 以下狂躁
 //   寒潭水府（terrain = 'ice'）：冰面打滑、寒气池里站久了会冻住
@@ -234,22 +234,6 @@ const ZHEN_HP = 0.2          // 阵眼耐久 = 布阵者生命上限的 20%
 // 五行相克：金克木、木克土、土克水、水克火、火克金
 const BEATS = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' }
 const ELEM_COLOR = { 金: '#ffd66b', 木: '#8fd48a', 水: '#7ec8ff', 火: '#ff9a4d', 土: '#d9a86a' }
-// 秘境「顿悟」强化（三选一，可叠加）
-const UPGRADES = [
-  { k: 'atk', n: '力破千钧', d: '攻击 +15%' },
-  { k: 'hp', n: '铜皮铁骨', d: '生命上限 +20%，并回复 20%' },
-  { k: 'spd', n: '身轻如燕', d: '移动速度 +12%' },
-  { k: 'cd', n: '灵台清明', d: '法术冷却 -15%' },
-  { k: 'leech', n: '吐纳归元', d: '造成伤害的 5% 转为生命' },
-  { k: 'crit', n: '雷霆一击', d: '15% 几率暴击，伤害 ×1.8' },
-  { k: 'elem', n: '五行通明', d: '克制伤害再 +15%' },
-  { k: 'heal', n: '调息', d: '立即回复 35% 生命' }
-]
-const EVENTS = [
-  { k: 'spring', n: '灵泉', d: '泉水清冽，生命回满' },
-  { k: 'chest', n: '古修遗府', d: '前人留下的宝箱：灵石 +10，结算时必得一件法宝' },
-  { k: 'trial', n: '心魔考验', d: '20 秒内清掉全部心魔，本次奖励翻倍；失败气血减半' }
-]
 function elemMul (atk, def) {
   if (!atk || !def) return 1
   if (BEATS[atk] === def) return 1.3
@@ -555,14 +539,13 @@ function createArena (opt) {
   let loot = 0            // 场上捡到的灵石
   let doubled = false
   let chest = false       // 奇遇选了「古修遗府」（结算时送一件法宝）
-  let choice = null       // { kind: 'up' | 'event', options }
   let trialT = 0
   const ORBS = []         // 掉在地上的灵石
   const FROST = []        // 寒气池
   const MIST = []         // 玄冰蛟喷出的冰雾团
   const FROST_KIT = !!(BOSS_KIT[P0.boss] && BOSS_KIT[P0.boss].basic.type === 'frostSpray')
-  // 法宝加成（服务端 fighterStats 给）：冷却、克制伤害作为基础值，秘境顿悟在这上面叠
-  const MOD = { atk: 1, cd: stats.cdMul || 1, leech: 0, crit: Math.max(0, Math.min(40, Number(stats.critPct) || 0)) / 100, elem: stats.elemPlus || 0 }
+  // 法宝加成（服务端 fighterStats 给）：冷却、暴击率和克制伤害
+  const MOD = { cd: stats.cdMul || 1, crit: Math.max(0, Math.min(40, Number(stats.critPct) || 0)) / 100, elem: stats.elemPlus || 0 }
   if (MJ) banner = { t1: P0.name || '秘境', t2: '第一层', life: 2.6 }
   // ---- 斗法 ----
   const DUEL = P0.mode === 'duel'
@@ -769,10 +752,14 @@ function createArena (opt) {
     if (m > 1 && counterTipT <= 0) { counterTipT = 2.5; text(e.x, e.y - e.size * 0.95, elem + '克' + e.elem + '！', ELEM_COLOR[elem] || '#fff', 14) }
     // 精英「五行护体」：不是克制属性只吃一半
     if (e.affix === 'elem' && !(m > 1)) m *= 0.5
-    let raw = dmg * m * MOD.atk
+    let raw = dmg * m
     if (e.guardT > 0) raw *= 0.5
     let isCrit = !!crit || (MOD.crit && rnd() < MOD.crit)
-    if (isCrit) { raw *= light === SWORD_LIGHT.gold ? 2.2 : 1.8; color = '#ff5a5a'; sfx('crit') }
+    if (isCrit) {
+      raw *= light === SWORD_LIGHT.gold ? 2.2 : 1.8; color = '#ff5a5a'; sfx('crit')
+      // 剑修暴击攒剑意（非三光分剑自身触发，且 0.4s 冷却防群攻暴击瞬间满格）
+      if (!light && JIAN_ON && total - (P.jyCritAt || -9) > 0.4) { P.jyCritAt = total; jianAdd(1) }
+    }
     // 精英「护盾」：先打掉护盾
     if (e.eshield > 0) {
       const eat = Math.min(e.eshield, raw)
@@ -780,7 +767,6 @@ function createArena (opt) {
       raw -= eat
       if (raw <= 0.5) { e.flash = 0.08; return }
     }
-    if (MOD.leech) P.hp = Math.min(P.maxHp, P.hp + raw * MOD.leech)
     const d = Math.max(1, Math.round(raw))
     stats2.dealt[basic ? 'basic' : 'other'] = (stats2.dealt[basic ? 'basic' : 'other'] || 0) + d
     if (light === SWORD_LIGHT.cyan) P.hp = Math.min(P.maxHp, P.hp + Math.min(e.hp, d) * 0.03)
@@ -1070,6 +1056,9 @@ function createArena (opt) {
       P.swordsT = 8
       P.swordCd = 0
     }
+    if (k === 'dash') {
+      jianAdd(1)
+    }
     CD[k] = SPELL_DEF[k].cd * (k === 'dash' ? 1 : MOD.cd)
     swRecall()
     if (k !== 'dash') { shout(SPELL_DEF[k].name + '！', ELEM_COLOR[SPELL_DEF[k].elem] || '#9ff0ff'); sfx('vox:' + k) }
@@ -1088,13 +1077,12 @@ function createArena (opt) {
 
   // ---------- 普攻：三段连击 ----------
   function canAct () {
-    return !ended && !P.dash && P.frozenT <= 0 && P.stunT <= 0 && phase !== 'intro' && phase !== 'choice'
+    return !ended && !P.dash && P.frozenT <= 0 && P.stunT <= 0 && phase !== 'intro'
   }
   function tickAttack (dt) {
     if (P.atkBuf > 0) P.atkBuf -= dt
-    if (P.comboT > 0) { P.comboT -= dt; if (P.comboT <= 0) { P.combo = 0; jianReset() } }
+    if (P.comboT > 0) { P.comboT -= dt; if (P.comboT <= 0) P.combo = 0 }
     if (P.hand && !(P.act && P.act.kind === 'atk') && !(P.comboT > 0)) handOff()
-    if (P.jyT > 0 && P.jyT < 1e8) { P.jyT -= dt; if (P.jyT <= 0) jianReset() }
     if (P.splitReady > 0) { P.splitReady -= dt; if (P.splitReady <= 0) P.splitReady = 0 }
     if (P.shownT > 0) { P.shownT -= dt; if (P.shownT <= 0) P.shownCombo = 0 }
     if (P.shout) P.shout.t += dt
@@ -1117,7 +1105,7 @@ function createArena (opt) {
     // 出下一拳：没在出拳（硬直 / 施法后半段可以接）且按了或按住
     // 够得着才出手（不再对着空气挥）；够不着就朝最近的怪走过去（摇杆没在推时），走进范围再打
     P.chase = null
-    const free = !P.act || P.act.kind === 'hurt' || (P.act.kind === 'cast' && P.act.t > 0.18)
+    const free = (!P.act || P.act.kind === 'hurt' || (P.act.kind === 'cast' && P.act.t > 0.18)) && !SW.mustReturn
     if (free && (P.atkBuf > 0 || atkHeld) && canAct()) {
       // 天剑坠后的派生窗口：再点普攻立刻触发「剑分三光」
       if (P.splitReady > 0 && JIAN_ON) {
@@ -1219,7 +1207,7 @@ function createArena (opt) {
   const SW_RGB = ['225,235,245', '140,235,170', '120,195,255', '205,150,255', '255,212,110'][Math.max(0, Math.min(4, (stats.weapon && stats.weapon.q) || 0))]
   const SW_ARC_LIFE = 0.16
   function swLen () { const FW = RIGS.player && RIGS.player.weapon; return FW ? FW.w * rigK(RIGS.player) * (FW.scale || 1) * 1.15 : 30 * S }
-  const SW = { arc: [], mode: 'hover', x: 0, y: 0, ang: -Math.PI / 2, tgt: null, queue: null, cut: null, idle: 0, trail: [], init: false }
+  const SW = { arc: [], mode: 'hover', x: 0, y: 0, ang: -Math.PI / 2, tgt: null, queue: null, cut: null, idle: 0, trail: [], init: false, mustReturn: false }
   function flyOn () { return WTYPE === 'sword' && !!(RIGS.player && RIGS.player.weapon && RIGS.player.weapon.img) }
   function flyNow () { return flyOn() && !P.hand }
   // 怪贴得太近：剑收回手里，手持劈砍（连招不断）；打完连击窗口剑再浮回身后
@@ -1314,8 +1302,6 @@ function createArena (opt) {
     const color = cut.i === 2 ? '#ffb347' : '#ffe08a'
     const big = cut.i === 2
     const T = swCenter(e)
-    const readySplit = cut.n === 6 && jianFull()
-    cut.light = readySplit ? cut.light || rollSwordLight() : null
     let n = 0
     for (const o of E) {
       if (o.dead) continue
@@ -1324,15 +1310,19 @@ function createArena (opt) {
       impact(o, cut.u.x, cut.u.y, H.kb, big)
       n++
     }
-    if (n && !readySplit) jianAdd()
+    // 剑意大节点攒层：剑旋（第 3 连）+1，天剑坠（第 6 连）+2（常驻跨波次保留，断连不清零）
+    if (n) {
+      if (cut.n === 3) jianAdd(1)
+      else if (cut.n === 6) jianAdd(2)
+    }
+    const readySplit = cut.n === 6 && jianFull()
     if (n) {
       comboShow(cut.n)
       if (cut.k) { comboCall(cut.n); comboBurst(cut.n, e.x, e.y, cut.e, cut.light) }
     }
-    // 天剑坠打完：点亮「剑分三光」派生窗口，接下一次普攻触发剑分三光
+    // 天剑坠打完且剑意满：点亮「剑分三光」派生窗口，待剑飞回人物身后接普攻触发剑分三光
     if (readySplit) {
       P.splitReady = JIAN_SPLIT_WIN
-      P.jyT = Math.max(P.jyT, JIAN_SPLIT_WIN)
       FX.push({ k: 'ring', x: P.x, y: P.y, r: 34 * S, c: 'rgba(255,210,94,', t: 0, life: 0.35 })
     }
     // 剑光：不再贴白色剑锋图，剑走过的路径本身留一道剑弧（swTick 记、drawSword 画）
@@ -1371,7 +1361,7 @@ function createArena (opt) {
       SW.y += (home.y - SW.y) * k
       SW.ang += (-Math.PI / 2 + 0.25 * (P.face || 1) - SW.ang) * k
     } else if (SW.mode === 'back') {
-      if (goTo(home.x, home.y, 620)) SW.mode = 'hover'
+      if (goTo(home.x, home.y, 620)) { SW.mode = 'hover'; SW.mustReturn = false }
     } else if (SW.mode === 'fly') {
       const q = SW.queue
       if (!q) { SW.mode = 'back' } else {
@@ -1391,7 +1381,10 @@ function createArena (opt) {
       SW.arc.push({ tx: SW.x + cx * L * 0.55, ty: SW.y + cy * L * 0.55, bx: SW.x - cx * L * 0.1, by: SW.y - cy * L * 0.1, t: total, big: c.i === 2 || !!c.k })
       if (!c.hit && p >= (c.k === 'plunge' ? 0.8 : 0.5)) { c.hit = true; if (!c.e.dead) swLand(c) }
       if (p >= 1) {
-        if (SW.queue && !SW.queue.e.dead && SW.queue.e === c.e) { const q = SW.queue; SW.queue = null; swCut(q.i, q.e, q.u, q.n, q.light) } else if (c.e.dead || c.e.hp <= 0) { SW.mode = 'back'; SW.tgt = null } else SW.mode = 'perch'
+        if (c.k === 'plunge') { SW.mode = 'back'; SW.tgt = null; SW.queue = null; SW.cut = null; SW.mustReturn = true }
+        else if (SW.queue && !SW.queue.e.dead && SW.queue.e === c.e) { const q = SW.queue; SW.queue = null; swCut(q.i, q.e, q.u, q.n, q.light) }
+        else if (c.e.dead || c.e.hp <= 0) { SW.mode = 'back'; SW.tgt = null }
+        else SW.mode = 'perch'
       }
     } else if (SW.mode === 'perch') {
       // 停在目标头顶斜上方，剑尖朝下对着它，轻轻晃
@@ -1513,9 +1506,6 @@ function createArena (opt) {
     }
     sfx(WTYPE === 'fist' ? 'whoosh' : 'swing')
     if (act.i < 2 && rnd() < 0.35) sfx('vox:atk')
-    // 剑修满剑意时，第 6 连「天剑坠」落地后点亮「剑分三光」派生窗口（由下一次普攻触发）
-    const readySplit = act.n === 6 && WTYPE === 'sword' && jianFull()
-    act.light = readySplit ? act.light || rollSwordLight() : null
     // 剑的第三段：真剑脱手飞出（同一把剑的样子），穿透沿途的敌人
     if (H.qi && !act.hand) { B.push({ x: fx, y: fy, vx: ux * 330 * S, vy: uy * 330 * S, r: 8 * S, dmg: P.atk * H.qi, mine: true, life: 0.4, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: true, hit: [] }); sfx('sword_fly') }
     // 近身：扇形里的都打到
@@ -1538,15 +1528,15 @@ function createArena (opt) {
     }
     stats2.swings = (stats2.swings || 0) + 1
     if (!n) stats2.whiffs = (stats2.whiffs || 0) + 1
-    if (n && !readySplit) jianAdd()
     if (n) {
+      if (act.n === 3) jianAdd(1)
+      else if (act.n === 6) jianAdd(2)
       comboShow(act.n)
       if (COMBO_BONUS[act.n]) { comboCall(act.n); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null, act.light) }
     } else comboBreak()
-    // 天剑坠打完：点亮「剑分三光」派生窗口，接下一次普攻触发剑分三光
-    if (readySplit && n) {
+    // 天剑坠打完且剑意满：点亮「剑分三光」派生窗口，接下一次普攻触发剑分三光
+    if (act.n === 6 && WTYPE === 'sword' && n && jianFull()) {
       P.splitReady = JIAN_SPLIT_WIN
-      P.jyT = Math.max(P.jyT, JIAN_SPLIT_WIN)
       FX.push({ k: 'ring', x: P.x, y: P.y, r: 34 * S, c: 'rgba(255,210,94,', t: 0, life: 0.35 })
     }
     if (n) {
@@ -1556,20 +1546,21 @@ function createArena (opt) {
     }
     // 够不着就是打空（普攻只打身前，不再放远程拳劲）
   }
-  // 头顶「N 连」只显示真打中的；打空 / 断了清零
+  // 头顶「N 连」只显示真打中的；打空 / 断了清零（剑意常驻跨波次保留，不随断连清零）
   function comboShow (n) { P.shownCombo = n; P.shownT = 1.0; P.shownAt = total }
-  function comboBreak () { P.combo = 0; P.comboT = 0; P.shownCombo = 0; P.shownT = 0; jianReset() }
-  // ---------- 剑修：剑意 ----------
+  function comboBreak () { P.combo = 0; P.comboT = 0; P.shownCombo = 0; P.shownT = 0 }
+  // ---------- 剑修：剑意（常驻蓄能：剑旋+1、天剑坠+2、暴击+1、闪避+1，满 5 层待发）----------
   function jianFull () { return JIAN_ON && P.jy >= JIAN_MAX }
   function jianReset () { P.jy = 0; P.jyT = 0 }
-  function jianAdd () {
+  function jianAdd (delta) {
     if (!JIAN_ON) return
-    P.jyT = COMBO_WIN + 0.6
+    const addN = delta || 1
     if (P.jy >= JIAN_MAX) return
-    P.jy++
-    if (P.jy === JIAN_MAX) {
-      text(P.x, P.y - 70 * S, '剑意圆满', '#bfe8ff', 13)
-      FX.push({ k: 'ring', x: P.x, y: P.y, r: 30 * S, c: 'rgba(190,230,255,', t: 0, life: 0.35 })
+    const prev = P.jy
+    P.jy = Math.min(JIAN_MAX, P.jy + addN)
+    if (prev < JIAN_MAX && P.jy === JIAN_MAX) {
+      text(P.x, P.y - 70 * S, '剑意圆满', '#ffd25e', 13)
+      FX.push({ k: 'ring', x: P.x, y: P.y, r: 30 * S, c: 'rgba(255,210,94,', t: 0, life: 0.35 })
     }
   }
   // 剑分三光（天剑坠后的普攻派生）：分出青/金/紫三把一次性飞剑
@@ -1739,16 +1730,27 @@ function createArena (opt) {
       ctx.restore()
     }
   }
-  // 头顶的剑意：一排小菱形，亮几个就是几层
+  // 脚下圆弧剑意指示（与头顶「N 连」/ 喊招彻底分离）：亮几个就是几层，满 5 层泛金光；派生就绪时微闪
   function drawJian () {
     if (!JIAN_ON || P.hp <= 0) return
-    const y = P.y - 76 * S
+    const full = P.jy >= JIAN_MAX
+    const ready = P.splitReady > 0
+    const pulse = ready ? (0.7 + 0.3 * Math.sin(total * 14)) : 1
     for (let i = 0; i < JIAN_MAX; i++) {
-      const x = P.x + (i - (JIAN_MAX - 1) / 2) * 8 * S
+      const t = (i - (JIAN_MAX - 1) / 2) / ((JIAN_MAX - 1) / 2) // -1 .. +1
+      const x = P.x + t * 18 * S
+      const y = P.y + (11 - t * t * 3.5) * S
       const on = i < P.jy
       ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4)
-      ctx.fillStyle = on ? (P.jy >= JIAN_MAX ? 'rgba(255,240,170,0.95)' : 'rgba(170,225,255,0.95)') : 'rgba(30,40,60,0.55)'
-      ctx.fillRect(-2.4 * S, -2.4 * S, 4.8 * S, 4.8 * S)
+      ctx.globalAlpha = on ? pulse : 0.65
+      ctx.fillStyle = on ? (ready ? '#ffe999' : (full ? 'rgba(255,218,120,0.95)' : 'rgba(130,220,255,0.95)')) : 'rgba(20,30,48,0.65)'
+      const sz = (ready ? 2.8 : 2.3) * S
+      ctx.fillRect(-sz, -sz, sz * 2, sz * 2)
+      if (on) {
+        ctx.strokeStyle = full ? 'rgba(255,248,210,0.9)' : 'rgba(220,245,255,0.75)'
+        ctx.lineWidth = 0.8 * S
+        ctx.strokeRect(-sz, -sz, sz * 2, sz * 2)
+      }
       ctx.restore()
     }
   }
@@ -2155,7 +2157,6 @@ function createArena (opt) {
 
     if (phase === 'intro') { rigTick(dt); updateCam(dt, phaseT < 0.05); if (phaseT > (MJ || DUEL || DUMMY ? 2.4 : 3.2)) { if (MJ) startFloor(1); else if (DUEL) startDuel(); else if (DUMMY) startDummy(); else startWave(1) } return }
     if (ended) { updateFx(dt); rigTick(dt); return }
-    if (phase === 'choice') { if (bot && choice) botChoose(); updateFx(dt); P.act = null; rigTick(dt); return }
     if (bot) botThink()
 
     // 阶段推进
@@ -2646,9 +2647,7 @@ function createArena (opt) {
       spawnBatch(queue.shift())
       banner = { t1: '第 ' + ['一', '二', '三', '四', '五'][n - 1] + ' 层', t2: '清掉所有心魔', life: 2 }
     } else if (floorType === 'event') {
-      phase = 'choice'
-      choice = { kind: 'event', title: '奇遇', options: EVENTS.map(x => ({ k: x.k, n: x.n, d: x.d })) }
-      emitChoice()
+      triggerFloorEvent()
     } else if (floorType === 'elite') {
       phase = 'fight'
       queue = []
@@ -2675,35 +2674,15 @@ function createArena (opt) {
     E.push(boss)
   }
   function floorClear () {
-    if (floor >= 5) return
-    phase = 'choice'
-    const pool = UPGRADES.slice().sort(() => rnd() - 0.5).slice(0, 3)
-    choice = { kind: 'up', title: '顿悟 · 选一项', options: pool.map(x => ({ k: x.k, n: x.n, d: x.d })) }
-    emitChoice()
+    if (floor < 5) startFloor(floor + 1)
   }
-  function emitChoice () {
-    pushHud(true)
-    try { opt.onChoice && opt.onChoice(choice) } catch (e) {}
-  }
-  function mjChoose (i) {
-    if (phase !== 'choice' || !choice) return false
-    const o = choice.options[i]
-    if (!o) return false
-    const kind = choice.kind
-    choice = null
-    try { opt.onChoice && opt.onChoice(null) } catch (e) {}
-    if (kind === 'up') {
-      applyUp(o.k)
-      text(P.x, P.y - 50 * S, o.n, '#ffd66b', 15)
-      startFloor(floor + 1)
-      return true
-    }
-    // 奇遇
-    if (o.k === 'spring') {
+  function triggerFloorEvent () {
+    const event = ['spring', 'chest', 'trial'][Math.floor(rnd() * 3)]
+    if (event === 'spring') {
       P.hp = P.maxHp
       text(P.x, P.y - 50 * S, '灵泉：生命回满', '#8fd48a', 15)
       floorClear()
-    } else if (o.k === 'chest') {
+    } else if (event === 'chest') {
       chest = true
       loot += 10
       text(P.x, P.y - 50 * S, '古修遗府：灵石 +10', '#9ff0ff', 15)
@@ -2715,29 +2694,7 @@ function createArena (opt) {
       spawnBatch(4)
       banner = { t1: '心魔考验', t2: '20 秒内清掉全部心魔', life: 2 }
     }
-    return true
   }
-  function applyUp (k) {
-    if (k === 'atk') MOD.atk *= 1.15
-    else if (k === 'hp') { P.maxHp = Math.round(P.maxHp * 1.2); P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.2) }
-    else if (k === 'spd') P.spd *= 1.12
-    else if (k === 'cd') MOD.cd *= 0.85
-    else if (k === 'leech') MOD.leech += 0.05
-    else if (k === 'crit') MOD.crit += 0.15
-    else if (k === 'elem') MOD.elem += 0.15
-    else if (k === 'heal') P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.35)
-  }
-  function botChoose () {
-    if (!choice) return
-    if (choice.kind === 'event') return mjChoose(P.hp < P.maxHp * 0.6 ? 0 : 2)
-    const pref = ['hp', 'atk', 'heal', 'leech', 'cd', 'crit', 'elem', 'spd']
-    let best = 0
-    let bi = 99
-    choice.options.forEach((o, i) => { const r = pref.indexOf(o.k); if (r < bi) { bi = r; best = i } })
-    if (P.hp < P.maxHp * 0.4) { const h = choice.options.findIndex(o => o.k === 'heal'); if (h >= 0) best = h }
-    mjChoose(best)
-  }
-
   function mjTick (dt) {
     const alive = E.filter(e => !e.dead && !e.boss && e.kind !== 'node')
     if (phase === 'fight') {
@@ -2745,17 +2702,18 @@ function createArena (opt) {
       else if (!queue.length && !alive.length) floorClear()
     } else if (phase === 'trial') {
       trialT -= dt
-      if (queue.length && alive.length <= 1) spawnBatch(queue.shift())
       if (!queue.length && !alive.length) {
         doubled = true
-        banner = { t1: '考验通过', t2: '本次秘境奖励翻倍', life: 2 }
         floorClear()
+        banner.t2 = '考验通过，本次秘境奖励翻倍'
       } else if (trialT <= 0) {
         for (const e of alive) { e.dead = true; FX.push({ k: 'ring', x: e.x, y: e.y, r: e.size * 0.5, c: 'rgba(160,140,220,', t: 0, life: 0.4 }) }
         queue = []
         P.hp = Math.max(1, Math.round(P.hp * 0.5))
-        banner = { t1: '考验失败', t2: '心魔反噬，气血减半', life: 2 }
         floorClear()
+        banner.t2 = '考验失败，心魔反噬，气血减半'
+      } else if (queue.length && alive.length <= 1) {
+        spawnBatch(queue.shift())
       }
     }
     // 灵石：自己捡；馋鬼会抢
@@ -5217,7 +5175,6 @@ function createArena (opt) {
       if (phase === 'fight') waveText = '第 ' + floor + ' / 5 层 · ' + (floorType === 'elite' ? '精英' : '剩 ' + left + ' 只')
       else if (phase === 'trial') waveText = '心魔考验 · ' + Math.max(0, Math.ceil(trialT)) + ' 秒 · 剩 ' + left + ' 只'
       else if (phase === 'boss') waveText = '第 5 / 5 层 · 首领' + (boss && boss.shielded ? ' · 护体中：击碎阵眼' : '')
-      else if (phase === 'choice') waveText = '第 ' + floor + ' / 5 层'
     }
     try {
       opt.onHud({
@@ -5314,8 +5271,6 @@ function createArena (opt) {
       if (cmd === 'sw') return SW.mode + (SW.tgt ? ':' + Math.round(dist(P, SW.tgt) / S) : '')
       return { floor, phase, boss: boss && { hp: boss.hp, shielded: !!boss.shielded, ai: boss.ai && boss.ai.mode, jump: boss.ai && boss.ai.jump && boss.ai.jump.ph }, elites: E.filter(o => o.elite && !o.dead).map(o => o.ai && o.ai.mode) }
     },
-    // 秘境：顿悟 / 奇遇三选一
-    choose (i) { return mjChoose(i) },
     // 自测用：同步推进 sec 秒游戏时间并画一帧（开发者工具窗口在后台时 rAF 会被节流）
     step (sec) {
       const n = Math.max(1, Math.round((sec || 0) * 60))
@@ -5331,4 +5286,4 @@ function createArena (opt) {
   }
 }
 
-module.exports = { createArena, SPELL_DEF, UPGRADES, sceneImages }
+module.exports = { createArena, SPELL_DEF, sceneImages }
