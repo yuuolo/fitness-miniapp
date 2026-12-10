@@ -218,11 +218,11 @@ const SPELL_DEF = {
 }
 // ---- 二期流派（设定见草案「文字修仙玩法方案」；规则 2026-12-08 定）----
 // 剑修：装备剑时，普攻每次打中叠 1 层剑意（一下打中几个都只算 1 层），御剑术法术不叠；连招断了清零。
-//   满 JIAN_MAX 层后，第 6 连「天剑坠」打下去的那一下触发「剑分三光」：剑分体成青/金/紫三把飞剑持续 10 秒，然后清零。坟前悟过剑意（jianyi）开局自带 1 层。
+//   满 JIAN_MAX 层后，第 6 连「天剑坠」落地后点亮「剑分三光」派生窗口；随后再按普攻触发「剑分三光」：
+//   分出青/金/紫三把彩色飞剑，先向外飞散、再回旋一圈，随后刺向附近目标并消失。坟前悟过剑意（jianyi）开局自带 1 层。
 const JIAN_MAX = 5
-const JIAN_SPLIT_DMG = 0.5   // 每柄分剑单次斩击的伤害倍率
-const JIAN_SPLIT_DUR = 10    // 剑分三光持续 10 秒
-const JIAN_SPLIT_CD = 0.65   // 每柄分剑攻击间隔（秒）
+const JIAN_SPLIT_DMG = 0.95  // 每柄三光飞剑突刺的伤害倍率
+const JIAN_SPLIT_WIN = 3.0   // 天剑坠后接普攻触发剑分三光的派生窗口（秒）
 // 阵修：「布阵」键在脚下落阵眼，持续到这一场结束；数量按境界（服务端 zhenMax：筑基 1、金丹 2、元婴 3）。
 //   阵内：布阵的一方每秒回 1% 生命，对方减速 30%。对方站在阵眼上会把它踩碎（小怪每秒磨掉 10%，首领 / 分身 / 你 25%），
 //   对方的弹道打到阵眼也算。首领护体时的阵眼（kind: 'node'，蓝色）是另一回事，不受影响。
@@ -311,7 +311,7 @@ function createArena (opt) {
   const SWORD_LIGHT = { cyan: '#46e6db', gold: '#ffd25e', violet: '#bc83ff' }
   const SWORD_LIGHT_RGB = { '#46e6db': '70,230,219', '#ffd25e': '255,210,94', '#bc83ff': '188,131,255' }
   const swordLights = [SWORD_LIGHT.cyan, SWORD_LIGHT.gold, SWORD_LIGHT.violet]   // 不用 Object.values：编译成 ES5 时要的 babel helper 包里可能没有
-  const SPLIT_SW = []  // 剑分三光：青/金/紫三把分体飞剑，持续 10 秒
+  const SPLIT_SW = []  // 剑分三光：青/金/紫三把一次性飞剑（外飞 → 回旋 → 刺向目标后消失）
   function rollSwordLight () { return swordLights[Math.floor(rnd() * swordLights.length)] }
   // 剑影：剑图染成剑光色的剪影（按颜色缓存）；做不了离屏画布时返回 null，退回剑身一圈光晕
   const SWORD_SHADOW = {}
@@ -1095,6 +1095,7 @@ function createArena (opt) {
     if (P.comboT > 0) { P.comboT -= dt; if (P.comboT <= 0) { P.combo = 0; jianReset() } }
     if (P.hand && !(P.act && P.act.kind === 'atk') && !(P.comboT > 0)) handOff()
     if (P.jyT > 0 && P.jyT < 1e8) { P.jyT -= dt; if (P.jyT <= 0) jianReset() }
+    if (P.splitReady > 0) { P.splitReady -= dt; if (P.splitReady <= 0) P.splitReady = 0 }
     if (P.shownT > 0) { P.shownT -= dt; if (P.shownT <= 0) P.shownCombo = 0 }
     if (P.shout) P.shout.t += dt
     if (P.emote) P.emote.t += dt
@@ -1118,15 +1119,33 @@ function createArena (opt) {
     P.chase = null
     const free = !P.act || P.act.kind === 'hurt' || (P.act.kind === 'cast' && P.act.t > 0.18)
     if (free && (P.atkBuf > 0 || atkHeld) && canAct()) {
-      const e = hitTarget()
-      if (e) startHit(e)
-      else {
-        const far = nearestEnemy(320 * S)
-        if (far) {
-          P.chase = far
-          if (flyOn() && P.atkBuf > 0 && !(P.rangeTipT > 0)) { P.rangeTipT = 1.5; text(P.x, P.y - 62 * S, '超出御剑距离', '#bfe8ff', 12) }
-        }
+      // 天剑坠后的派生窗口：再点普攻立刻触发「剑分三光」
+      if (P.splitReady > 0 && JIAN_ON) {
+        P.splitReady = 0
         P.atkBuf = 0
+        P.combo = 0
+        P.comboT = 0
+        const near = nearestEnemy(320 * S, flyOn())
+        if (near) {
+          P.dir = dirOf(near.x - P.x, near.y - P.y)
+          P.face = DIR_VEC[P.dir][0] < -0.1 ? -1 : (DIR_VEC[P.dir][0] > 0.1 ? 1 : P.face)
+        }
+        P.act = { kind: 'cast', t: 0, dur: 0.24 }
+        if (P.rig) P.rig.play('cast', { dur: 0.24, restart: true })
+        const sx = flyNow() && SW.init ? SW.x : P.x + DIR_VEC[P.dir][0] * 14 * S
+        const sy = flyNow() && SW.init ? SW.y : P.y - 26 * S + DIR_VEC[P.dir][1] * 8 * S
+        jianSplit(sx, sy, near)
+      } else {
+        const e = hitTarget()
+        if (e) startHit(e)
+        else {
+          const far = nearestEnemy(320 * S)
+          if (far) {
+            P.chase = far
+            if (flyOn() && P.atkBuf > 0 && !(P.rangeTipT > 0)) { P.rangeTipT = 1.5; text(P.x, P.y - 62 * S, '超出御剑距离', '#bfe8ff', 12) }
+          }
+          P.atkBuf = 0
+        }
       }
     }
     if (P.rangeTipT > 0) P.rangeTipT -= dt
@@ -1295,8 +1314,8 @@ function createArena (opt) {
     const color = cut.i === 2 ? '#ffb347' : '#ffe08a'
     const big = cut.i === 2
     const T = swCenter(e)
-    const split = cut.n === 6 && jianFull()
-    cut.light = split ? cut.light || rollSwordLight() : null
+    const readySplit = cut.n === 6 && jianFull()
+    cut.light = readySplit ? cut.light || rollSwordLight() : null
     let n = 0
     for (const o of E) {
       if (o.dead) continue
@@ -1305,13 +1324,17 @@ function createArena (opt) {
       impact(o, cut.u.x, cut.u.y, H.kb, big)
       n++
     }
-    if (n && !split) jianAdd()
+    if (n && !readySplit) jianAdd()
     if (n) {
       comboShow(cut.n)
-      if (cut.k) { if (!split) comboCall(cut.n); comboBurst(cut.n, e.x, e.y, cut.e, cut.light) }
+      if (cut.k) { comboCall(cut.n); comboBurst(cut.n, e.x, e.y, cut.e, cut.light) }
     }
-    // 天剑坠打下去的那一下才触发剑分三光：从落点分体成青/金/紫三把剑持续 10 秒
-    if (split) jianSplit(T.x, T.y, e)
+    // 天剑坠打完：点亮「剑分三光」派生窗口，接下一次普攻触发剑分三光
+    if (readySplit) {
+      P.splitReady = JIAN_SPLIT_WIN
+      P.jyT = Math.max(P.jyT, JIAN_SPLIT_WIN)
+      FX.push({ k: 'ring', x: P.x, y: P.y, r: 34 * S, c: 'rgba(255,210,94,', t: 0, life: 0.35 })
+    }
     // 剑光：不再贴白色剑锋图，剑走过的路径本身留一道剑弧（swTick 记、drawSword 画）
     if (n) {
       hitStop = Math.max(hitStop, H.stop)
@@ -1490,11 +1513,11 @@ function createArena (opt) {
     }
     sfx(WTYPE === 'fist' ? 'whoosh' : 'swing')
     if (act.i < 2 && rnd() < 0.35) sfx('vox:atk')
-    // 剑修满剑意时，仅在第 6 连「天剑坠」打下去的那一下触发剑分三光
-    const split = act.n === 6 && WTYPE === 'sword' && jianFull()
-    act.light = split ? act.light || rollSwordLight() : null
-    // 剑的第三段：真剑脱手飞出（同一把剑的样子），穿透沿途的敌人（天剑坠触发分剑时改由三光剑出击）
-    if (!split && H.qi && !act.hand) { B.push({ x: fx, y: fy, vx: ux * 330 * S, vy: uy * 330 * S, r: 8 * S, dmg: P.atk * H.qi, mine: true, life: 0.4, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: true, hit: [] }); sfx('sword_fly') }
+    // 剑修满剑意时，第 6 连「天剑坠」落地后点亮「剑分三光」派生窗口（由下一次普攻触发）
+    const readySplit = act.n === 6 && WTYPE === 'sword' && jianFull()
+    act.light = readySplit ? act.light || rollSwordLight() : null
+    // 剑的第三段：真剑脱手飞出（同一把剑的样子），穿透沿途的敌人
+    if (H.qi && !act.hand) { B.push({ x: fx, y: fy, vx: ux * 330 * S, vy: uy * 330 * S, r: 8 * S, dmg: P.atk * H.qi, mine: true, life: 0.4, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: true, hit: [] }); sfx('sword_fly') }
     // 近身：扇形里的都打到
     let n = 0
     for (const o of E) {
@@ -1515,13 +1538,17 @@ function createArena (opt) {
     }
     stats2.swings = (stats2.swings || 0) + 1
     if (!n) stats2.whiffs = (stats2.whiffs || 0) + 1
-    if (n && !split) jianAdd()
+    if (n && !readySplit) jianAdd()
     if (n) {
       comboShow(act.n)
-      if (COMBO_BONUS[act.n]) { if (!split) comboCall(act.n); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null, act.light) }
+      if (COMBO_BONUS[act.n]) { comboCall(act.n); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null, act.light) }
     } else comboBreak()
-    // 天剑坠打下去的那一下才触发剑分三光：从落点分体成青/金/紫三把剑持续 10 秒
-    if (split && n) jianSplit(P.x + ux * 28 * S, P.y - 24 * S + uy * 20 * S, e)
+    // 天剑坠打完：点亮「剑分三光」派生窗口，接下一次普攻触发剑分三光
+    if (readySplit && n) {
+      P.splitReady = JIAN_SPLIT_WIN
+      P.jyT = Math.max(P.jyT, JIAN_SPLIT_WIN)
+      FX.push({ k: 'ring', x: P.x, y: P.y, r: 34 * S, c: 'rgba(255,210,94,', t: 0, life: 0.35 })
+    }
     if (n) {
       hitStop = Math.max(hitStop, H.stop)
       if (act.i === 2) shake = Math.max(shake, 0.14)
@@ -1545,186 +1572,146 @@ function createArena (opt) {
       FX.push({ k: 'ring', x: P.x, y: P.y, r: 30 * S, c: 'rgba(190,230,255,', t: 0, life: 0.35 })
     }
   }
-  // 天剑坠·剑分三光：从天剑坠落点 (x, y) 分体成青/金/紫三把剑，持续 10 秒
-  // 无怪飞回人物背后待命；有单怪 3 把一起打；有多个怪 3 把分开各打各的
-  function splitHome (i) {
-    const face = P.face || 1
-    const spread = (i - 1) * 11 * S
-    return {
-      x: P.x - face * 14 * S + spread,
-      y: P.y - 38 * S - (i === 1 ? 6 * S : 0) + Math.sin(total * 3.5 + i * 2.1) * 2.5 * S,
-      ang: -Math.PI / 2 + (i - 1) * 0.28 + face * 0.14
-    }
-  }
+  // 剑分三光（天剑坠后的普攻派生）：分出青/金/紫三把一次性飞剑
+  // 三阶段：out（往外飞散）→ loop（回旋一圈）→ pierce（高速刺向附近目标后消失）
   function jianSplit (x, y, main) {
-    SPLIT_SW.length = 0
+    const base = main ? Math.atan2(main.y - y, main.x - x) : Math.atan2(DIR_VEC[P.dir][1], DIR_VEC[P.dir][0])
+    const pool = E.filter(o => !o.dead && o.hp > 0 && !o.shielded && swordTargetInView(o)).sort((a, b) => dist(P, a) - dist(P, b))
+    if (main && !main.dead && pool.indexOf(main) > 0) { pool.splice(pool.indexOf(main), 1); pool.unshift(main) }
     for (let i = 0; i < 3; i++) {
-      const a = -Math.PI / 2 + (i - 1) * 2.1
+      // 往外散开的三个方向（左斜、中后上、右斜），并错开一点回旋方向
+      const outAng = base + (i === 0 ? -1.25 : (i === 1 ? Math.PI : 1.25))
+      const spinDir = i === 0 ? 1 : (i === 2 ? -1 : (rnd() < 0.5 ? 1 : -1))
       SPLIT_SW.push({
         i,
         light: swordLights[i],
         x, y,
-        ang: a,
-        vx: Math.cos(a) * 190 * S,
-        vy: Math.sin(a) * 140 * S - 40 * S,
-        burstT: 0.18,
-        life: JIAN_SPLIT_DUR,
-        mode: 'burst',  // burst / fly / orbit / strike / back / hover
-        tgt: main && !main.dead && !main.shielded ? main : null,
-        cd: 0.14 + i * 0.14,
-        cut: null,
+        ang: outAng,
+        vx: Math.cos(outAng) * 320 * S,
+        vy: Math.sin(outAng) * 260 * S,
+        phase: 'out',   // out → loop → pierce → fade
+        t: 0,
+        spinDir,
+        loopCx: 0, loopCy: 0, loopA0: 0, loopR: 22 * S,
+        tgt: pool[i] || pool[0] || null,
+        baseAng: base + (i - 1) * 0.16,
+        hit: false,
+        fadeT: 0.16,
+        pierceT: 0.45,
         trail: []
       })
     }
     P.jy = 0
     P.jyT = 0
-    shout('天剑坠·剑分三光', SWORD_LIGHT.gold, true)
+    P.splitReady = 0
+    shout('剑分三光！', '#bfe8ff', true)
     P.shout.split = true
-    FX.push({ k: 'ring', x, y, r: 44 * S, c: 'rgba(255,210,94,', t: 0, life: 0.42 })
+    FX.push({ k: 'ring', x, y, r: 40 * S, c: 'rgba(190,230,255,', t: 0, life: 0.38 })
     sfx('sword_split')
-    sfx('vox:tianjian')
+    sfx('vox:split')
     stats2.splits = (stats2.splits || 0) + 1
   }
   function tickSplitSwords (dt) {
     if (!SPLIT_SW.length) return
-    const pool = E.filter(o => !o.dead && o.hp > 0 && !o.shielded && swordTargetInView(o)).sort((a, b) => dist(P, a) - dist(P, b))
-    // 分配目标：无怪→null（回背后）；单怪→3把同打；多怪→尽量每把锁不同怪
-    const assigned = []
+    const elem = DUEL ? P.elem : ''
     for (let idx = SPLIT_SW.length - 1; idx >= 0; idx--) {
       const s = SPLIT_SW[idx]
-      s.life -= dt
-      if (s.life <= 0) { SPLIT_SW.splice(idx, 1); continue }
-      if (s.cd > 0) s.cd -= dt
-    }
-    if (!SPLIT_SW.length) return
-    if (pool.length === 0) {
-      for (const s of SPLIT_SW) {
-        s.tgt = null; s.cut = null
-        if (s.mode !== 'burst' && s.mode !== 'hover') s.mode = 'back'
-      }
-    } else if (pool.length === 1) {
-      for (const s of SPLIT_SW) {
-        s.tgt = pool[0]
-        if (s.mode === 'back' || s.mode === 'hover') s.mode = 'fly'
-      }
-    } else {
-      // 多怪：先保留不冲突的活目标，再把空缺或重复的剑分给其它怪
-      for (const s of SPLIT_SW) {
-        if (s.tgt && pool.indexOf(s.tgt) >= 0 && assigned.indexOf(s.tgt) < 0) assigned.push(s.tgt)
-        else if (s.mode !== 'strike') s.tgt = null
-      }
-      for (const s of SPLIT_SW) {
-        if (!s.tgt || pool.indexOf(s.tgt) < 0) {
-          let pick = null
-          for (const o of pool) { if (assigned.indexOf(o) < 0) { pick = o; break } }
-          if (!pick) pick = pool[s.i % pool.length]
-          s.tgt = pick
-          if (assigned.indexOf(pick) < 0) assigned.push(pick)
-        }
-        if (s.mode === 'back' || s.mode === 'hover') s.mode = 'fly'
-      }
-    }
-    const elem = DUEL ? P.elem : ''
-    for (const s of SPLIT_SW) {
       const x0 = s.x
       const y0 = s.y
-      const goTo = (tx, ty, spd) => {
-        const d = Math.hypot(tx - s.x, ty - s.y)
-        const step = spd * S * dt
-        if (d <= step) { s.x = tx; s.y = ty; return true }
-        s.x += (tx - s.x) / d * step
-        s.y += (ty - s.y) / d * step
-        s.ang = Math.atan2(ty - y0, tx - x0)
-        return false
-      }
-      if (s.mode === 'burst') {
-        s.burstT -= dt
+      s.t += dt
+      if (s.phase === 'out') {
+        // 往外飞 0.22 秒，逐渐减速
         s.x += s.vx * dt
         s.y += s.vy * dt
-        s.vx *= Math.pow(0.08, dt)
-        s.vy *= Math.pow(0.08, dt)
-        if (s.burstT <= 0) s.mode = s.tgt ? 'fly' : 'back'
-      } else if (s.mode === 'hover') {
-        const h = splitHome(s.i)
-        const k = 1 - Math.exp(-dt * 10)
-        s.x += (h.x - s.x) * k
-        s.y += (h.y - s.y) * k
-        s.ang += (h.ang - s.ang) * k
-      } else if (s.mode === 'back') {
-        const h = splitHome(s.i)
-        if (goTo(h.x, h.y, 640)) s.mode = 'hover'
-      } else if (s.mode === 'fly') {
-        const o = s.tgt
-        if (!o || o.dead) { s.mode = 'back'; s.tgt = null } else {
-          const T = swCenter(o)
-          const oa = total * 2.8 + s.i * Math.PI * 2 / 3
-          const rx = (22 + s.i * 3) * S
-          const tx = T.x + Math.cos(oa) * rx
-          const ty = T.y + Math.sin(oa) * rx * 0.72
-          if (goTo(tx, ty, 760) || Math.hypot(T.x - s.x, T.y - s.y) < 34 * S + o.r) s.mode = 'orbit'
+        s.vx *= Math.pow(0.18, dt)
+        s.vy *= Math.pow(0.18, dt)
+        s.ang = Math.atan2(s.vy, s.vx)
+        if (s.t >= 0.22) {
+          s.phase = 'loop'
+          s.t = 0
+          // 在外端顺着切线定圆心，准备回旋一圈
+          const perp = s.ang + s.spinDir * Math.PI / 2
+          s.loopCx = s.x + Math.cos(perp) * s.loopR
+          s.loopCy = s.y + Math.sin(perp) * s.loopR * 0.78
+          s.loopA0 = perp + Math.PI
         }
-      } else if (s.mode === 'orbit') {
-        const o = s.tgt
-        if (!o || o.dead) { s.mode = 'back'; s.tgt = null } else {
-          const T = swCenter(o)
-          const oa = total * 3.4 + s.i * Math.PI * 2 / 3
-          const rx = (22 + s.i * 3) * S
-          const tx = T.x + Math.cos(oa) * rx
-          const ty = T.y + Math.sin(oa) * rx * 0.72
-          const k = 1 - Math.exp(-dt * 14)
-          s.x += (tx - s.x) * k
-          s.y += (ty - s.y) * k
-          s.ang = Math.atan2(T.y - s.y, T.x - s.x)
-          if (s.cd <= 0) {
-            const side = s.x < T.x ? 1 : -1
-            s.mode = 'strike'
-            s.cut = { t: 0, dur: 0.2, hit: false, side, a0: Math.atan2(s.y - T.y, s.x - T.x) }
+      } else if (s.phase === 'loop') {
+        // 回旋 0.26 秒（绕弧约 240°）
+        const dur = 0.26
+        const p = Math.min(1, s.t / dur)
+        const a = s.loopA0 + s.spinDir * p * 4.2
+        s.x = s.loopCx + Math.cos(a) * s.loopR
+        s.y = s.loopCy + Math.sin(a) * s.loopR * 0.78
+        s.ang = a + s.spinDir * Math.PI / 2
+        if (p >= 1) {
+          // 回旋完毕，重新校验附近活目标（多怪尽量错开，单怪合击）
+          const pool = E.filter(o => !o.dead && o.hp > 0 && !o.shielded && swordTargetInView(o)).sort((a2, b2) => dist(P, a2) - dist(P, b2))
+          if (!s.tgt || s.tgt.dead || s.tgt.shielded || pool.indexOf(s.tgt) < 0) {
+            s.tgt = pool[s.i % Math.max(1, pool.length)] || null
           }
+          const dirA = s.tgt ? Math.atan2((s.tgt.y - s.tgt.size * 0.35) - s.y, s.tgt.x - s.x) : s.baseAng
+          s.ang = dirA
+          s.vx = Math.cos(dirA) * 760 * S
+          s.vy = Math.sin(dirA) * 760 * S
+          s.phase = 'pierce'
+          s.t = 0
+          sfx('sword_fly')
         }
-      } else if (s.mode === 'strike' && s.cut) {
-        const o = s.tgt
-        const c = s.cut
-        if (!o || o.dead) { s.cut = null; s.mode = 'back'; s.tgt = null } else {
-          c.t += dt
-          const p = Math.min(1, c.t / c.dur)
-          const T = swCenter(o)
-          const r = (20 + Math.sin(p * Math.PI) * 8) * S
-          const a = c.a0 + c.side * p * 2.6
-          s.x = T.x + Math.cos(a) * r
-          s.y = T.y + Math.sin(a) * r * 0.75
-          s.ang = a + c.side * Math.PI / 2
-          if (!c.hit && p >= 0.5) {
-            c.hit = true
+      } else if (s.phase === 'pierce') {
+        // 高速刺向目标，轻微追踪确保命中
+        if (s.tgt && !s.tgt.dead && !s.tgt.shielded) {
+          const tx = s.tgt.x
+          const ty = s.tgt.y - s.tgt.size * 0.35
+          const dx = tx - s.x
+          const dy = ty - s.y
+          const d = Math.hypot(dx, dy) || 1
+          s.vx = dx / d * 780 * S
+          s.vy = dy / d * 780 * S
+          s.ang = Math.atan2(s.vy, s.vx)
+        }
+        s.x += s.vx * dt
+        s.y += s.vy * dt
+        // 命中判定（优先刺中锁定目标或路径上的附近怪）
+        for (const o of E) {
+          if (o.dead || o.shielded) continue
+          if (s.tgt && !s.tgt.dead && o !== s.tgt && Math.hypot(o.x - s.x, (o.y - o.size * 0.35) - s.y) > o.r + 8 * S) continue
+          if (Math.hypot(o.x - s.x, (o.y - o.size * 0.35) - s.y) <= o.r + 16 * S) {
             const dmg = P.atk * JIAN_SPLIT_DMG * (flyNow() ? FLY_K : 1)
             hurtEnemy(o, dmg, s.light, elem, true, false, s.light)
-            const ux = Math.cos(s.ang), uy = Math.sin(s.ang)
-            impact(o, ux, uy, 6, false)
-            sfx('slice')
+            impact(o, Math.cos(s.ang), Math.sin(s.ang), 12, true)
+            const rgb = SWORD_LIGHT_RGB[s.light] || '190,230,255'
+            FX.push({ k: 'ring', x: s.x, y: s.y, r: 24 * S, c: 'rgba(' + rgb + ',', t: 0, life: 0.25 })
+            sfx('slice_big')
+            s.hit = true
+            s.phase = 'fade'
+            s.t = 0
+            break
           }
-          if (p >= 1) { s.cut = null; s.cd = JIAN_SPLIT_CD; s.mode = o.dead ? 'back' : 'orbit' }
         }
+        if (!s.hit && s.t >= s.pierceT) { s.phase = 'fade'; s.t = 0 }
+      } else if (s.phase === 'fade') {
+        // 刺穿后滑行极短一截并消散
+        s.x += s.vx * 0.25 * dt
+        s.y += s.vy * 0.25 * dt
+        if (s.t >= s.fadeT) { SPLIT_SW.splice(idx, 1); continue }
       }
-      const moving = Math.hypot(s.x - x0, s.y - y0) > 40 * S * dt
-      if (moving) s.trail.unshift({ x: s.x, y: s.y, ang: s.ang })
-      else if (s.trail.length) s.trail.pop()
-      if (s.trail.length > 6) s.trail.length = 6
+      if (Math.hypot(s.x - x0, s.y - y0) > 20 * S * dt) s.trail.unshift({ x: s.x, y: s.y, ang: s.ang })
+      if (s.trail.length > 7) s.trail.length = 7
     }
   }
-  function drawSplitSwords (behindOnly) {
+  function drawSplitSwords () {
     if (!SPLIT_SW.length) return
     const FW = RIGS.player && RIGS.player.weapon
-    const wk = FW && FW.img ? rigK(RIGS.player) * (FW.scale || 1) * 1.05 : 0
+    const wk = FW && FW.img ? rigK(RIGS.player) * (FW.scale || 1) * 1.12 : 0
     for (const s of SPLIT_SW) {
-      const isBehind = s.mode === 'hover'
-      if (behindOnly ? !isBehind : isBehind) continue
-      const fade = Math.min(1, s.life / 0.6)
+      const fade = s.phase === 'fade' ? Math.max(0, 1 - s.t / s.fadeT) : 1
       const SH = swordShadow(s.light)
       const rgb = SWORD_LIGHT_RGB[s.light] || '190,230,255'
       // 拖尾剑影（对应青/金/紫色）
       for (let t = s.trail.length - 1; t >= 1; t--) {
         const tr = s.trail[t]
         ctx.save(); ctx.translate(tr.x, tr.y); ctx.rotate(tr.ang)
-        ctx.globalAlpha = fade * (0.62 - t * 0.09)
+        ctx.globalAlpha = fade * (0.72 - t * 0.09)
         if (SH && wk) {
           try { ctx.drawImage(SH, -FW.w * wk / 2, -FW.h * wk / 2, FW.w * wk, FW.h * wk) } catch (er) {}
         } else {
@@ -1734,7 +1721,7 @@ function createArena (opt) {
         ctx.restore()
       }
       // 剑身灵光
-      glow(s.x, s.y, 19 * S, rgb, (isBehind ? 0.22 : 0.32) * fade)
+      glow(s.x, s.y, 20 * S, rgb, 0.34 * fade)
       // 彩色剑体：先画满色剪影，再轻叠原剑纹理保留细节
       ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.ang)
       ctx.globalAlpha = fade
@@ -4214,7 +4201,7 @@ function createArena (opt) {
       else if (!o.dead) drawEnemy(o)
     }
     drawSword()
-    drawSplitSwords(false)
+    drawSplitSwords()
     drawJian()
     drawCombo()
     drawShout()
@@ -4869,7 +4856,6 @@ function createArena (opt) {
     if (P.shield > 0 && !drawFx('shield', P.x, P.y + 2 * S, total, { alpha: 0.85 })) ellipse(P.x, P.y - h * 0.45, w * 0.95, h * 0.7, 'rgba(126,200,255,0.14)', 'rgba(126,200,255,0.8)', 1.5)
     if (P.guardT > 0 && !drawFx('guard', P.x, P.y + 2 * S, total, { scale: 0.85 })) ellipse(P.x, P.y - h * 0.45, w * 0.85, h * 0.62, 'rgba(255,214,107,0.16)', 'rgba(255,214,107,0.85)', 2)
     if (P.healT > 0) healGlow(P.x, P.y, h)
-    drawSplitSwords(true)
     if (P.swordsT > 0) {
       for (let i = 0; i < 3; i++) {
         const a = total * 3 + i * Math.PI * 2 / 3
