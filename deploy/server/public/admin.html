@@ -151,6 +151,57 @@
   .cf-text { font-size: 14px; white-space: pre-wrap; word-break: break-word; margin-bottom: 18px; }
   .cf-actions { display: flex; gap: 10px; justify-content: flex-end; }
   .cf-actions .primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+  /* ===== 顶部分类导航 & 炼体宗/测试账号专用样式 ===== */
+  .cat-tabs {
+    display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px;
+    padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    position: sticky; top: 8px; z-index: 20;
+  }
+  .cat-tab {
+    padding: 8px 16px; border-radius: 8px; border: 1px solid transparent;
+    background: transparent; color: var(--muted); font-size: 14px; font-weight: 500; cursor: pointer;
+  }
+  .cat-tab:hover { color: var(--text); background: var(--panel-2); }
+  .cat-tab.on {
+    color: #fff; background: var(--accent-dim); border-color: var(--accent);
+  }
+  .cat-panel { display: none; }
+  .cat-panel.on { display: block; }
+  .sub-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .sub-tab {
+    padding: 6px 14px; border-radius: 20px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--muted); font-size: 13px; cursor: pointer;
+  }
+  .sub-tab.on { border-color: var(--accent); color: #ffb59b; background: rgba(233,96,58,.14); }
+  .param-group { margin: 14px 0 6px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .param-group:first-child { margin-top: 4px; padding-top: 0; border-top: 0; }
+  .param-group h3 { font-size: 14px; margin: 0 0 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
+  .param-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
+  }
+  .param-item span { font-size: 12px; color: var(--text); line-height: 1.3; }
+  .param-item input { width: 82px; padding: 5px 7px; text-align: center; font-size: 13px; flex: none; }
+  .ta-item {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; margin-bottom: 10px;
+  }
+  .ta-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .ta-meta { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.6; }
+  .ta-snap {
+    font-size: 12px; color: #b7c4d0; background: rgba(255,255,255,.03);
+    border: 1px dashed var(--line); border-radius: 6px; padding: 6px 10px; margin-top: 8px;
+  }
+  .ta-tune {
+    margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line);
+    display: none;
+  }
+  .ta-tune.open { display: block; }
+  .ta-tune-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .ta-tune-grid label { font-size: 12px; margin-bottom: 3px; }
+  .ta-tune-grid input, .ta-tune-grid select { padding: 6px 8px; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -173,6 +224,17 @@
 
   <!-- 主体 -->
   <div id="main" class="hidden">
+
+    <!-- 顶部分类导航 -->
+    <div class="cat-tabs" id="catTabs">
+      <button type="button" class="cat-tab on" data-cat="xiu">炼体宗管理</button>
+      <button type="button" class="cat-tab" data-cat="test">测试账号管理</button>
+      <button type="button" class="cat-tab" data-cat="sys">系统概览与存储</button>
+      <button type="button" class="cat-tab" data-cat="biz">业务与运营配置</button>
+    </div>
+
+    <!-- ============ 分类：系统概览与存储 ============ -->
+    <div class="cat-panel" id="cat-sys">
 
     <div class="card">
       <h2>系统状态 <span class="tag" id="uptimeTag"></span></h2>
@@ -293,6 +355,105 @@
     </div>
 
     <div class="card">
+      <h2>说明</h2>
+      <div class="kv"><span class="k">管理密码</span><span class="v">服务器 /opt/gym/.env 的 ADMIN_PASSWORD</span></div>
+      <div class="kv"><span class="k">配置加密</span><span class="v">云存储密钥用 AES-256-GCM 加密后存库（密钥来自 CONFIG_SECRET）</span></div>
+      <div class="kv"><span class="k">备份</span><span class="v">每天北京时间 04:17 自动备份到 /opt/gym/backups</span></div>
+      <div class="kv"><span class="k">日志</span><span class="v">ssh gym 'cd /opt/gym &amp;&amp; docker compose logs -f server'</span></div>
+      <div class="kv"><span class="k">测试环境</span><span class="v">/test-api/admin 管理的是测试库，与正式库的配置互不影响</span></div>
+      <div class="kv"><span class="k">炼体宗素材</span><span class="v">境界立绘、场景、法宝图标放在服务器 /xiu/ 下（public/xiu），换图不用发小程序</span></div>
+      <div class="kv"><span class="k">已下线</span><span class="v">旧肉鸽小游戏「炼体者」（含合作房间、成就、周赛、闯关赛）已在 2.0 下线，代码在仓库 archive/game-roguelike，历史数据表保留</span></div>
+    </div>
+
+    </div><!-- /cat-sys -->
+
+    <!-- ============ 分类：炼体宗管理 ============ -->
+    <div class="cat-panel on" id="cat-xiu">
+
+    <div class="sub-tabs" id="xiuSubTabs">
+      <button type="button" class="sub-tab on" data-xsub="combat">技能与战斗参数</button>
+      <button type="button" class="sub-tab" data-xsub="rules">修炼与境界参数</button>
+      <button type="button" class="sub-tab" data-xsub="catalog">线上玩法内容速览</button>
+    </div>
+
+    <div class="card" id="xiuCombatCard">
+      <h2>炼体宗 · 技能与战斗参数 <span class="tag">法术冷却 · 倍率 · 蓄力 · 缩地成寸 · 回春 · 连招 · 流派 · 首领</span></h2>
+      <div class="hint" style="margin-bottom:10px">
+        包含所有主动法术、身法「缩地成寸」、满级火弹术/玄冰锥蓄力、回春术、普攻连招、剑修/阵修流派、首领技能倍率、五行克制与各境界基础属性。
+        保存后 5 秒内生效，<strong>下一场战斗立即应用新参数</strong>，不需要重算修为，也不需要重新发版。
+      </div>
+      <div id="xiuCombatFields"></div>
+      <div class="actions" style="margin-top:16px">
+        <button class="primary" id="xiuCombatSaveBtn">保存技能与战斗参数</button>
+        <button id="xiuCombatDefaultBtn">填入默认值</button>
+        <button id="xiuCombatReloadBtn">刷新</button>
+      </div>
+      <div class="msg" id="xiuCombatMsg"></div>
+      <div class="hint" style="margin-top:8px" id="xiuCombatUpdated"></div>
+    </div>
+
+    <div class="card hidden" id="xiuCard">
+      <h2>炼体宗 · 修炼与境界参数 <span class="tag">修为 · 闭关 · 渡劫 · 秘境 · 斗法台 · 境界门槛</span></h2>
+      <div class="hint" style="margin-bottom:10px">
+        修为全部由业务数据推导：友圈打卡（带照片或视频，每天算一次）、力量 / 体测 / 运动记录、挑战、竞赛、点赞，再加闭关产出。
+        改数值后点保存，所有普通会员的修为会按新规则重新计算（测试账号不参与重算）；闭关 / 秘境 / 斗法台的次数与奖励改完立即生效。
+        功能总开关在「业务与运营配置 → 功能开关」（xiuxian）。
+      </div>
+      <div id="xiuFields"></div>
+      <h3 style="margin:16px 0 8px">境界门槛 <span class="tag">进入该境界所需累计修为，每个境界平均分初 / 中 / 后三层</span></h3>
+      <div id="xiuThresholds" style="display:flex;flex-wrap:wrap;gap:10px 18px"></div>
+      <div class="actions" style="margin-top:14px">
+        <button class="primary" id="xiuSaveBtn">保存并重算修为</button>
+        <button id="xiuDefaultBtn">填入默认值</button>
+      </div>
+      <div class="msg" id="xiuMsg"></div>
+    </div>
+
+    <div class="card hidden" id="xiuCatalogCard">
+      <h2>炼体宗 · 线上玩法内容速览 <span class="tag">渡劫 · 法术 · 秘境 · 法宝</span></h2>
+      <div id="xiuCatalog"></div>
+    </div>
+
+    </div><!-- /cat-xiu -->
+
+    <!-- ============ 分类：测试账号管理 ============ -->
+    <div class="cat-panel" id="cat-test">
+
+    <div class="card" id="testAccCard">
+      <h2>测试账号管理 <span class="tag">不计收益 · 不入任何排名与记录 · 移入快照 · 移出还原</span></h2>
+      <div class="hint" style="margin-bottom:12px">
+        <strong>隔离规则：</strong>测试账号不发放任何真实收益（修为/灵石/灵草/残卷/法宝掉落/任务/奇遇/闭关），且从全站一切排行榜、斗法台、周榜、境界墙、挑战、竞赛与公开记录中完全排除。<br>
+        <strong>快照还原：</strong>普通账号移入测试账号时，会自动完整记录当前所有人物数值与修仙数据；测试期间可自由修改境界、法术等级、流派、兵器等；移出还原为普通账号时 100% 恢复至移入前状态。
+      </div>
+
+      <h3 style="margin:10px 0 8px;font-size:14px">当前测试账号 <span class="tag" id="taCountTag">0 个</span></h3>
+      <div id="taList"><div class="hint">加载中…</div></div>
+      <div class="msg" id="taMsg"></div>
+
+      <h3 style="margin:18px 0 8px;font-size:14px;padding-top:12px;border-top:1px dashed var(--line)">普通账号移入测试账号</h3>
+      <div class="row">
+        <div class="field">
+          <label>搜索普通会员（昵称 / 手机号 / openid）</label>
+          <input id="taSearchKw" placeholder="留空列出最近活跃的普通会员">
+        </div>
+        <div class="field">
+          <label>移入备注（可选）</label>
+          <input id="taMoveNote" placeholder="例如：测试满级火弹术蓄力" maxlength="60">
+        </div>
+      </div>
+      <div class="actions" style="margin-bottom:10px">
+        <button class="primary" id="taSearchBtn">搜索普通会员</button>
+        <button id="taReloadBtn">刷新列表</button>
+      </div>
+      <div id="taCandidates" class="mx-wrap"></div>
+    </div>
+
+    </div><!-- /cat-test -->
+
+    <!-- ============ 分类：业务与运营配置 ============ -->
+    <div class="cat-panel" id="cat-biz">
+
+    <div class="card">
       <h2>功能开关 <span class="tag">早期用不上的可以先关掉</span></h2>
       <div class="hint" style="margin-bottom:6px">
         关闭后，小程序里对应的入口和 tab 会隐藏，服务端也不会再响应这些接口。
@@ -305,27 +466,6 @@
       </div>
       <div class="msg" id="featMsg"></div>
       <div class="hint" style="margin-top:12px" id="featUpdated"></div>
-    </div>
-
-    <div class="card" id="xiuCard">
-      <h2>炼体宗 <span class="tag">修为 · 闭关 · 渡劫 · 秘境 · 斗法台 · 法宝</span></h2>
-      <div class="hint" style="margin-bottom:10px">
-        修为全部由业务数据推导：友圈打卡（带照片或视频，每天算一次）、力量 / 体测 / 运动记录、挑战、竞赛、点赞，再加闭关产出。
-        改数值后点保存，所有会员的修为会按新规则重新计算（历史记录同样适用）；闭关 / 秘境 / 斗法台的次数与奖励改完立即生效。
-        功能总开关在上方「功能开关」（xiuxian）。
-      </div>
-      <div id="xiuFields"></div>
-      <h3 style="margin:16px 0 8px">境界门槛 <span class="tag">进入该境界所需累计修为，每个境界平均分初 / 中 / 后三层</span></h3>
-      <div id="xiuThresholds" style="display:flex;flex-wrap:wrap;gap:10px 18px"></div>
-      <div class="actions" style="margin-top:14px">
-        <button class="primary" id="xiuSaveBtn">保存并重算</button>
-        <button id="xiuDefaultBtn">填入默认值</button>
-      </div>
-      <div class="msg" id="xiuMsg"></div>
-      <details style="margin-top:16px">
-        <summary style="cursor:pointer;font-weight:600">现在上线的玩法内容 <span class="tag">写在代码里，改动要发版，这里只读</span></summary>
-        <div id="xiuCatalog" style="margin-top:10px"></div>
-      </details>
     </div>
 
     <div class="card" id="rankCard">
@@ -556,16 +696,7 @@
       <div class="msg" id="liftMsg"></div>
     </div>
 
-    <div class="card">
-      <h2>说明</h2>
-      <div class="kv"><span class="k">管理密码</span><span class="v">服务器 /opt/gym/.env 的 ADMIN_PASSWORD</span></div>
-      <div class="kv"><span class="k">配置加密</span><span class="v">云存储密钥用 AES-256-GCM 加密后存库（密钥来自 CONFIG_SECRET）</span></div>
-      <div class="kv"><span class="k">备份</span><span class="v">每天北京时间 04:17 自动备份到 /opt/gym/backups</span></div>
-      <div class="kv"><span class="k">日志</span><span class="v">ssh gym 'cd /opt/gym &amp;&amp; docker compose logs -f server'</span></div>
-      <div class="kv"><span class="k">测试环境</span><span class="v">/test-api/admin 管理的是测试库，与正式库的配置互不影响</span></div>
-      <div class="kv"><span class="k">炼体宗素材</span><span class="v">境界立绘、场景、法宝图标放在服务器 /xiu/ 下（public/xiu），换图不用发小程序</span></div>
-      <div class="kv"><span class="k">已下线</span><span class="v">旧肉鸽小游戏「炼体者」（含合作房间、成就、周赛、闯关赛）已在 2.0 下线，代码在仓库 archive/game-roguelike，历史数据表保留</span></div>
-    </div>
+    </div><!-- /cat-biz -->
 
     <div class="actions" style="justify-content:flex-end">
       <button id="logoutBtn">退出登录</button>
@@ -1148,10 +1279,295 @@
     api('/api/admin/xiu-rules', { method: 'POST', body: body })
       .then(function (d) {
         if (d && d.rules) fillXiu(d.rules)
-        showMsg($('xiuMsg'), '已保存，全部会员的修为已按新规则重算', 'ok')
+        showMsg($('xiuMsg'), '已保存，全部普通会员的修为已按新规则重算', 'ok')
       })
       .catch(function (e) { showMsg($('xiuMsg'), e.message, 'err') })
       .finally(function () { btn.disabled = false })
+  })
+
+  // ---------- 顶部分类 & 炼体宗子页签 ----------
+  var CAT_KEY = IS_TEST ? 'gym-admin-cat:test' : 'gym-admin-cat'
+  function switchCat(cat) {
+    if (!$( 'cat-' + cat )) cat = 'xiu'
+    localStorage.setItem(CAT_KEY, cat)
+    Array.prototype.forEach.call($('catTabs').querySelectorAll('.cat-tab'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-cat') === cat)
+    })
+    ;['xiu', 'test', 'sys', 'biz'].forEach(function (k) {
+      var el = $('cat-' + k)
+      if (el) el.classList.toggle('on', k === cat)
+    })
+    if (cat === 'test' && !taLoaded) loadTestAccounts().catch(function () {})
+  }
+  Array.prototype.forEach.call($('catTabs').querySelectorAll('.cat-tab'), function (b) {
+    b.addEventListener('click', function () { switchCat(this.getAttribute('data-cat')) })
+  })
+  function switchXiuSub(sub) {
+    Array.prototype.forEach.call($('xiuSubTabs').querySelectorAll('.sub-tab'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-xsub') === sub)
+    })
+    $('xiuCombatCard').classList.toggle('hidden', sub !== 'combat')
+    $('xiuCard').classList.toggle('hidden', sub !== 'rules')
+    $('xiuCatalogCard').classList.toggle('hidden', sub !== 'catalog')
+  }
+  Array.prototype.forEach.call($('xiuSubTabs').querySelectorAll('.sub-tab'), function (b) {
+    b.addEventListener('click', function () { switchXiuSub(this.getAttribute('data-xsub')) })
+  })
+  switchCat(localStorage.getItem(CAT_KEY) || 'xiu')
+
+  // ---------- 炼体宗技能与战斗参数 ----------
+  var xiuCombatMeta = null
+  function fillXiuCombat(cfg) {
+    if (!xiuCombatMeta || !cfg) return
+    xiuCombatMeta.fields.forEach(function (f) {
+      var el = $('xc_' + f.key)
+      if (el && cfg[f.key] !== undefined) el.value = cfg[f.key]
+    })
+    $('xiuCombatUpdated').textContent = cfg.updatedAt
+      ? '上次修改：' + fmtTime(cfg.updatedAt)
+      : '当前使用默认技能与战斗参数'
+  }
+  function loadXiuCombat() {
+    return api('/api/admin/xiu-combat').then(function (d) {
+      xiuCombatMeta = d
+      var byKey = {}
+      ;(d.fields || []).forEach(function (f) { byKey[f.key] = f })
+      var groups = d.groups || []
+      $('xiuCombatFields').innerHTML = groups.map(function (g) {
+        return '<div class="param-group"><h3>' + esc(g.name) +
+          (g.hint ? ' <span class="tag">' + esc(g.hint) + '</span>' : '') + '</h3>' +
+          '<div class="param-grid">' + g.keys.map(function (k) {
+            var f = byKey[k]
+            if (!f) return ''
+            return '<div class="param-item" title="默认 ' + esc(f.def) + '，范围 ' + f.min + '–' + f.max + '">' +
+              '<span>' + esc(f.name) + '</span>' +
+              '<input type="number" id="xc_' + esc(f.key) + '" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '">' +
+              '</div>'
+          }).join('') + '</div></div>'
+      }).join('')
+      fillXiuCombat(d.combat)
+    })
+  }
+  $('xiuCombatDefaultBtn').addEventListener('click', function () {
+    if (!xiuCombatMeta) return
+    fillXiuCombat(xiuCombatMeta.defaults)
+    showMsg($('xiuCombatMsg'), '已填入默认值，记得点「保存技能与战斗参数」', 'info')
+  })
+  $('xiuCombatReloadBtn').addEventListener('click', function () {
+    hideMsg($('xiuCombatMsg'))
+    loadXiuCombat().then(function () { showMsg($('xiuCombatMsg'), '已刷新最新参数', 'ok') })
+      .catch(function (e) { showMsg($('xiuCombatMsg'), e.message, 'err') })
+  })
+  $('xiuCombatSaveBtn').addEventListener('click', function () {
+    if (!xiuCombatMeta) return
+    var btn = this
+    var body = {}
+    xiuCombatMeta.fields.forEach(function (f) { body[f.key] = Number($('xc_' + f.key).value) })
+    btn.disabled = true
+    hideMsg($('xiuCombatMsg'))
+    api('/api/admin/xiu-combat', { method: 'POST', body: body })
+      .then(function (d) {
+        if (d && d.combat) fillXiuCombat(d.combat)
+        showMsg($('xiuCombatMsg'), '技能与战斗参数已保存，下一场战斗即生效', 'ok')
+      })
+      .catch(function (e) { showMsg($('xiuCombatMsg'), e.message, 'err') })
+      .finally(function () { btn.disabled = false })
+  })
+
+  // ---------- 测试账号管理 ----------
+  var taLoaded = false
+  var taMeta = { realms: [], spells: [], list: [] }
+  var SCHOOL_LABEL = { '': '无流派', jian: '剑修', zhen: '阵修' }
+  var WEAPON_OPTS = [
+    { v: '-1', n: '无兵器（空手）' },
+    { v: '0', n: '凡品 · 铁剑' },
+    { v: '1', n: '灵品 · 青锋剑' },
+    { v: '2', n: '玄品 · 青霜剑' },
+    { v: '3', n: '地品 · 紫电剑' },
+    { v: '4', n: '天品 · 太乙仙剑' }
+  ]
+
+  function renderTestAccounts(data) {
+    taLoaded = true
+    taMeta = data || { realms: [], spells: [], list: [] }
+    var list = taMeta.list || []
+    $('taCountTag').textContent = list.length + ' 个'
+    if (!list.length) {
+      $('taList').innerHTML = '<div class="hint">当前没有测试账号。可在下方搜索普通会员移入。</div>'
+      return
+    }
+    var realmOpts = (taMeta.realms || []).map(function (n, i) { return '<option value="' + i + '">' + i + ' · ' + esc(n) + '</option>' }).join('')
+    $('taList').innerHTML = list.map(function (it, idx) {
+      var cur = it.current || {}
+      var sp = it.snapshot
+      var spellLvText = Object.keys(cur.spells || {}).length
+        ? Object.keys(cur.spells).map(function (k) { return k + ':' + cur.spells[k] + '级' }).join(' / ')
+        : '全 1 级'
+      var snapHtml = sp
+        ? '<div class="ta-snap">移入快照（' + (it.movedInAt ? fmtTime(it.movedInAt) : '已记录') + '）：' +
+          '原境界 <b>' + esc(sp.realmName) + '</b>（修为 ' + esc(sp.total) + '）· ' +
+          '流派 ' + esc(SCHOOL_LABEL[sp.school || ''] || sp.school) + ' · ' +
+          '灵石 ' + esc(sp.stones) + ' / 灵草 ' + esc(sp.herbs) + ' / 残卷 ' + esc(sp.scrolls) + ' · ' +
+          '法宝 ' + esc(sp.items) + ' 件 · 原斗法榜位 ' + (sp.ladderRank > 0 ? '#' + sp.ladderRank : '未上榜') + '</div>'
+        : '<div class="ta-snap">无历史快照（移出后仅清除测试标记）</div>'
+      return '<div class="ta-item" data-ta-idx="' + idx + '">' +
+        '<div class="ta-head">' +
+          '<div>' +
+            '<b>' + esc(it.name) + '</b> <span class="badge on">测试账号</span> ' +
+            '<span class="badge">' + esc(it.role) + '</span>' +
+            (it.note ? ' <span class="badge">' + esc(it.note) + '</span>' : '') +
+            '<div class="ta-meta">手机号：' + esc(it.phone || '—') + ' · openid：<code>' + esc(it.openid) + '</code><br>' +
+              '当前测试数值：境界 <b>' + esc(cur.realmName || '淬体初期') + '</b>（修为 ' + esc(cur.total || 0) + '）· ' +
+              '流派 ' + esc(SCHOOL_LABEL[cur.school || ''] || cur.school) + ' · ' +
+              '灵石 ' + esc(cur.stones || 0) + ' / 灵草 ' + esc(cur.herbs || 0) + ' / 残卷 ' + esc(cur.scrolls || 0) + ' · ' +
+              '法术：' + esc(spellLvText) + '</div>' +
+          '</div>' +
+          '<div class="blk-btns">' +
+            '<button type="button" class="mini" data-ta-toggle="' + idx + '">调整测试数值</button>' +
+            '<button type="button" class="mini danger" data-ta-remove="' + esc(it.openid) + '" data-ta-name="' + esc(it.name) + '">移出并还原</button>' +
+          '</div>' +
+        '</div>' +
+        snapHtml +
+        '<div class="ta-tune" id="taTune_' + idx + '">' +
+          '<div class="ta-tune-grid">' +
+            '<div><label>测试境界</label><select id="taR_' + idx + '">' + realmOpts + '</select></div>' +
+            '<div><label>流派</label><select id="taS_' + idx + '"><option value="">无流派</option><option value="jian">剑修</option><option value="zhen">阵修</option></select></div>' +
+            '<div><label>一键全法术等级</label><select id="taLv_' + idx + '"><option value="">不改</option><option value="1">全 1 级</option><option value="2">全 2 级</option><option value="3">全 3 级</option><option value="4">全 4 级</option><option value="5">全 5 级（满级）</option></select></div>' +
+            '<div><label>测试兵器</label><select id="taW_' + idx + '"><option value="">不改</option>' + WEAPON_OPTS.map(function (w) { return '<option value="' + w.v + '">' + esc(w.n) + '</option>' }).join('') + '</select></div>' +
+            '<div><label>灵石目标余额</label><input type="number" id="taSt_' + idx + '" min="0" value="' + esc(cur.stones || 0) + '"></div>' +
+            '<div><label>灵草目标余额</label><input type="number" id="taHb_' + idx + '" min="0" value="' + esc(cur.herbs || 0) + '"></div>' +
+          '</div>' +
+          '<div class="actions">' +
+            '<button type="button" class="primary" data-ta-save="' + idx + '" data-ta-oid="' + esc(it.openid) + '">保存测试数值</button>' +
+            '<button type="button" data-ta-toggle="' + idx + '">收起</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    }).join('')
+
+    list.forEach(function (it, idx) {
+      var cur = it.current || {}
+      var rEl = $('taR_' + idx); if (rEl) rEl.value = String(cur.realm || 0)
+      var sEl = $('taS_' + idx); if (sEl) sEl.value = cur.school || ''
+    })
+  }
+
+  function renderCandidates(list) {
+    if (!list || !list.length) {
+      $('taCandidates').innerHTML = '<div class="hint">没有找到匹配的普通会员</div>'
+      return
+    }
+    var head = '<tr><th>昵称</th><th>手机号</th><th>角色</th><th>当前境界 / 修为</th><th>斗法榜位</th><th>操作</th></tr>'
+    var body = list.map(function (m) {
+      return '<tr>' +
+        '<td>' + esc(m.name) + '</td>' +
+        '<td>' + esc(m.phone || '—') + '</td>' +
+        '<td>' + esc(m.role) + '</td>' +
+        '<td>' + esc(m.realmName) + '（' + esc(m.total) + '）</td>' +
+        '<td>' + (m.ladderRank > 0 ? '#' + m.ladderRank : '—') + '</td>' +
+        '<td><button type="button" class="mini" data-ta-add="' + esc(m.openid) + '" data-ta-name="' + esc(m.name) + '">移入测试账号</button></td>' +
+      '</tr>'
+    }).join('')
+    $('taCandidates').innerHTML = '<table class="mx"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>'
+  }
+
+  function loadTestAccounts() {
+    return Promise.all([
+      api('/api/admin/test-accounts').then(renderTestAccounts),
+      loadCandidates()
+    ])
+  }
+
+  function loadCandidates() {
+    var kw = $('taSearchKw') ? $('taSearchKw').value.trim() : ''
+    return api('/api/admin/test-accounts/candidates?keyword=' + encodeURIComponent(kw))
+      .then(function (d) { renderCandidates((d && d.list) || []) })
+  }
+
+  $('taSearchBtn').addEventListener('click', function () {
+    hideMsg($('taMsg'))
+    loadCandidates().catch(function (e) { showMsg($('taMsg'), e.message, 'err') })
+  })
+  $('taSearchKw').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') $('taSearchBtn').click()
+  })
+  $('taReloadBtn').addEventListener('click', function () {
+    hideMsg($('taMsg'))
+    loadTestAccounts().then(function () { showMsg($('taMsg'), '已刷新测试账号列表', 'ok') })
+      .catch(function (e) { showMsg($('taMsg'), e.message, 'err') })
+  })
+
+  $('taList').addEventListener('click', function (e) {
+    var tog = e.target.closest('button[data-ta-toggle]')
+    if (tog) {
+      var box = $('taTune_' + tog.getAttribute('data-ta-toggle'))
+      if (box) box.classList.toggle('open')
+      return
+    }
+    var save = e.target.closest('button[data-ta-save]')
+    if (save) {
+      var idx = save.getAttribute('data-ta-save')
+      var oid = save.getAttribute('data-ta-oid')
+      var body = {
+        openid: oid,
+        realm: Number($('taR_' + idx).value),
+        school: $('taS_' + idx).value,
+        stones: Number($('taSt_' + idx).value),
+        herbs: Number($('taHb_' + idx).value)
+      }
+      var lv = $('taLv_' + idx).value
+      if (lv !== '') body.spellLevel = Number(lv)
+      var wq = $('taW_' + idx).value
+      if (wq !== '') body.weaponQuality = Number(wq)
+      save.disabled = true
+      hideMsg($('taMsg'))
+      api('/api/admin/test-accounts/tune', { method: 'POST', body: body })
+        .then(function () {
+          showMsg($('taMsg'), '测试账号数值已更新（移出时会自动还原为移入前快照）', 'ok')
+          return loadTestAccounts()
+        })
+        .catch(function (err) { showMsg($('taMsg'), err.message, 'err') })
+        .finally(function () { save.disabled = false })
+      return
+    }
+    var rem = e.target.closest('button[data-ta-remove]')
+    if (rem) {
+      var rOid = rem.getAttribute('data-ta-remove')
+      var rName = rem.getAttribute('data-ta-name')
+      askConfirm('确定把「' + rName + '」移出测试账号并还原为普通账号吗？\n系统将按移入时的快照 100% 还原该账号的所有人物数值与修仙数据，并恢复其正常排名资格。').then(function (ok) {
+        if (!ok) return
+        rem.disabled = true
+        hideMsg($('taMsg'))
+        api('/api/admin/test-accounts/remove', { method: 'POST', body: { openid: rOid } })
+          .then(function () {
+            showMsg($('taMsg'), '已将「' + rName + '」移出测试账号并完整还原全部数值', 'ok')
+            return loadTestAccounts()
+          })
+          .catch(function (err) { showMsg($('taMsg'), err.message, 'err') })
+          .finally(function () { rem.disabled = false })
+      })
+    }
+  })
+
+  $('taCandidates').addEventListener('click', function (e) {
+    var add = e.target.closest('button[data-ta-add]')
+    if (!add) return
+    var oid = add.getAttribute('data-ta-add')
+    var name = add.getAttribute('data-ta-name')
+    var note = $('taMoveNote').value.trim()
+    askConfirm('确定把「' + name + '」移入测试账号吗？\n系统会先完整保存当前人物所有数值快照；移入后该账号不参与任何收益、排名与记录，移出时自动还原。').then(function (ok) {
+      if (!ok) return
+      add.disabled = true
+      hideMsg($('taMsg'))
+      api('/api/admin/test-accounts/add', { method: 'POST', body: { openid: oid, note: note } })
+        .then(function () {
+          $('taMoveNote').value = ''
+          showMsg($('taMsg'), '已将「' + name + '」移入测试账号并保存完整快照', 'ok')
+          return loadTestAccounts()
+        })
+        .catch(function (err) { showMsg($('taMsg'), err.message, 'err') })
+        .finally(function () { add.disabled = false })
+    })
   })
 
   // ---------- 段位切点 ----------
@@ -1674,7 +2090,7 @@
         showMain()
         loadCleanup().catch(function () {})
         loadChallenges().catch(function () {})
-        return Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadXiuRules().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()])
+        return Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadXiuRules().catch(function () {}), loadXiuCombat().catch(function () {}), loadTestAccounts().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()])
       })
       .catch(function (e) { showMsg($('loginMsg'), e.message, 'err') })
       .finally(function () { btn.disabled = false })
@@ -1770,7 +2186,7 @@
   // ---------- 启动 ----------
   if (token()) {
     showMain()
-    Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadXiuRules().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()]).catch(function (e) {
+    Promise.all([loadStatus(), loadStorage(), loadFeatures(), loadXiuRules().catch(function () {}), loadXiuCombat().catch(function () {}), loadTestAccounts().catch(function () {}), loadRankSteps(), loadLifts(), loadLayout(), loadLimits(), loadActivity()]).catch(function (e) {
       if (e.message !== '未登录') showMsg($('storageMsg'), e.message, 'err')
     })
     loadCleanup().catch(function () {})

@@ -272,14 +272,83 @@ function createArena (opt) {
   let shrink = 1   // 雷火劫：场地逐波收缩
 
   const stats = P0.player || {}
+  const CFG = P0.combatCfg || {}
+  const cfgN = (k, d) => (CFG[k] !== undefined && Number.isFinite(Number(CFG[k]))) ? Number(CFG[k]) : d
+  const C_SPELL_MAX_LV = Math.max(1, Math.round(cfgN('spellMaxLv', 5)))
+  const C_SPELL_STEP = cfgN('spellLevelStep', 15) / 100
+  const C_DASH_MAX = Math.max(1, Math.round(cfgN('dashMax', DASH_MAX)))
+  const C_DASH_INVUL = cfgN('dashInvul', 0.34)
+  const C_DASH_GAP = cfgN('dashGap', 0.22)
+  const C_CHG_MAX = cfgN('chargeMaxSec', 3)
+  const C_CHG_T2 = cfgN('chargeT2Sec', 2)
+  const C_CHG_T3 = cfgN('chargeT3Sec', 3)
+  const C_CHG_INT = cfgN('chargeInterrupt', 1) !== 0
+  const C_FB_DMG = cfgN('fireballDmg', 4.3)
+  const C_FB_SPLASH = cfgN('fireballSplashPct', 50) / 100
+  const C_FB_CRIT1 = cfgN('fireballCrit1', 30) / 100
+  const C_FB_CRIT2 = cfgN('fireballCrit2', 60) / 100
+  const C_FB_CRIT3 = cfgN('fireballCrit3', 90) / 100
+  const C_FB_DMG2 = cfgN('fireballDmg2', 2.0)
+  const C_FB_DMG3 = cfgN('fireballDmg3', 3.0)
+  const C_FB_SC2 = cfgN('fireballScale2', 1.25)
+  const C_FB_SC3 = cfgN('fireballScale3', 1.5)
+  const C_ICE_DMG = cfgN('iceDmg', 3.0)
+  const C_ICE_FRZ = cfgN('iceFreezePct', ICE_FREEZE * 100) / 100
+  const C_ICE_FRZ_T = cfgN('iceFreezeSec', ICE_FREEZE_T)
+  const C_ICE_SLOW_T = cfgN('iceSlowSec', 2.5)
+  const C_ICE_DMG2 = cfgN('iceDmg2', 1.2)
+  const C_ICE_DMG3 = cfgN('iceDmg3', 1.45)
+  const C_ICE_T2_FRZ = cfgN('iceT2FreezeSec', 3.0)
+  const C_ICE_RING_R = cfgN('iceRingR', 88)
+  const C_ICE_RING_FRZ = cfgN('iceRingFreezePct', 30) / 100
+  const C_ICE_RING_FRZ_T = cfgN('iceRingFreezeSec', 2.0)
+  const C_ICE_RING_SLOW_MUL = Math.max(0.05, 1 - cfgN('iceRingSlowPct', 70) / 100)
+  const C_ICE_RING_SLOW_T = cfgN('iceRingSlowSec', 5.0)
+  const C_HEAL_BASE = cfgN('healBasePct', HEAL_BASE * 100) / 100
+  const C_HEAL_DUR = cfgN('healDur', 5)
+  const C_HEAL_DUEL = cfgN('healDuelPct', 70) / 100
+  const C_HEAL_INT = cfgN('healInterrupt', 1) !== 0
+  const C_GUARD_DUR = cfgN('guardDur', 3.0)
+  const C_GUARD_MUL = cfgN('guardDmgPct', 50) / 100
+  const C_SPIKE_DMG = cfgN('spikeDmg', 3.5)
+  const C_VINE_DMG = cfgN('vineDmg', 1.6)
+  const C_VINE_ROOT = cfgN('vineRootSec', 1.5)
+  const C_PALM_DMG = cfgN('palmDmg', 4.1)
+  const C_PALM_STUN = cfgN('palmStunSec', 1.0)
+  const C_SHIELD_PCT = cfgN('shieldPct', 25) / 100
+  const C_SHIELD_DUR = cfgN('shieldDur', 6.0)
+  const C_SWORD_DMG = cfgN('swordDmg', 1.1)
+  const C_SWORD_DUR = cfgN('swordDur', 8.0)
+  const C_SWORD_TICK = cfgN('swordTickSec', 0.6)
+  const C_COMBO_BONUS = { 3: cfgN('comboBonus3', COMBO_BONUS[3]), 6: cfgN('comboBonus6', COMBO_BONUS[6]) }
+  const C_BURST3 = cfgN('burstMul3', 0.45)
+  const C_BURST6 = cfgN('burstMul6', 0.95)
+  const C_CRIT_MUL = cfgN('critDmgMul', 1.8)
+  const C_JIAN_MAX = Math.max(1, Math.round(cfgN('jianMax', JIAN_MAX)))
+  const C_JIAN_SPLIT_DMG = cfgN('jianSplitDmg', JIAN_SPLIT_DMG)
+  const C_JIAN_SPLIT_WIN = cfgN('jianSplitWin', JIAN_SPLIT_WIN)
+  const C_ZHEN_R = cfgN('zhenR', ZHEN_R)
+  const C_ZHEN_REGEN = cfgN('zhenRegenPct', ZHEN_REGEN * 100) / 100
+  const C_ZHEN_SLOW = Math.max(0.2, 1 - cfgN('zhenSlowPct', 30) / 100)
+  const C_ZHEN_HP = cfgN('zhenHpPct', ZHEN_HP * 100) / 100
+  const C_BOSS_SK_MUL = cfgN('bossSkillDmgMul', 1.0)
+  const C_ELEM_BEAT = 1 + cfgN('elemBeatPct', 30) / 100
+  const C_ELEM_WEAK = Math.max(0.2, 1 - cfgN('elemWeakPct', 15) / 100)
+  const spellCdOf = k => cfgN(k + 'Cd', (SPELL_DEF[k] && SPELL_DEF[k].cd) || 5)
+  const elemMulDyn = (atk, def) => {
+    if (!atk || !def) return 1
+    if (BEATS[atk] === def) return C_ELEM_BEAT
+    if (BEATS[def] === atk) return C_ELEM_WEAK
+    return 1
+  }
   const red = Math.max(0, Math.min(60, Number(P0.reduction) || 0)) / 100
   const P = {
     x: A.cx, y: A.cy + A.ry * 0.45, r: 9 * S,
     hp: stats.maxHp || 300, maxHp: stats.maxHp || 300, atk: stats.atk || 20,
     spd: 78 * S * (stats.spdMul || 1), face: 1, vx: 0, vy: 0,
     atkCd: 0, invul: 0, guardT: 0, healT: 0, healPer: 0, dash: null, hurtFlash: 0,
-    shield: 0, shieldT: 0, swordsT: 0, swordCd: 0, guardMul: 0.5,
-    dashChg: DASH_MAX, dashGap: 0,
+    shield: 0, shieldT: 0, swordsT: 0, swordCd: 0, guardMul: C_GUARD_MUL,
+    dashChg: C_DASH_MAX, dashGap: 0,
     hpTrail: stats.maxHp || 300, hpTrailHold: 0, hpHitT: 0, hpHitHeavy: false,
     ivx: 0, ivy: 0, slowT: 0, frozenT: 0, chill: 0, rootT: 0, stunT: 0, elem: stats.elem || '',
     moved: 0, stillT: 0,
@@ -471,10 +540,10 @@ function createArena (opt) {
     const k = typeof it === 'string' ? it : it && it.key
     if (!k || !SPELL_DEF[k] || spells.indexOf(k) >= 0) continue
     spells.push(k)
-    LV[k] = Math.max(1, Math.min(5, Number(it && it.lv) || 1))
+    LV[k] = Math.max(1, Math.min(C_SPELL_MAX_LV, Number(it && it.lv) || 1))
   }
   if (ZHEN_MAX) spells.push('zhen')
-  const pw = k => 1 + 0.15 * ((LV[k] || 1) - 1)
+  const pw = k => 1 + C_SPELL_STEP * ((LV[k] || 1) - 1)
   const CD = {}
   spells.forEach(k => { CD[k] = 0 })
   const ENEMY_ELEM = P0.bossElem || ''
@@ -599,10 +668,10 @@ function createArena (opt) {
   // ---------- 伤害 ----------
   function hurtPlayer (dmg, why, elem, mustCrit) {
     if ((P.invul > 0 && !(why === 'basic' && !P.dash) && why !== 'roar') || ended) return
-    let d = dmg * (DUEL && elem ? elemMul(elem, P.elem) : 1)
+    let d = dmg * (DUEL && elem ? elemMulDyn(elem, P.elem) : 1)
     // 斗法：分身也吃它兵器的暴击率
     let crit = false
-    if (mustCrit || (DUEL && (why === 'basic' || why === 'spell') && OPP.critPct && rnd() < Math.min(40, OPP.critPct) / 100)) { d *= 1.8; crit = true; sfx('crit') }
+    if (mustCrit || (DUEL && (why === 'basic' || why === 'spell') && OPP.critPct && rnd() < Math.min(40, OPP.critPct) / 100)) { d *= C_CRIT_MUL; crit = true; sfx('crit') }
     if (P.guardT > 0) d *= P.guardMul
     // 玄水罩：护盾先吃伤害
     if (P.shield > 0) {
@@ -620,12 +689,12 @@ function createArena (opt) {
     P.hpTrail = Math.max(P.hpTrail || prevHp, prevHp)
     P.hpTrailHold = 0.34
     // 蓄力期间受击打断；回春术期间受击中止回复
-    if (P.chg) {
+    if (C_CHG_INT && P.chg) {
       P.chg = null
       sfx('charge_stop')
       text(P.x, P.y - 54 * S, '蓄力打断！', '#ff8a6a', 13)
     }
-    if (P.healT > 0) {
+    if (C_HEAL_INT && P.healT > 0) {
       P.healT = 0
       P.healPer = 0
       text(P.x, P.y - 54 * S, '回春中止！', '#ffb36b', 13)
@@ -658,7 +727,7 @@ function createArena (opt) {
   // 玄冰锥冻住：动不了、出不了招（支持自定义时长 dur）；身上一层冰
   function freezeEnemy (e, dur) {
     if (e.dead || e.kind === 'node') return
-    const t = dur != null ? dur : (e.boss ? 0.6 : (e.kind === 'clone' ? 1.2 : ICE_FREEZE_T))
+    const t = dur != null ? dur : (e.boss ? 0.6 : (e.kind === 'clone' ? 1.2 : C_ICE_FRZ_T))
     if (!(e.frozenT > 0)) {
       // 冰晶：从脚底长到腰，每只怪的冰棱长得不一样
       e.icyS = []
@@ -768,7 +837,7 @@ function createArena (opt) {
     if (e.kind === 'clone') { e.hitAt = (e.hitAt || []).filter(t => total - t < 1.2); e.hitAt.push(total) }
     e.lastHit = total
     if (e.shielded) { e.wardHit = 0.3; if (counterTipT <= 0) { counterTipT = 1.2; text(e.x, e.y - e.size * 0.9, '护体中！先打阵眼', '#9fd4ff', 13) } return }
-    let m = elemMul(elem, e.elem)
+    let m = elemMulDyn(elem, e.elem)
     if (m > 1) m += MOD.elem
     if (m > 1 && counterTipT <= 0) { counterTipT = 2.5; text(e.x, e.y - e.size * 0.95, elem + '克' + e.elem + '！', ELEM_COLOR[elem] || '#fff', 14) }
     // 精英「五行护体」：不是克制属性只吃一半
@@ -777,7 +846,7 @@ function createArena (opt) {
     if (e.guardT > 0) raw *= 0.5
     let isCrit = !!crit || (MOD.crit && rnd() < MOD.crit)
     if (isCrit) {
-      raw *= light === SWORD_LIGHT.gold ? 2.2 : 1.8; color = '#ff5a5a'; sfx('crit')
+      raw *= light === SWORD_LIGHT.gold ? (C_CRIT_MUL + 0.4) : C_CRIT_MUL; color = '#ff5a5a'; sfx('crit')
       // 剑修暴击攒剑意（非三光分剑自身触发，且 0.4s 冷却防群攻暴击瞬间满格）
       if (!light && JIAN_ON && total - (P.jyCritAt || -9) > 0.4) { P.jyCritAt = total; jianAdd(1) }
     }
@@ -1000,9 +1069,9 @@ function createArena (opt) {
     }
     return best
   }
-  // 满级（LV >= 5）火弹术 / 玄冰锥支持按住蓄力 + 拖动方向放出（最多 3 秒）
+  // 满级（LV >= C_SPELL_MAX_LV）火弹术 / 玄冰锥支持按住蓄力 + 拖动方向放出
   function canCharge (k) {
-    return (k === 'fireball' || k === 'ice') && (LV[k] || 1) >= 5 && !ended && phase !== 'intro' && P.stunT <= 0 && (k in CD) && CD[k] <= 0 && !P.dash
+    return (k === 'fireball' || k === 'ice') && (LV[k] || 1) >= C_SPELL_MAX_LV && !ended && phase !== 'intro' && P.stunT <= 0 && (k in CD) && CD[k] <= 0 && !P.dash
   }
   function startCharge (k) {
     if (!canCharge(k)) return false
@@ -1048,9 +1117,9 @@ function createArena (opt) {
       if (Math.hypot(dx, dy) < 0.2) { dx = DIR_VEC[P.dir][0]; dy = DIR_VEC[P.dir][1] }
       const l = Math.hypot(dx, dy) || 1
       P.dash = { dx: dx / l, dy: dy / l, t: 0.18 }
-      P.invul = Math.max(P.invul, 0.34)
+      P.invul = Math.max(P.invul, C_DASH_INVUL)
       P.dashChg = Math.max(0, P.dashChg - 1)
-      P.dashGap = 0.22
+      P.dashGap = C_DASH_GAP
       // 身法打断出拳 / 硬直（闪避优先）
       P.act = null
       P.dir = dirOf(dx, dy)
@@ -1060,37 +1129,37 @@ function createArena (opt) {
       const e = nearestEnemy(420 * S)
       const a = customDir || aimAt(e)
       const ice = k === 'ice'
-      const lvMax = (LV[k] || 1) >= 5
-      const tier = lvMax ? (chargeT >= 3 ? 3 : (chargeT >= 2 ? 2 : 1)) : 1
+      const lvMax = (LV[k] || 1) >= C_SPELL_MAX_LV
+      const tier = lvMax ? (chargeT >= C_CHG_T3 ? 3 : (chargeT >= C_CHG_T2 ? 2 : 1)) : 1
       recoil(a.x, a.y, (ice ? 7 : 10) * (1 + (tier - 1) * 0.35))
       if (ice) {
         B.push({
           x: P.x, y: P.y - 22 * S, vx: a.x * (260 + (tier - 1) * 35) * S, vy: a.y * (260 + (tier - 1) * 35) * S,
           r: 6 * S * (tier === 3 ? 1.55 : (tier === 2 ? 1.3 : 1)),
           scale: tier === 3 ? 1.55 : (tier === 2 ? 1.3 : 1),
-          dmg: P.atk * 3.0 * pw(k) * (tier === 3 ? 1.45 : (tier === 2 ? 1.2 : 1)),
+          dmg: P.atk * C_ICE_DMG * pw(k) * (tier === 3 ? C_ICE_DMG3 : (tier === 2 ? C_ICE_DMG2 : 1)),
           mine: true, fire: false, ice: true, elem: SPELL_DEF[k].elem, life: 2.2,
           iceTier: tier
         })
       } else {
-        // 火弹术：瞬放 30% 暴击；满级蓄力 2 秒体积×1.25、伤害×2 + 60% 暴击；蓄力 3 秒体积×1.5、伤害×3 + 90% 暴击
-        const dmgMul = tier
-        const volScale = tier === 3 ? 1.5 : (tier === 2 ? 1.25 : 1)
-        const critProb = tier === 3 ? 0.9 : (tier === 2 ? 0.6 : 0.3)
+        // 火弹术：瞬放 / 二档 / 三档暴击率、伤害与体积倍率均读取动态技能配置
+        const dmgMul = tier === 3 ? C_FB_DMG3 : (tier === 2 ? C_FB_DMG2 : 1)
+        const volScale = tier === 3 ? C_FB_SC3 : (tier === 2 ? C_FB_SC2 : 1)
+        const critProb = tier === 3 ? C_FB_CRIT3 : (tier === 2 ? C_FB_CRIT2 : C_FB_CRIT1)
         B.push({
           x: P.x, y: P.y - 22 * S, vx: a.x * 210 * S, vy: a.y * 210 * S,
           r: 8 * S * volScale, scale: volScale,
-          dmg: P.atk * 4.3 * pw(k) * dmgMul, mine: true,
+          dmg: P.atk * C_FB_DMG * pw(k) * dmgMul, mine: true,
           fire: true, ice: false, elem: SPELL_DEF[k].elem, life: 2.2,
           crit: rnd() < critProb
         })
       }
     } else if (k === 'heal') {
-      P.healT = 5
-      P.healPer = P.maxHp * HEAL_BASE * pw(k) * (DUEL ? 0.7 : 1) / 5
+      P.healT = C_HEAL_DUR
+      P.healPer = P.maxHp * C_HEAL_BASE * pw(k) * (DUEL ? C_HEAL_DUEL : 1) / Math.max(0.5, C_HEAL_DUR)
       for (let i = 0; i < 10; i++) healMote(P.x, P.y, 54 * S)
     } else if (k === 'guard') {
-      P.guardT = 3 * pw(k)
+      P.guardT = C_GUARD_DUR * pw(k)
       FX.push({ k: 'ring', x: P.x, y: P.y, r: 26 * S, c: 'rgba(255,214,107,', t: 0, life: 0.6 })
     } else if (k === 'spike') {
       // 戊土锥：朝最近的敌人方向扇形突刺，击退
@@ -1108,7 +1177,7 @@ function createArena (opt) {
         let da = Math.abs(Math.atan2(dy, dx) - ang)
         if (da > Math.PI) da = Math.PI * 2 - da
         if (d < 100 * S + e.r && da < 0.75) {
-          hurtEnemy(e, P.atk * 3.5 * pw(k), ELEM_COLOR.土, '土')
+          hurtEnemy(e, P.atk * C_SPIKE_DMG * pw(k), ELEM_COLOR.土, '土')
           spray(e.x, e.y - e.size * 0.35, dx / (d || 1), dy / (d || 1), 10, true, '土', e.y + 2 * S)
           const kb = (e.boss ? 14 : 34) * S
           e.x += dx / (d || 1) * kb
@@ -1119,8 +1188,8 @@ function createArena (opt) {
     } else if (k === 'vine') {
       const e = nearestEnemy(280 * S)
       if (!e) return false
-      e.rootT = Math.max(e.rootT || 0, 1.5 * pw(k) * (e.boss ? 0.5 : 1))
-      hurtEnemy(e, P.atk * 1.6 * pw(k), ELEM_COLOR.木, '木')
+      e.rootT = Math.max(e.rootT || 0, C_VINE_ROOT * pw(k) * (e.boss ? 0.5 : 1))
+      hurtEnemy(e, P.atk * C_VINE_DMG * pw(k), ELEM_COLOR.木, '木')
       FX.push({ k: 'vine', x: P.x, y: P.y - 20 * S, tx: e.x, ty: e.y - e.size * 0.3, t: 0, life: 0.5 })
       playFx('vine', e.x, e.y + 2 * S, { scale: Math.max(0.9, e.size / (45 * S)) })
     } else if (k === 'palm') {
@@ -1130,24 +1199,24 @@ function createArena (opt) {
       }
       for (const e of E) {
         if (e.dead || Math.hypot(e.x - P.x, (e.y - P.y) / 0.85) > 62 * S + e.r) continue
-        hurtEnemy(e, P.atk * 4.1 * pw(k), ELEM_COLOR.木, '木')
+        hurtEnemy(e, P.atk * C_PALM_DMG * pw(k), ELEM_COLOR.木, '木')
         { const l = Math.hypot(e.x - P.x, e.y - P.y) || 1; spray(e.x, e.y - e.size * 0.35, (e.x - P.x) / l, (e.y - P.y) / l, 8, false, '金', e.y + 2 * S) }
-        e.stunT = Math.max(e.stunT || 0, e.boss ? 0.5 : 1)
+        e.stunT = Math.max(e.stunT || 0, e.boss ? C_PALM_STUN * 0.5 : C_PALM_STUN)
       }
     } else if (k === 'shield') {
-      P.shield = P.maxHp * 0.25 * pw(k)
-      P.shieldT = 6
+      P.shield = P.maxHp * C_SHIELD_PCT * pw(k)
+      P.shieldT = C_SHIELD_DUR
       FX.push({ k: 'ring', x: P.x, y: P.y, r: 30 * S, c: 'rgba(126,200,255,', t: 0, life: 0.6 })
     } else if (k === 'sword') {
-      P.swordsT = 8
+      P.swordsT = C_SWORD_DUR
       P.swordCd = 0
     }
     if (k === 'dash') {
       jianAdd(1)
       // 两层充能：若当前没有在走恢复倒计时，开启一层恢复
-      if (CD.dash <= 0) CD.dash = SPELL_DEF.dash.cd
+      if (CD.dash <= 0) CD.dash = spellCdOf('dash')
     } else {
-      CD[k] = SPELL_DEF[k].cd * MOD.cd
+      CD[k] = spellCdOf(k) * MOD.cd
     }
     swRecall()
     if (k !== 'dash') { shout(SPELL_DEF[k].name + '！', ELEM_COLOR[SPELL_DEF[k].elem] || '#9ff0ff'); sfx('vox:' + k) }
@@ -1299,7 +1368,7 @@ function createArena (opt) {
   // 御剑站得远、更安全，伤害打个折，和手持剑大体持平
   // 御剑够得着的距离（背景美术像素）：按剑的品阶 0~4
   const SW_RANGE = [95, 115, 135, 155, 180][Math.max(0, Math.min(4, (stats.weapon && stats.weapon.q) || 0))]
-  const FLY_K = DUEL ? 1 : 0.72   // 斗法里对面也远近都能打，站远不占便宜，不打折
+  const FLY_K = DUEL ? 1 : cfgN('flyDmgK', 0.72)   // 斗法里对面也远近都能打，站远不占便宜，不打折
   // 剑弧颜色按剑的品阶（和装备品质色一致）：铁白 / 青 / 蓝 / 紫 / 金
   const SW_RGB = ['225,235,245', '140,235,170', '120,195,255', '205,150,255', '255,212,110'][Math.max(0, Math.min(4, (stats.weapon && stats.weapon.q) || 0))]
   const SW_ARC_LIFE = 0.16
@@ -1404,7 +1473,7 @@ function createArena (opt) {
     for (const o of E) {
       if (o.dead) continue
       if (o !== e && !(H.splash && Math.hypot(o.x - e.x, (o.y - e.y) / 0.85) < H.splash * S + o.r)) continue
-      hurtEnemy(o, P.atk * (H.flyDmg || H.dmg) * FLY_K * (COMBO_BONUS[cut.n] || 1), color, elem, true, false, cut.light)
+      hurtEnemy(o, P.atk * (H.flyDmg || H.dmg) * FLY_K * (C_COMBO_BONUS[cut.n] || 1), color, elem, true, false, cut.light)
       impact(o, cut.u.x, cut.u.y, H.kb, big)
       n++
     }
@@ -1420,7 +1489,7 @@ function createArena (opt) {
     }
     // 天剑坠打完且剑意满：点亮「剑分三光」派生窗口，待剑飞回人物身后接普攻触发剑分三光
     if (readySplit) {
-      P.splitReady = JIAN_SPLIT_WIN
+      P.splitReady = C_JIAN_SPLIT_WIN
       FX.push({ k: 'ring', x: P.x, y: P.y, r: 34 * S, c: 'rgba(255,210,94,', t: 0, life: 0.35 })
     }
     // 剑光：不再贴白色剑锋图，剑走过的路径本身留一道剑弧（swTick 记、drawSword 画）
@@ -1620,7 +1689,7 @@ function createArena (opt) {
         if (da > Math.PI) da = Math.PI * 2 - da
         if (d > o.r && da > H.arc) continue
       }
-      hurtEnemy(o, P.atk * H.dmg * (COMBO_BONUS[act.n] || 1), color, elem, true, false, act.light)
+      hurtEnemy(o, P.atk * H.dmg * (C_COMBO_BONUS[act.n] || 1), color, elem, true, false, act.light)
       impact(o, ux, uy, H.kb, act.i === 2)
       n++
     }
@@ -1630,11 +1699,11 @@ function createArena (opt) {
       if (act.n === 3) jianAdd(1)
       else if (act.n === 6) jianAdd(2)
       comboShow(act.n)
-      if (COMBO_BONUS[act.n]) { comboCall(act.n); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null, act.light) }
+      if (C_COMBO_BONUS[act.n]) { comboCall(act.n); comboBurst(act.n, P.x + ux * 28 * S, P.y + uy * 20 * S, null, act.light) }
     } else comboBreak()
     // 天剑坠打完且剑意满：点亮「剑分三光」派生窗口，接下一次普攻触发剑分三光
     if (act.n === 6 && WTYPE === 'sword' && n && jianFull()) {
-      P.splitReady = JIAN_SPLIT_WIN
+      P.splitReady = C_JIAN_SPLIT_WIN
       FX.push({ k: 'ring', x: P.x, y: P.y, r: 34 * S, c: 'rgba(255,210,94,', t: 0, life: 0.35 })
     }
     if (n) {
@@ -1647,16 +1716,16 @@ function createArena (opt) {
   // 头顶「N 连」只显示真打中的；打空 / 断了清零（剑意常驻跨波次保留，不随断连清零）
   function comboShow (n) { P.shownCombo = n; P.shownT = 1.0; P.shownAt = total }
   function comboBreak () { P.combo = 0; P.comboT = 0; P.shownCombo = 0; P.shownT = 0 }
-  // ---------- 剑修：剑意（常驻蓄能：剑旋+1、天剑坠+2、暴击+1、闪避+1，满 5 层待发）----------
-  function jianFull () { return JIAN_ON && P.jy >= JIAN_MAX }
+  // ---------- 剑修：剑意（常驻蓄能：剑旋+1、天剑坠+2、暴击+1、闪避+1，满 C_JIAN_MAX 层待发）----------
+  function jianFull () { return JIAN_ON && P.jy >= C_JIAN_MAX }
   function jianReset () { P.jy = 0; P.jyT = 0 }
   function jianAdd (delta) {
     if (!JIAN_ON) return
     const addN = delta || 1
-    if (P.jy >= JIAN_MAX) return
+    if (P.jy >= C_JIAN_MAX) return
     const prev = P.jy
-    P.jy = Math.min(JIAN_MAX, P.jy + addN)
-    if (prev < JIAN_MAX && P.jy === JIAN_MAX) {
+    P.jy = Math.min(C_JIAN_MAX, P.jy + addN)
+    if (prev < C_JIAN_MAX && P.jy === C_JIAN_MAX) {
       text(P.x, P.y - 70 * S, '剑意圆满', '#ffd25e', 13)
       FX.push({ k: 'ring', x: P.x, y: P.y, r: 30 * S, c: 'rgba(255,210,94,', t: 0, life: 0.35 })
     }
@@ -1765,7 +1834,7 @@ function createArena (opt) {
           if (o.dead || o.shielded) continue
           if (s.tgt && !s.tgt.dead && o !== s.tgt && Math.hypot(o.x - s.x, (o.y - o.size * 0.35) - s.y) > o.r + 8 * S) continue
           if (Math.hypot(o.x - s.x, (o.y - o.size * 0.35) - s.y) <= o.r + 16 * S) {
-            const dmg = P.atk * JIAN_SPLIT_DMG * (flyNow() ? FLY_K : 1)
+            const dmg = P.atk * C_JIAN_SPLIT_DMG * (flyNow() ? FLY_K : 1)
             hurtEnemy(o, dmg, s.light, elem, true, false, s.light)
             impact(o, Math.cos(s.ang), Math.sin(s.ang), 12, true)
             const rgb = SWORD_LIGHT_RGB[s.light] || '190,230,255'
@@ -1831,11 +1900,11 @@ function createArena (opt) {
   // 脚下圆弧剑意指示（与头顶「N 连」/ 喊招彻底分离）：亮几个就是几层，满 5 层泛金光；派生就绪时微闪
   function drawJian () {
     if (!JIAN_ON || P.hp <= 0) return
-    const full = P.jy >= JIAN_MAX
+    const full = P.jy >= C_JIAN_MAX
     const ready = P.splitReady > 0
     const pulse = ready ? (0.7 + 0.3 * Math.sin(total * 14)) : 1
-    for (let i = 0; i < JIAN_MAX; i++) {
-      const t = (i - (JIAN_MAX - 1) / 2) / ((JIAN_MAX - 1) / 2) // -1 .. +1
+    for (let i = 0; i < C_JIAN_MAX; i++) {
+      const t = C_JIAN_MAX <= 1 ? 0 : (i - (C_JIAN_MAX - 1) / 2) / ((C_JIAN_MAX - 1) / 2) // -1 .. +1
       const x = P.x + t * 18 * S
       const y = P.y + (11 - t * t * 3.5) * S
       const on = i < P.jy
@@ -1856,15 +1925,15 @@ function createArena (opt) {
   // ---------- 阵修：阵眼 ----------
   function zhenTip (s2) { if (!(P.zhTipT > 0)) { P.zhTipT = 1.2; text(P.x, P.y - 62 * S, s2, '#ffe08a', 12) } }
   function addZhen (own, x, y, maxHp) {
-    ZH.push({ own, x, y, hp: maxHp * ZHEN_HP, maxHp: maxHp * ZHEN_HP, t: 0, hitT: 0 })
-    FX.push({ k: 'ring', x, y, r: ZHEN_R * S, c: own === 'p' ? 'rgba(255,214,120,' : 'rgba(255,120,150,', t: 0, life: 0.5 })
+    ZH.push({ own, x, y, hp: maxHp * C_ZHEN_HP, maxHp: maxHp * C_ZHEN_HP, t: 0, hitT: 0 })
+    FX.push({ k: 'ring', x, y, r: C_ZHEN_R * S, c: own === 'p' ? 'rgba(255,214,120,' : 'rgba(255,120,150,', t: 0, life: 0.5 })
   }
   function placeZhen () {
     const mine = ZH.filter(z => z.own === 'p')
     if (mine.length >= ZHEN_MAX) { zhenTip('阵眼已布满（' + ZHEN_MAX + ' 个）'); return false }
     if (mine.some(z => Math.hypot(z.x - P.x, z.y - P.y) < ZHEN_CORE * 2 * S)) { zhenTip('离上一个阵眼太近'); return false }
     addZhen('p', P.x, P.y + 2 * S, P.maxHp)
-    CD.zhen = SPELL_DEF.zhen.cd
+    CD.zhen = spellCdOf('zhen')
     shout('布阵！', '#ffe08a')
     sfx('zhen_cast')
     sfx('vox:zhen')
@@ -1872,11 +1941,11 @@ function createArena (opt) {
     pushHud(true)
     return true
   }
-  function inZhen (z, o) { return Math.hypot(o.x - z.x, (o.y - z.y) / 0.72) < ZHEN_R * S }
-  // 被对方的阵罩住：移速 ×0.7
+  function inZhen (z, o) { return Math.hypot(o.x - z.x, (o.y - z.y) / 0.72) < C_ZHEN_R * S }
+  // 被对方的阵罩住：移速 ×C_ZHEN_SLOW
   function zhenSlowOf (o) {
     const foe = o === P ? 'c' : 'p'
-    return ZH.some(z => z.own === foe && inZhen(z, o)) ? ZHEN_SLOW : 1
+    return ZH.some(z => z.own === foe && inZhen(z, o)) ? C_ZHEN_SLOW : 1
   }
   function zhenBreak (z, i) {
     ZH.splice(i, 1)
@@ -1902,11 +1971,11 @@ function createArena (opt) {
     }
     // 阵内回血：同一方几个阵眼叠在一起也只算一份
     if (!ended && P.hp > 0 && ZH.some(z => z.own === 'p' && inZhen(z, P))) {
-      P.hp = Math.min(P.maxHp, P.hp + P.maxHp * ZHEN_REGEN * dt)
+      P.hp = Math.min(P.maxHp, P.hp + P.maxHp * C_ZHEN_REGEN * dt)
       P.zhMoteT = (P.zhMoteT || 0) - dt
       if (P.zhMoteT <= 0) { P.zhMoteT = 0.35; healMote(P.x, P.y, 40 * S) }
     }
-    if (clone && !clone.dead && ZH.some(z => z.own === 'c' && inZhen(z, clone))) clone.hp = Math.min(clone.maxHp, clone.hp + clone.maxHp * ZHEN_REGEN * dt)
+    if (clone && !clone.dead && ZH.some(z => z.own === 'c' && inZhen(z, clone))) clone.hp = Math.min(clone.maxHp, clone.hp + clone.maxHp * C_ZHEN_REGEN * dt)
   }
   // 弹道打到对方的阵眼：mine 的打分身的阵眼，不是 mine 的打你的
   function zhenBullet (b) {
@@ -1927,12 +1996,12 @@ function createArena (opt) {
       const c = z.own === 'p' ? '255,214,120' : '255,120,150'
       const a = Math.min(1, z.t / 0.4)
       const pulse = 0.5 + 0.5 * Math.sin(total * 3 + z.x)
-      ellipse(z.x, z.y, ZHEN_R * S, ZHEN_R * 0.72 * S, 'rgba(' + c + ',' + (0.06 * a).toFixed(3) + ')', 'rgba(' + c + ',' + ((0.35 + 0.25 * pulse) * a).toFixed(3) + ')', 1.5)
-      ellipse(z.x, z.y, ZHEN_R * 0.8 * S, ZHEN_R * 0.58 * S, null, 'rgba(' + c + ',' + (0.25 * a).toFixed(3) + ')', 1)
+      ellipse(z.x, z.y, C_ZHEN_R * S, C_ZHEN_R * 0.72 * S, 'rgba(' + c + ',' + (0.06 * a).toFixed(3) + ')', 'rgba(' + c + ',' + ((0.35 + 0.25 * pulse) * a).toFixed(3) + ')', 1.5)
+      ellipse(z.x, z.y, C_ZHEN_R * 0.8 * S, C_ZHEN_R * 0.58 * S, null, 'rgba(' + c + ',' + (0.25 * a).toFixed(3) + ')', 1)
       ctx.fillStyle = 'rgba(' + c + ',' + (0.8 * a).toFixed(3) + ')'
       for (let k = 0; k < 8; k++) {
         const ang = total * (z.own === 'p' ? 0.6 : -0.6) + k * Math.PI / 4
-        ctx.fillRect(z.x + Math.cos(ang) * ZHEN_R * 0.9 * S - 2 * S, z.y + Math.sin(ang) * ZHEN_R * 0.65 * S - 2 * S, 4 * S, 4 * S)
+        ctx.fillRect(z.x + Math.cos(ang) * C_ZHEN_R * 0.9 * S - 2 * S, z.y + Math.sin(ang) * C_ZHEN_R * 0.65 * S - 2 * S, 4 * S, 4 * S)
       }
     }
   }
@@ -2029,7 +2098,7 @@ function createArena (opt) {
       const dy = (o.y - y) / 0.75
       const d = Math.hypot(dx, dy)
       if (d > R + o.r) continue
-      hurtEnemy(o, P.atk * (big ? 0.95 : 0.45) * (sw ? FLY_K : 1), big ? '#ffb347' : '#ffe08a', elem, true, false, light)
+      hurtEnemy(o, P.atk * (big ? C_BURST6 : C_BURST3) * (sw ? FLY_K : 1), big ? '#ffb347' : '#ffe08a', elem, true, false, light)
       if (big) o.stunT = Math.max(o.stunT || 0, o.boss ? 0.2 : 0.6)
       if (o !== main) impact(o, dx / (d || 1), dy / (d || 1), big ? 26 : 16, big)
     }
@@ -2272,9 +2341,9 @@ function createArena (opt) {
     for (const k in CD) {
       if (CD[k] > 0) {
         CD[k] = Math.max(0, CD[k] - dt)
-        if (k === 'dash' && CD.dash <= 0 && P.dashChg < DASH_MAX) {
+        if (k === 'dash' && CD.dash <= 0 && P.dashChg < C_DASH_MAX) {
           P.dashChg++
-          if (P.dashChg < DASH_MAX) CD.dash = SPELL_DEF.dash.cd
+          if (P.dashChg < C_DASH_MAX) CD.dash = spellCdOf('dash')
         }
       }
     }
@@ -2387,14 +2456,14 @@ function createArena (opt) {
       if (P.swordCd <= 0) {
         const e = nearestEnemy(170 * S)
         if (e) {
-          P.swordCd = 0.6
-          hurtEnemy(e, P.atk * 1.1 * pw('sword'), ELEM_COLOR.金, '金')
+          P.swordCd = C_SWORD_TICK
+          hurtEnemy(e, P.atk * C_SWORD_DMG * pw('sword'), ELEM_COLOR.金, '金')
           if (!playFx('slash', e.x - 6 * S, e.y - e.size * 0.4, { flip: rnd() < 0.5 })) FX.push({ k: 'slash', x: e.x, y: e.y - e.size * 0.4, t: 0, life: 0.25 })
         } else P.swordCd = 0.15
       }
     }
     if (P.chg) {
-      P.chg.t = Math.min(3, P.chg.t + dt)
+      P.chg.t = Math.min(C_CHG_MAX, P.chg.t + dt)
       if (!P.chg.aimed) {
         const ne = nearestEnemy(420 * S)
         if (ne) { const a = aimAt(ne); P.chg.dx = a.x; P.chg.dy = a.y; P.dir = dirOf(a.x, a.y); P.face = a.x < -0.1 ? -1 : (a.x > 0.1 ? 1 : P.face) }
@@ -2630,26 +2699,26 @@ function createArena (opt) {
             if (b.pierce) { b.hit.push(e); continue }
             if (b.ice) {
               const tier = b.iceTier || 1
-              e.slowT = Math.max(e.slowT || 0, 2.5)
+              e.slowT = Math.max(e.slowT || 0, C_ICE_SLOW_T)
               playFx('ice_hit', b.x, b.y, { scale: 0.8 * (b.scale || 1) })
               if (tier >= 2) {
-                // 满级蓄力 2 秒及以上：100% 冻住命中目标 3 秒
-                freezeEnemy(e, 3)
-              } else if (rnd() < ICE_FREEZE) {
+                // 满级蓄力二档及以上：100% 冻住命中目标
+                freezeEnemy(e, C_ICE_T2_FRZ)
+              } else if (rnd() < C_ICE_FRZ) {
                 freezeEnemy(e)
               }
               if (tier >= 3) {
-                // 满级蓄力 3 秒：以命中目标为中心释放冰环（30% 几率冻住 2 秒 + 减 70% 移速 5 秒）
-                const ringR = 88 * S
+                // 满级蓄力三档：以命中目标为中心释放冰环
+                const ringR = C_ICE_RING_R * S
                 FX.push({ k: 'ring', x: e.x, y: e.y, r: ringR, c: 'rgba(150,225,255,', t: 0, life: 0.55 })
                 FX.push({ k: 'ring', x: e.x, y: e.y, r: ringR * 0.65, c: 'rgba(230,248,255,', t: 0, life: 0.4 })
                 sfx('freeze')
                 for (const o of E) {
                   if (o.dead || o.kind === 'node') continue
                   if (Math.hypot(o.x - e.x, (o.y - e.y) / 0.78) > ringR + o.r) continue
-                  o.slowT = Math.max(o.slowT || 0, 5)
-                  o.slowMul = 0.3
-                  if (o !== e && rnd() < 0.3) freezeEnemy(o, 2)
+                  o.slowT = Math.max(o.slowT || 0, C_ICE_RING_SLOW_T)
+                  o.slowMul = C_ICE_RING_SLOW_MUL
+                  if (o !== e && rnd() < C_ICE_RING_FRZ) freezeEnemy(o, C_ICE_RING_FRZ_T)
                 }
               }
             }
@@ -2659,7 +2728,7 @@ function createArena (opt) {
               const l = Math.hypot(b.vx, b.vy) || 1
               const near = E.filter(o => o !== e && !o.dead && dist(o, b) < 26 * S * fScale)
               deferPoof = true
-              for (const o of near) hurtEnemy(o, b.dmg * 0.5, '#ff9a4d', b.elem, false, b.crit)
+              for (const o of near) hurtEnemy(o, b.dmg * C_FB_SPLASH, '#ff9a4d', b.elem, false, b.crit)
               deferPoof = false
               launch(e, b.vx / l, b.vy / l, Math.max(56 * S, e.size * 1.6), 30 * S, 0.45, 'direct')
               for (const o of near) {
@@ -3161,7 +3230,7 @@ function createArena (opt) {
   // ---------- 首领 AI ----------
   // 首领基础伤害（占你生命上限的比例）
   function bossBase (e) {
-    const b = (MJ ? BOSS_DMG : (P0.bossDmg || 0.08)) * 1.35
+    const b = (MJ ? BOSS_DMG : (P0.bossDmg || 0.08)) * 1.35 * C_BOSS_SK_MUL
     return b * (1 + 0.1 * (e.stacks || 0))
   }
   // 把你弹开：dist 背景像素，stun 僵直秒数（大招会把你掀飞得更远）

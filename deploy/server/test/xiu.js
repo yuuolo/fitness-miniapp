@@ -538,10 +538,12 @@ async function main() {
   const tot = o => (totals.find(t => t.openid === o) || {}).total || 0
   assert.ok(order.every((o, i) => i === 0 || tot(order[i - 1]) >= tot(o)), '入榜按修为从高到低')
   assert.ok(dA0.joined)
-  // 已在正式梯子里占位的 Yu 测试号，升级后应让出名次且不重复挤动其他人。
+  // 已在正式梯子里占位的测试号，升级后应让出名次且不重复挤动其他人。
   const yu = 'o5bjc4jdaajzZZs582B7ao6qUagM'
   await member(yu, 'Yu', 'member', 'male')
   await X.syncMembers([yu])
+  await query('update members set is_test = true where openid = $1', [yu])
+  require('../lib/test-accounts').invalidate()
   await query('update xiu_ladder set rank = rank + 1')
   await query('insert into xiu_ladder (openid, rank, updated_at) values ($1, 1, $2)', [yu, Date.now()])
   const filtered = await xiu.xiuDuel({ me: memberA })

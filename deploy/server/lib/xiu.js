@@ -27,6 +27,8 @@
 const crypto = require('crypto')
 const { query, tx } = require('./db')
 const { need, fail, cnDate, memberLabel, configGet, ROLE_LEVEL, DAY, HOUR, newId } = require('./common')
+const { combatGet, combatSet, combatDescribe, DEFAULT_COMBAT } = require('./xiu-combat-cfg')
+const testAccounts = require('./test-accounts')
 
 const RULES_KEY = 'xiu_rules'
 const CACHE_MS = 5000
@@ -742,7 +744,8 @@ async function computeEntries(openids, rules) {
  * 全局 advisory 锁串行化，避免两次同步交错时互相删掉对方刚写的条目
  */
 async function syncMembers(openids, now) {
-  const ids = Array.from(new Set(openids)).filter(Boolean)
+  const testSet = await testAccounts.getTestSet()
+  const ids = Array.from(new Set(openids)).filter(id => id && !testSet.has(id))
   if (!ids.length) return 0
   const t = now || Date.now()
   const rules = await rulesGet()
@@ -804,7 +807,7 @@ async function syncAll(force) {
   const now = Date.now()
   if (!force && now - lastAllSync < ALL_SYNC_MS) return false
   lastAllSync = now
-  const ids = (await query('select openid from members')).rows.map(r => r.openid)
+  const ids = (await query('select openid from members where not is_test')).rows.map(r => r.openid)
   await syncMembers(ids, now)
   return true
 }
@@ -835,8 +838,9 @@ async function perSession(openid, today, rules) {
 
 async function weekGainAndRank(openid, week) {
   const rows = (await query(
-    `select openid, sum(amount)::int as gain from xiu_ledger
-      where week = $1 group by openid having sum(amount) > 0 order by gain desc`, [week]
+    `select l.openid, sum(l.amount)::int as gain
+       from xiu_ledger l join members m on m.openid = l.openid
+      where l.week = $1 and not m.is_test group by l.openid having sum(l.amount) > 0 order by gain desc`, [week]
   )).rows
   const idx = rows.findIndex(r => r.openid === openid)
   return { gain: idx >= 0 ? rows[idx].gain : 0, rank: idx >= 0 ? idx + 1 : 0, players: rows.length }
@@ -963,6 +967,13 @@ async function xiuIdleClaim({ me }) {
   need(me, 'member')
   await needBody(me)
   const now = Date.now()
+  if (me.isTest) {
+    const rules = await rulesGet()
+    const st = await stateOf(me._id)
+    const realm = realmCapped(st.total, st.realm_cap, rules.thresholds).realm
+    const v = idleView(Number(st.idle_from) || 0, realm, rules, now, idleBonusOf(st, realm), st)
+    return { xp: 0, stones: 0, herbs: 0, hours: v.hours, wallet: await walletOf(me._id), testAccount: true, note: '测试账号不发放真实收益' }
+  }
   await syncMembers([me._id], now)
   await ensureIdleStart(me._id, now)
   const rules = await rulesGet()
@@ -1148,9 +1159,9 @@ async function bodyLatest(openid) {
 async function hasBody(openid) {
   return !!(await query('select 1 from body_records where openid = $1 limit 1', [openid])).rows.length
 }
-// 没体测过的会员进不了宗门（教练 / 管理员不拦，方便试玩）
+// 没体测过的会员进不了宗门（教练 / 管理员 / 测试账号不拦，方便试玩）
 async function needBody(me) {
-  if (isStaff(me)) return
+  if (isStaff(me) || (me && me.isTest)) return
   if (!(await hasBody(me._id))) fail('无缘仙门：先去做一次体测，再来拜入炼体宗')
 }
 function bodyStatsOf(rec) {
@@ -1203,14 +1214,15 @@ function loadoutOf(st, realm) {
 }
 
 async function fighterStats(openid, realm, chances, st) {
-  const [g, rec] = await Promise.all([gearTotals(openid), bodyLatest(openid)])
+  const [g, rec, combat] = await Promise.all([gearTotals(openid), bodyLatest(openid), combatGet()])
   const body = bodyStatsOf(rec)
   const school = schoolOf(st, realm)
   const marks = school === 'jian' ? await jianMarks(openid) : { jianyi: false }
   // 本命剑：剑修拿着剑才有
-  const benming = school === 'jian' && g.weaponQ >= 0 ? BENMING_CRIT * (realm - SCHOOL_REALM + 1) : 0
-  const hp = 300 + 60 * realm
-  const atk = 20 + 5 * realm
+  const bmCrit = combat.benmingCrit !== undefined ? combat.benmingCrit : BENMING_CRIT
+  const benming = school === 'jian' && g.weaponQ >= 0 ? bmCrit * (realm - SCHOOL_REALM + 1) : 0
+  const hp = (combat.baseHp || 300) + (combat.hpPerRealm || 60) * realm
+  const atk = (combat.baseAtk || 20) + (combat.atkPerRealm || 5) * realm
   return {
     maxHp: Math.round(hp * (1 + g.hp / 100 + (body.hpPct + body.gradePct) / 100)),
     atk: Math.round(atk * (1 + g.atk / 100 + (body.atkPct + body.gradePct) / 100)),
@@ -1341,8 +1353,8 @@ async function xiuTribStart({ me, data }) {
   const chances = await chancesOf(me._id, now, st.cap_at)
   if (!pr && !chances.available) fail('还缺一份破境机缘')
   if (!pr && await retryBlocked(me._id, st, rules)) fail('上次渡劫失败了，回去练一次（友圈打卡）再来')
-  const [red, stats, taunt] = await Promise.all([
-    reductionOf(me._id, st, now), fighterStats(me._id, status.realm, chances, st), tauntOf(me._id, now, chances)
+  const [red, stats, taunt, combatCfg] = await Promise.all([
+    reductionOf(me._id, st, now), fighterStats(me._id, status.realm, chances, st), tauntOf(me._id, now, chances), combatGet()
   ])
   const figure = figureOf(st, me.gender)
   const id = newId()
@@ -1351,7 +1363,7 @@ async function xiuTribStart({ me, data }) {
     waves: 3, strikes: T.strikes, strikeDmg: T.dmg, fire: T.fire, shrink: T.shrink,
     boss: T.boss, bossName: T.bossName, bossElem: T.bossElem, bossHp: Math.round(stats.atk * T.bossHp), bossDmg: T.bossDmg,
     bossLine: T.bossLine, minions: T.minions, minionHp: Math.round(stats.atk * 3),
-    reduction: red.total, talisman: red.talisman, taunt,
+    reduction: red.total, talisman: red.talisman, taunt, combatCfg,
     player: applyPractice(Object.assign(stats, { name: memberLabel(me), portrait: artOf(status.realm, figure === 'f' ? 'female' : 'male').portrait, look: lookOf(figure, stats, st) }), pr),
     art: {
       bg: '/xiu/trib/bg.png?v=' + ART_VERSION,
@@ -1379,11 +1391,12 @@ async function xiuDummyStart({ me, data }) {
   const st = await stateOf(me._id)
   const status = realmCapped(st.total, st.realm_cap, rules.thresholds)
   const chances = await chancesOf(me._id, now, st.cap_at)
-  const stats = await fighterStats(me._id, status.realm, chances, st)
+  const [stats, combatCfg] = await Promise.all([fighterStats(me._id, status.realm, chances, st), combatGet()])
   const figure = figureOf(st, me.gender)
   return {
     id: '', mode: 'dummy', practice: true, name: '木人桩',
     dummies: Number(data && data.dummies) === 3 ? 3 : 1,
+    combatCfg,
     player: applyPractice(Object.assign(stats, { name: memberLabel(me), portrait: artOf(status.realm, figure === 'f' ? 'female' : 'male').portrait, look: lookOf(figure, stats, st) }), pr),
     art: { bg: '/xiu/duel/bg.png?v=' + ART_VERSION }
   }
@@ -1405,6 +1418,13 @@ async function xiuTribFinish({ me, data }) {
     let note = ''
     if (win && (ms < MIN_WIN_MS || elapsed < MIN_WIN_MS - 5000)) { win = false; note = '用时异常，按失败处理' }
     if (elapsed > TRIB_EXPIRE_MS) { win = false; note = '渡劫超时' }
+    if (me.isTest) {
+      await c.query(
+        'update xiu_trib set status = $2, ms = $3, note = $4, finished_at = $5 where id = $1',
+        [id, 'test', ms, note || '测试账号不计收益与记录', now]
+      )
+      return { win, note: note || '测试账号不计收益与记录', tier: row.tier, name: row.params.name, reward: 0, testAccount: true }
+    }
     await c.query(
       'update xiu_trib set status = $2, ms = $3, note = $4, finished_at = $5 where id = $1',
       [id, win ? 'win' : 'lose', ms, note, now]
@@ -1444,11 +1464,14 @@ async function xiuTribFinish({ me, data }) {
 // ---------- 法术 ----------
 
 async function spellBook(me) {
-  const rules = await rulesGet()
+  const [rules, combat] = await Promise.all([rulesGet(), combatGet()])
   const [st, levels, wallet] = await Promise.all([stateOf(me._id), spellLevels(me._id), walletOf(me._id)])
   const status = realmCapped(st.total, st.realm_cap, rules.thresholds)
   const realm = status.realm
   const loadout = loadoutOf(st, realm)
+  const maxLv = combat.spellMaxLv || SPELL_MAX_LV
+  const step = (combat.spellLevelStep !== undefined ? combat.spellLevelStep : 15) / 100
+  const costBase = combat.spellCostBase !== undefined ? combat.spellCostBase : 30
   return {
     realm,
     realmName: status.fullName,
@@ -1457,15 +1480,17 @@ async function spellBook(me) {
     wallet,
     elems: ELEMS,
     beats: BEATS,
-    maxLv: SPELL_MAX_LV,
+    maxLv,
     spells: SPELLS.map(s => {
-      const lv = levels[s.key] || 1
+      const lv = Math.min(maxLv, levels[s.key] || 1)
+      const dynCd = combat[s.key + 'Cd'] !== undefined ? combat[s.key + 'Cd'] : s.cd
       return Object.assign({}, s, {
+        cd: dynCd,
         unlocked: s.realm <= realm,
         unlockName: REALMS[s.realm],
         level: lv,
-        power: Math.round(spellPower(lv) * 100),
-        cost: lv < SPELL_MAX_LV ? upgradeCost(lv) : 0,
+        power: Math.round((1 + step * (Math.max(1, lv) - 1)) * 100),
+        cost: lv < maxLv ? costBase * lv : 0,
         equipped: loadout.indexOf(s.key) >= 0
       })
     })
@@ -1504,7 +1529,9 @@ async function xiuSpellUpgrade({ me, data }) {
   const key = String((data && data.key) || '')
   const s = SPELL_BY_KEY.get(key)
   if (!s) fail('没有这个法术')
-  const rules = await rulesGet()
+  const [rules, combat] = await Promise.all([rulesGet(), combatGet()])
+  const maxLv = combat.spellMaxLv || SPELL_MAX_LV
+  const costBase = combat.spellCostBase !== undefined ? combat.spellCostBase : 30
   await query('insert into xiu_state (openid) values ($1) on conflict (openid) do nothing', [me._id])
   const now = Date.now()
   const res = await tx(async c => {
@@ -1514,9 +1541,9 @@ async function xiuSpellUpgrade({ me, data }) {
     if (s.realm > realm) fail(s.name + '要到' + REALMS[s.realm] + '才能学')
     const cur = (await c.query('select level from xiu_spells where openid = $1 and key = $2', [me._id, key])).rows[0]
     const lv = cur ? cur.level : 1
-    if (lv >= SPELL_MAX_LV) fail(s.name + '已经满级了')
+    if (lv >= maxLv) fail(s.name + '已经满级了')
     const useScroll = !!(data && data.useScroll)
-    const cost = useScroll ? 0 : upgradeCost(lv)
+    const cost = useScroll ? 0 : costBase * lv
     const bal = (await c.query(
       'select coalesce(sum(stones), 0)::int as stones, coalesce(sum(scrolls), 0)::int as scrolls from xiu_claims where openid = $1',
       [me._id])).rows[0]
@@ -1685,7 +1712,7 @@ async function xiuMijingStart({ me, data }) {
   const att = await mijingAttempts(me._id, rules, now)
   if (!pr && att.left <= 0) fail(att.checkedIn ? '今天的秘境次数用完了，明天再来' : '今天的免费次数用完了：请教练代记一次修炼，再送一次')
   const [chances, prog] = await Promise.all([chancesOf(me._id, now, st.cap_at), mijingProgress(me._id)])
-  const stats = await fighterStats(me._id, status.realm, chances, st)
+  const [stats, combatCfg] = await Promise.all([fighterStats(me._id, status.realm, chances, st), combatGet()])
   const figure = figureOf(st, me.gender)
   const first = !pr && !(prog[n] && prog[n].wins > 0)
   const id = newId()
@@ -1693,7 +1720,7 @@ async function xiuMijingStart({ me, data }) {
     mode: 'mijing', chapter: n, key: C.key, name: C.name, elem: C.elem, terrain: C.terrain,
     bossElem: C.elem, boss: C.boss, bossName: C.bossName, minionKinds: C.minions,
     minionHp: Math.round(stats.atk * 3 * C.hpMul), eliteHp: Math.round(stats.atk * 14 * C.hpMul),
-    bossHp: Math.round(stats.atk * 75 * C.hpMul), dmgMul: C.dmgMul,
+    bossHp: Math.round(stats.atk * 75 * C.hpMul), dmgMul: C.dmgMul, combatCfg,
     first, story: { intro: first ? C.intro : [], clear: first ? C.clear : [] },
     player: applyPractice(Object.assign(stats, { name: memberLabel(me), portrait: artOf(status.realm, figure === 'f' ? 'female' : 'male').portrait, look: lookOf(figure, stats, st) }), pr),
     art: {
@@ -1736,6 +1763,20 @@ async function xiuMijingFinish({ me, data }) {
     if (elapsed > TRIB_EXPIRE_MS) { win = false; note = '秘境超时' }
     const n = row.chapter
     const stars = starsOf(win, ms, hpPct)
+    if (me.isTest) {
+      await c.query(
+        'update xiu_mijing set status = $2, stars = $3, ms = $4, hp_pct = $5, floor = $6, note = $7, finished_at = $8 where id = $1',
+        [id, 'test', stars, ms, hpPct, floor, note || '测试账号不计收益与记录', now]
+      )
+      return {
+        win, note: note || '测试账号不计收益与记录', stars, firstClear: false, firstThree: false,
+        rewards: { stones: 0, herbs: 0, scrolls: 0 },
+        drops: [],
+        story: [],
+        name: MIJING[n].name,
+        testAccount: true
+      }
+    }
     const before = (await c.query(
       `select coalesce(max(stars), 0)::int as stars, count(*) filter (where status = 'win')::int as wins
          from xiu_mijing where openid = $1 and chapter = $2 and id <> $3`, [me._id, n, id])).rows[0]
@@ -1842,8 +1883,7 @@ async function xiuItemSalvage({ me, data }) {
 }
 
 // ---------- 斗法台 ----------
-// Yu 测试号保留陪练能力，榜位 0 表示不参与排名。
-const XIU_TEST_MEMBER = 'o5bjc4jdaajzZZs582B7ao6qUagM'
+// 测试账号（members.is_test = true）保留陪练/测试体验，榜位恒为 0，不参与任何排名与收益。
 
 const DUEL_MIN_WIN_MS = 15e3
 const DUEL_EXPIRE_MS = HOUR
@@ -1870,21 +1910,45 @@ function mainElem(spells) {
   return best
 }
 
-// 有修为的会员自动入榜（按修为从高到低接在榜尾），没人会因为没点开过斗法台而缺席
+// 有修为的普通会员自动入榜（按修为从高到低接在榜尾），测试账号固定 rank = 0 不参与排名
 async function ensureLadder() {
   await tx(async c => {
     await c.query("select pg_advisory_xact_lock(hashtext('xiu_ladder'))")
-    const old = (await c.query('select rank from xiu_ladder where openid = $1 and rank > 0 for update', [XIU_TEST_MEMBER])).rows[0]
-    if (old) {
-      await c.query('update xiu_ladder set rank = 0 where openid = $1', [XIU_TEST_MEMBER])
-      await c.query('update xiu_ladder set rank = rank - 1 where rank > $1', [old.rank])
+    // 1. 若有测试账号占了正榜位，移至 rank = 0 并压缩后续名次
+    const badTests = (await c.query(
+      `select l.openid, l.rank from xiu_ladder l join members m on m.openid = l.openid
+        where m.is_test = true and l.rank > 0 order by l.rank desc for update`
+    )).rows
+    for (const row of badTests) {
+      await c.query('update xiu_ladder set rank = 0 where openid = $1', [row.openid])
+      await c.query('update xiu_ladder set rank = rank - 1 where rank > $1', [row.rank])
     }
+    // 2. 非测试账号且有修为但 rank = 0 的（例如雷阵雨曾被置 0），恢复到正榜
+    const zeroNormals = (await c.query(
+      `select l.openid from xiu_ladder l join members m on m.openid = l.openid
+         join xiu_state s on s.openid = l.openid
+        where not m.is_test and s.total > 0 and l.rank <= 0
+        order by s.total desc, l.openid for update`
+    )).rows
+    if (zeroNormals.length) {
+      let nextRank = (await c.query('select coalesce(max(rank), 0)::int as m from xiu_ladder')).rows[0].m
+      for (const row of zeroNormals) {
+        nextRank++
+        await c.query('update xiu_ladder set rank = $2, updated_at = $3 where openid = $1', [row.openid, nextRank, Date.now()])
+      }
+    }
+    // 3. 尚未入榜的普通会员自动入正榜；测试账号若有修为则仅以 rank = 0 挂名方便陪练测试
     await c.query(
       `insert into xiu_ladder (openid, rank, updated_at)
-       select s.openid, case when s.openid = $2 then 0 else
-         coalesce((select max(rank) from xiu_ladder), 0) + row_number() over (order by (s.openid = $2), s.total desc, s.openid) end, $1
+       select s.openid,
+              case when m.is_test then 0 else
+                coalesce((select max(rank) from xiu_ladder), 0) +
+                row_number() over (partition by m.is_test order by s.total desc, s.openid)
+              end,
+              $1
          from xiu_state s join members m on m.openid = s.openid
-        where s.total > 0 and not exists (select 1 from xiu_ladder l where l.openid = s.openid)`, [Date.now(), XIU_TEST_MEMBER]
+        where s.total > 0 and not exists (select 1 from xiu_ladder l where l.openid = s.openid)`,
+      [Date.now()]
     )
   })
 }
@@ -1928,7 +1992,7 @@ async function defenseLog(openid, limit) {
   const rows = (await query(
     `select d.status, d.finished_at, d.cross_tier, l.daohao, m.nick_name, m.phone
        from xiu_duel d join members m on m.openid = d.openid left join xiu_ladder l on l.openid = d.openid
-      where d.defender = $1 and d.status in ('win', 'lose') order by d.finished_at desc limit $2`, [openid, limit || 10])).rows
+      where d.defender = $1 and d.status in ('win', 'lose') and not m.is_test order by d.finished_at desc limit $2`, [openid, limit || 10])).rows
   return rows.map(r => {
     const who = r.daohao || memberLabel({ nickName: r.nick_name, phone: r.phone })
     const held = r.status === 'lose'
@@ -2014,9 +2078,10 @@ async function xiuDuelStart({ me, data }) {
   if (!pr && att.left <= 0) fail(att.checkedIn ? '今天的斗法次数用完了' : '今天的次数用完了：请教练代记一次修炼，再送一次')
   const [myState, oppState] = await Promise.all([stateOf(me._id), stateOf(opp.openid)])
   const [myCh, oppCh] = await Promise.all([chancesOf(me._id, now, myState.cap_at), chancesOf(opp.openid, now, oppState.cap_at)])
-  const [a, b] = await Promise.all([
+  const [a, b, combatCfg] = await Promise.all([
     fighterStats(me._id, mine.realm, myCh, myState),
-    fighterStats(opp.openid, opp.realm, oppCh, oppState)
+    fighterStats(opp.openid, opp.realm, oppCh, oppState),
+    combatGet()
   ])
   capAdvantage(a, b)
   // 斗法生命 ×4：一场打 40~60 秒，有来有回（秘境 / 渡劫的生命是按心魔数量配的，单挑会太快）
@@ -2027,7 +2092,7 @@ async function xiuDuelStart({ me, data }) {
   const id = newId()
   const crossTier = opp.realm > mine.realm
   const params = {
-    mode: 'duel', name: '斗法 · ' + opp.name,
+    mode: 'duel', name: '斗法 · ' + opp.name, combatCfg,
     player: applyPractice(Object.assign(a, { name: mine.name, elem: mainElem(a.spells), portrait: artOf(mine.realm, myFig === 'f' ? 'female' : 'male').portrait, look: lookOf(myFig, a, myState) }), pr),
     opp: Object.assign(b, { name: opp.name, realmName: opp.realmName, elem: mainElem(b.spells), portrait: artOf(opp.realm, oppFig === 'f' ? 'female' : 'male').portrait, look: lookOf(oppFig, b, oppState) }),
     crossTier, canSwap: opp.rank < mine.rank, myRank: mine.rank, oppRank: opp.rank,
@@ -2058,17 +2123,27 @@ async function xiuDuelFinish({ me, data }) {
     let note = ''
     if (win && (ms < DUEL_MIN_WIN_MS || elapsed < DUEL_MIN_WIN_MS - 3000)) { win = false; note = '用时异常，按失败处理' }
     if (elapsed > DUEL_EXPIRE_MS) { win = false; note = '斗法超时' }
+    if (me.isTest) {
+      await c.query('update xiu_duel set status = $2, ms = $3, note = $4, finished_at = $5 where id = $1', [id, 'test', ms, note || '测试账号不计收益与排名', now])
+      return {
+        win, note: note || '测试账号不计收益与排名', swapped: false, crossTier: row.cross_tier,
+        rewards: { stones: 0 },
+        myRank: 0,
+        oppName: row.params && row.params.opp ? row.params.opp.name : '',
+        testAccount: true
+      }
+    }
     await c.query('update xiu_duel set status = $2, ms = $3, note = $4, finished_at = $5 where id = $1', [id, win ? 'win' : 'lose', ms, note, now])
     // 锁住两人的榜位（按 openid 排序加锁，避免互相等待）
     await c.query("select pg_advisory_xact_lock(hashtext('xiu_ladder'))")
     const pair = [row.openid, row.defender].sort()
-    const lr = (await c.query('select * from xiu_ladder where openid = any($1::text[]) order by openid for update', [pair])).rows
+    const lr = (await c.query('select l.*, m.is_test from xiu_ladder l join members m on m.openid = l.openid where l.openid = any($1::text[]) order by l.openid for update', [pair])).rows
     const meRow = lr.find(r => r.openid === row.openid)
     const defRow = lr.find(r => r.openid === row.defender)
     let swapped = false
     let stones = 0
     if (win) {
-      if (meRow && defRow && meRow.rank > 0 && defRow.rank > 0 && !pair.includes(XIU_TEST_MEMBER) && defRow.rank < meRow.rank) {
+      if (meRow && defRow && meRow.rank > 0 && defRow.rank > 0 && !meRow.is_test && !defRow.is_test && defRow.rank < meRow.rank) {
         // 交换名次（rank 没有唯一约束，直接对调）
         await c.query('update xiu_ladder set rank = $2, updated_at = $3 where openid = $1', [meRow.openid, defRow.rank, now])
         await c.query('update xiu_ladder set rank = $2, updated_at = $3 where openid = $1', [defRow.openid, meRow.rank, now])
@@ -2107,11 +2182,13 @@ async function xiuDuelFinish({ me, data }) {
   })
 }
 
-// 首页 / 修炼页的小红点：上次看防守记录之后，又有几次分身被挑战
+// 首页 / 修炼页的小红点：上次看防守记录之后，又有几次分身被挑战（排除测试账号）
 async function duelNews(openid) {
   const r = (await query(
-    `select count(*)::int as n from xiu_duel d join xiu_ladder l on l.openid = d.defender
-      where d.defender = $1 and d.status in ('win', 'lose') and d.finished_at > l.def_seen_at`, [openid])).rows[0]
+    `select count(*)::int as n from xiu_duel d
+       join xiu_ladder l on l.openid = d.defender
+       join members m on m.openid = d.openid
+      where d.defender = $1 and d.status in ('win', 'lose') and not m.is_test and d.finished_at > l.def_seen_at`, [openid])).rows[0]
   return r ? r.n : 0
 }
 
@@ -2120,11 +2197,11 @@ async function duelNews(openid) {
 async function xiuMe({ me, data }) {
   need(me, 'member')
   const now = Date.now()
-  // 没体测过：直接告知无缘仙门，不建修炼档
-  if (!isStaff(me) && !(await hasBody(me._id))) return { noBody: true, name: memberLabel(me) }
+  // 没体测过：直接告知无缘仙门，不建修炼档（教练 / 管理员 / 测试账号放行）
+  if (!isStaff(me) && !me.isTest && !(await hasBody(me._id))) return { noBody: true, name: memberLabel(me) }
   await syncMembers([me._id], now)
   await ensureIdleStart(me._id, now)
-  const rules = await rulesGet()
+  const [rules, combat] = await Promise.all([rulesGet(), combatGet()])
   const today = cnDate(now)
   const week = mondayOf(today)
   const [st, sessionXp, wk, wallet, gear, bodyRec] = await Promise.all([
@@ -2135,9 +2212,10 @@ async function xiuMe({ me, data }) {
   const seen = Math.max(0, Number(st.seen_level) || 0)
   const out = {
     name: memberLabel(me),
+    isTest: !!me.isTest,
     figure,
     figureChosen: st.figure === 'f' || st.figure === 'm',
-    look: lookView(st, me.gender),
+    look: lookView(st, me.gender, combat),
     // 洞府里打坐的小人：和战斗里同一个纸娃娃（体型 / 法袍品质换色 / 发色）
     // 装备了兵器的话，洞府剑架上摆着那一把
     seat: lookOf(figure, { outfitQ: Math.max(0, gear.bodyQ), weapon: gear.weaponQ >= 0 ? { type: 'sword', q: gear.weaponQ } : null }, st),
@@ -2200,13 +2278,15 @@ const HAIRS = [
 ]
 const LOOK_FREE = 3
 const LOOK_COST = 50
-function lookView(st, gender) {
+function lookView(st, gender, combat) {
   const used = Number(st && st.look_changes) || 0
+  const freeN = combat && combat.lookFree !== undefined ? combat.lookFree : LOOK_FREE
+  const costN = combat && combat.lookCost !== undefined ? combat.lookCost : LOOK_COST
   return {
     figure: figureOf(st, gender),
     hair: (st && HAIRS.some(h => h.key === st.hair)) ? st.hair : 'topknot',
-    freeLeft: Math.max(0, LOOK_FREE - used),
-    cost: used >= LOOK_FREE ? LOOK_COST : 0,
+    freeLeft: Math.max(0, freeN - used),
+    cost: used >= freeN ? costN : 0,
     hairs: HAIRS
   }
 }
@@ -2217,6 +2297,9 @@ async function xiuFigure({ me, data }) {
   const h = data && data.hair !== undefined ? String(data.hair) : null
   if (f !== null && !['m', 'f', ''].includes(f)) fail('形象只能选男修或女修')
   if (h !== null && !HAIRS.some(x => x.key === h)) fail('没有这个发色')
+  const combat = await combatGet()
+  const freeN = combat.lookFree !== undefined ? combat.lookFree : LOOK_FREE
+  const costN = combat.lookCost !== undefined ? combat.lookCost : LOOK_COST
   await query('insert into xiu_state (openid) values ($1) on conflict (openid) do nothing', [me._id])
   const res = await tx(async c => {
     // 锁住修炼状态行：改形象计次和扣灵石串行
@@ -2229,7 +2312,7 @@ async function xiuFigure({ me, data }) {
       return { charged: 0 }
     }
     const used = Number(st.look_changes) || 0
-    const cost = used >= LOOK_FREE ? LOOK_COST : 0
+    const cost = used >= freeN ? costN : 0
     if (cost) {
       const bal = (await c.query('select coalesce(sum(stones), 0)::int as stones from xiu_claims where openid = $1', [me._id])).rows[0]
       if (bal.stones < cost) fail('灵石不够：改形象要 ' + cost + ' 灵石，还差 ' + (cost - bal.stones))
@@ -2242,7 +2325,7 @@ async function xiuFigure({ me, data }) {
     return { charged: cost }
   })
   const st = await stateOf(me._id)
-  return Object.assign(lookView(st, me.gender), res)
+  return Object.assign(lookView(st, me.gender, combat), res)
 }
 
 async function xiuLedger({ me, data }) {
@@ -2271,19 +2354,19 @@ async function xiuBoard({ me }) {
       `select l.openid, sum(l.amount)::int as gain, m.nick_name, m.phone, m.avatar, s.total, s.realm_cap
          from xiu_ledger l join members m on m.openid = l.openid
          left join xiu_state s on s.openid = l.openid
-        where l.week = $1 and l.openid <> $2 group by l.openid, m.nick_name, m.phone, m.avatar, s.total, s.realm_cap
-       having sum(l.amount) > 0 order by gain desc, s.total desc nulls last limit 100`, [week, XIU_TEST_MEMBER]),
+        where l.week = $1 and not m.is_test group by l.openid, m.nick_name, m.phone, m.avatar, s.total, s.realm_cap
+       having sum(l.amount) > 0 order by gain desc, s.total desc nulls last limit 100`, [week]),
     query(
       `select l.openid, sum(l.amount)::int as gain, m.nick_name, m.phone, m.avatar
          from xiu_ledger l join members m on m.openid = l.openid
-        where l.week = $1 and l.openid <> $2 group by l.openid, m.nick_name, m.phone, m.avatar
-       having sum(l.amount) > 0 order by gain desc limit 3`, [lastWeek, XIU_TEST_MEMBER]),
+        where l.week = $1 and not m.is_test group by l.openid, m.nick_name, m.phone, m.avatar
+       having sum(l.amount) > 0 order by gain desc limit 3`, [lastWeek]),
     query(
       `select s.openid, s.total, s.realm_cap, m.nick_name, m.phone, m.avatar from xiu_state s
-         join members m on m.openid = s.openid where s.total > 0 and s.openid <> $1 order by s.total desc limit 300`, [XIU_TEST_MEMBER]),
+         join members m on m.openid = s.openid where s.total > 0 and not m.is_test order by s.total desc limit 300`),
     query(
       `select t.tier, t.finished_at, m.nick_name, m.phone from xiu_trib t join members m on m.openid = t.openid
-        where t.status = 'win' and t.openid <> $1 order by t.finished_at desc limit 5`, [XIU_TEST_MEMBER])
+        where t.status = 'win' and not m.is_test order by t.finished_at desc limit 5`)
   ])
   const person = r => ({
     name: memberLabel({ nickName: r.nick_name, phone: r.phone }),
@@ -2346,8 +2429,8 @@ module.exports = {
   xiuBag, xiuItemEquip, xiuItemUnequip, xiuItemSalvage,
   // 内部工具：放在对象里，index.js 只注册函数，不会把它们暴露成 action
   internal: {
-    REALMS, LAYERS, MAX_LEVEL, DEFAULT_RULES, SOURCE_NAMES, saveIdleSegment,
-    rulesGet, rulesSet, rulesDescribe, normalizeRules, checkinValue, checkinNote, realmOf, levelName, mondayOf,
+    REALMS, LAYERS, MAX_LEVEL, DEFAULT_RULES, DEFAULT_COMBAT, SOURCE_NAMES, saveIdleSegment,
+    rulesGet, rulesSet, rulesDescribe, normalizeRules, combatGet, combatSet, combatDescribe, checkinValue, checkinNote, realmOf, levelName, mondayOf,
     SCHOOLS, SCHOOL_REALM, SCHOOL_JOIN, SCHOOL_SWITCH, BENMING_CRIT, schoolOf, zhenMaxOf, idleBonusOf, jianMarks,
     computeEntries, syncMembers, bodyStatsOf, bodyLatest, needBody, stateOf, artOf, lookOf, figureOf, grantItem, itemView, ART_VERSION, BODY_STD, MAP_REGIONS, MAP_ART, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
   }

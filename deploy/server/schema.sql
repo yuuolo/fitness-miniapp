@@ -692,3 +692,14 @@ with m as (
 update xiu_state set realm_cap = 4
  where exists (select 1 from m) and realm_cap = 3
    and total >= coalesce((select (value->'thresholds'->>4)::int from config where key = 'xiu_rules'), 10000);
+
+-- 2026-12 测试账号管理：is_test 标记 + 移入测试账号前的完整人物数值快照（移出时 100% 还原）
+alter table members add column if not exists is_test boolean not null default false;
+create index if not exists idx_members_is_test on members (is_test) where is_test = true;
+create table if not exists test_account_snapshots (
+  openid       text primary key references members(openid) on delete cascade,
+  snapshot     jsonb not null default '{}'::jsonb,
+  moved_in_at  bigint not null default 0,
+  moved_in_by  text not null default '',
+  note         text not null default ''
+);

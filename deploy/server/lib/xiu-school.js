@@ -12,16 +12,18 @@ const X = xiu.internal
 const NAMES = { jian: '剑修', zhen: '阵修' }
 
 // 入门 / 转修要多少灵石：已经在修 → null；拜过沈青崖、第一次修剑 → 0
-function costOf(cur, learned, target, master) {
+function costOf(cur, learned, target, master, cfg) {
   if (cur === target) return null
   if (target === 'jian' && master && learned.indexOf('jian') < 0) return 0
-  return cur || learned.indexOf(target) >= 0 ? X.SCHOOL_SWITCH : X.SCHOOL_JOIN
+  const joinCost = cfg && cfg.schoolJoin !== undefined ? cfg.schoolJoin : X.SCHOOL_JOIN
+  const switchCost = cfg && cfg.schoolSwitch !== undefined ? cfg.schoolSwitch : X.SCHOOL_SWITCH
+  return cur || learned.indexOf(target) >= 0 ? switchCost : joinCost
 }
 
 async function viewOf(me) {
   const now = Date.now()
   await X.syncMembers([me._id], now)
-  const rules = await X.rulesGet()
+  const [rules, combat] = await Promise.all([X.rulesGet(), X.combatGet()])
   const st = await X.stateOf(me._id)
   const status = X.realmCapped(st.total, st.realm_cap, rules.thresholds)
   const realm = status.realm
@@ -35,10 +37,10 @@ async function viewOf(me) {
     master: marks.master, jianyi: marks.jianyi,
     schools: Object.keys(X.SCHOOLS).map(k => {
       const S = X.SCHOOLS[k]
-      const out = { key: k, name: S.name, art: S.art, where: S.where, role: S.role, desc: S.desc, mine: cur === k, learned: learned.indexOf(k) >= 0, cost: costOf(cur, learned, k, marks.master), switching: !!cur && cur !== k }
+      const out = { key: k, name: S.name, art: S.art, where: S.where, role: S.role, desc: S.desc, mine: cur === k, learned: learned.indexOf(k) >= 0, cost: costOf(cur, learned, k, marks.master, combat), switching: !!cur && cur !== k }
       // 这一门现在的加成（入门后显示在卡片上）
       if (k === 'jian') {
-        out.benming = open ? X.BENMING_CRIT * (realm - X.SCHOOL_REALM + 1) : 0
+        out.benming = open ? (combat.benmingCrit !== undefined ? combat.benmingCrit : X.BENMING_CRIT) * (realm - X.SCHOOL_REALM + 1) : 0
         out.hasSword = gear.weaponQ >= 0
         out.note = marks.master ? '你拜过沈青崖为师，他传的《青莲剑歌》不收灵石。' : ''
         if (marks.jianyi) out.note += '你在北山坟前悟过一缕剑意：每场开局自带 1 层剑意。'
@@ -64,7 +66,7 @@ async function xiuSchoolJoin({ me, data }) {
   if (!X.SCHOOLS[target]) fail('没有这个流派')
   const now = Date.now()
   await X.syncMembers([me._id], now)
-  const rules = await X.rulesGet()
+  const [rules, combat] = await Promise.all([X.rulesGet(), X.combatGet()])
   const marks = await X.jianMarks(me._id)
   await query('insert into xiu_state (openid) values ($1) on conflict (openid) do nothing', [me._id])
   const res = await tx(async c => {
@@ -74,7 +76,7 @@ async function xiuSchoolJoin({ me, data }) {
     if (realm < X.SCHOOL_REALM) fail('到' + X.REALMS[X.SCHOOL_REALM] + '才能修' + NAMES[target])
     const cur = X.schoolOf(st, realm)
     const learned = Array.isArray(st.schools) ? st.schools.filter(k => X.SCHOOLS[k]) : []
-    const cost = costOf(cur, learned, target, marks.master)
+    const cost = costOf(cur, learned, target, marks.master, combat)
     if (cost === null) fail('你已经在修' + NAMES[target] + '了')
     if (cost > 0) {
       const bal = (await c.query('select coalesce(sum(stones), 0)::int as stones from xiu_claims where openid = $1', [me._id])).rows[0]

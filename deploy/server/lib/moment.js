@@ -129,6 +129,7 @@ async function postMoment({ me, data }) {
   if (!targetOpenid || targetOpenid === me._id) fail('请选择要代发的会员')
   const target = memberRow((await query('select * from members where openid = $1', [targetOpenid])).rows[0])
   if (!target) fail('会员不存在')
+  if (target.isTest) fail('测试账号不参与友圈打卡和记录')
 
   const content = String(data.content || '').trim()
   if (content.length > MAX_CONTENT) fail('文字不能超过 ' + MAX_CONTENT + ' 个字')
@@ -201,7 +202,8 @@ async function momentList({ me, data }) {
   const onlyVideo = data.onlyVideo === true || data.onlyVideo === '1'
   const params = [before, PAGE_SIZE, me._id, canCoach(me)]
   let where = "status = 'normal' and ($1::bigint = 0 or created_at < $1::bigint)" +
-    " and (visibility <> 'coach' or openid = $3 or $4::boolean)"
+    " and (visibility <> 'coach' or openid = $3 or $4::boolean)" +
+    " and not exists (select 1 from members tm where tm.openid = moments.openid and tm.is_test)"
   if (keyword) {
     params.push('%' + keyword + '%')
     where += ' and (content ilike $' + params.length + ' or author_name ilike $' + params.length + ')'
@@ -267,8 +269,8 @@ async function likeMoment({ me, data }) {
     if (want && idx < 0) likedBy.push(me._id)
     if (!want && idx >= 0) likedBy.splice(idx, 1)
     await client.query('update moments set liked_by = $2 where id = $1', [m._id, JSON.stringify(likedBy)])
-    // 给同门的动态点赞 = 打了一次气（炼体宗奇遇用；用的时候再加载，避免循环 require）
-    if (want && idx < 0 && m.openid !== me._id) require('./xiu-qiyu').internal.noteCheer(me._id, 'moment:' + m._id, 'like')
+    // 给同门的动态点赞 = 打了一次气（炼体宗奇遇用；测试账号不计入）
+    if (want && idx < 0 && m.openid !== me._id && !me.isTest) require('./xiu-qiyu').internal.noteCheer(me._id, 'moment:' + m._id, 'like')
     return { liked: want, likeCount: likedBy.length }
   })
 }

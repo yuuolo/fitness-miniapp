@@ -100,10 +100,11 @@ async function rankingOf(competition) {
     : competition
   if (!c) return []
   const rows = (await query(
-    `select distinct on (openid) *
-       from competition_entries
-      where competition_id = $1
-      order by openid, value desc, recorded_at asc`,
+    `select distinct on (e.openid) e.*
+       from competition_entries e
+       join members m on m.openid = e.openid
+      where e.competition_id = $1 and not m.is_test
+      order by e.openid, e.value desc, e.recorded_at asc`,
     [c.id]
   )).rows
   const sorted = rows.sort((a, b) => {
@@ -126,7 +127,9 @@ async function competitionList({ me, data = {} }) {
   const includeEnded = data.includeEnded !== false
   const rows = (await query(
     `select c.*,
-            (select count(distinct openid) from competition_entries e where e.competition_id = c.id) as player_count
+            (select count(distinct e.openid) from competition_entries e
+               join members m on m.openid = e.openid
+              where e.competition_id = c.id and not m.is_test) as player_count
        from competitions c
       where c.status <> 'cancelled'
       order by (c.status = 'active') desc, c.end_at desc
@@ -137,14 +140,15 @@ async function competitionList({ me, data = {} }) {
   for (const c of rows) {
     const status = statusOf(c)
     if (!includeEnded && status !== 'active' && status !== 'upcoming') continue
-    const mine = (await query(
+    const mine = me.isTest ? null : (await query(
       `select value from competition_entries where competition_id = $1 and openid = $2 order by value desc limit 1`,
       [c.id, me._id]
     )).rows[0]
     const rank = mine
       ? (await query(
-        `select count(distinct openid)::int as n from competition_entries
-          where competition_id = $1 and value > $2`,
+        `select count(distinct e.openid)::int as n from competition_entries e
+           join members m on m.openid = e.openid
+          where e.competition_id = $1 and e.value > $2 and not m.is_test`,
         [c.id, mine.value]
       )).rows[0].n + 1
       : null
@@ -261,6 +265,7 @@ async function recordCompetitionEntry({ me, data = {} }) {
 
   const target = await getMember(data.openid)
   if (!target) fail('会员不存在')
+  if (target.isTest) fail('测试账号不参与竞赛排名和记录')
 
   const weight = Number(data.weight) || 0
   const reps = Number(data.reps) || 0

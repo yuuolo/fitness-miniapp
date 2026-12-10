@@ -630,6 +630,98 @@ app.post('/api/admin/xiu-rules', requireAdmin, async (req, res) => {
   }
 })
 
+// ---------- 炼体宗技能与战斗参数（改完 5 秒生效，下一场战斗立即采用新参数） ----------
+app.get('/api/admin/xiu-combat', requireAdmin, async (req, res) => {
+  try {
+    const xiu = require('./lib/xiu').internal
+    res.json({ code: 0, data: Object.assign({ combat: await xiu.combatGet() }, xiu.combatDescribe()) })
+  } catch (e) {
+    console.error('admin xiu-combat read failed', e)
+    res.json({ code: 500, msg: '读取技能与战斗参数失败' })
+  }
+})
+
+app.post('/api/admin/xiu-combat', requireAdmin, async (req, res) => {
+  try {
+    const xiu = require('./lib/xiu').internal
+    const combat = await xiu.combatSet(req.body || {})
+    res.json({ code: 0, data: { combat }, msg: '技能与战斗参数已保存，下一场战斗即生效' })
+  } catch (e) {
+    if (e instanceof BizError) return res.json({ code: 400, msg: e.message })
+    console.error('admin xiu-combat save failed', e)
+    res.json({ code: 500, msg: '保存技能与战斗参数失败' })
+  }
+})
+
+// ---------- 测试账号管理（移入前完整快照、测试期不计收益/排名/记录、移出时 100% 还原） ----------
+app.get('/api/admin/test-accounts', requireAdmin, async (req, res) => {
+  try {
+    const ta = require('./lib/test-accounts')
+    const xiu = require('./lib/xiu').internal
+    res.json({
+      code: 0,
+      data: {
+        list: await ta.listTestAccounts(),
+        realms: xiu.REALMS,
+        spells: xiu.SPELLS.map(s => ({ key: s.key, name: s.name }))
+      }
+    })
+  } catch (e) {
+    console.error('admin test-accounts list failed', e)
+    res.json({ code: 500, msg: '读取测试账号列表失败' })
+  }
+})
+
+app.get('/api/admin/test-accounts/candidates', requireAdmin, async (req, res) => {
+  try {
+    const ta = require('./lib/test-accounts')
+    const kw = String(req.query.keyword || '').trim()
+    res.json({ code: 0, data: { list: await ta.searchNormalMembers(kw) } })
+  } catch (e) {
+    console.error('admin test-accounts candidates failed', e)
+    res.json({ code: 500, msg: '搜索普通会员失败' })
+  }
+})
+
+app.post('/api/admin/test-accounts/add', requireAdmin, async (req, res) => {
+  try {
+    const ta = require('./lib/test-accounts')
+    const body = req.body || {}
+    const out = await ta.moveIn(body.openid, { operator: 'admin', note: body.note || '' })
+    res.json({ code: 0, data: out, msg: '已移入测试账号，当前人物全部数值已保存快照' })
+  } catch (e) {
+    if (e instanceof BizError) return res.json({ code: 400, msg: e.message })
+    console.error('admin test-accounts add failed', e)
+    res.json({ code: 500, msg: '移入测试账号失败' })
+  }
+})
+
+app.post('/api/admin/test-accounts/remove', requireAdmin, async (req, res) => {
+  try {
+    const ta = require('./lib/test-accounts')
+    const body = req.body || {}
+    const out = await ta.moveOut(body.openid)
+    res.json({ code: 0, data: out, msg: '已移出测试账号，并按快照还原为普通账号全部数值' })
+  } catch (e) {
+    if (e instanceof BizError) return res.json({ code: 400, msg: e.message })
+    console.error('admin test-accounts remove failed', e)
+    res.json({ code: 500, msg: '移出测试账号失败' })
+  }
+})
+
+app.post('/api/admin/test-accounts/tune', requireAdmin, async (req, res) => {
+  try {
+    const ta = require('./lib/test-accounts')
+    const body = req.body || {}
+    const out = await ta.tuneTestAccount(body.openid, body)
+    res.json({ code: 0, data: out, msg: '测试账号数值已更新（移出时会自动还原）' })
+  } catch (e) {
+    if (e instanceof BizError) return res.json({ code: 400, msg: e.message })
+    console.error('admin test-accounts tune failed', e)
+    res.json({ code: 500, msg: '调整测试账号数值失败' })
+  }
+})
+
 // ---------- 段位切点（管理页） ----------
 // 切点存在 config 表里，改完 5 秒生效。这是 F1「待验证」的落点：
 // 两周后按真实综合分分布回调切点，只改数据，不用重新发布小程序。
@@ -1049,6 +1141,13 @@ ensureSchema()
       await require('./lib/lift-items').ensureSeed()
     } catch (e) {
       console.error('lift items seed failed', e)
+    }
+    // 测试账号一次性迁移（原 Yu 测试号迁移至快照表；明确保证雷阵雨非测试账号并恢复正常榜位）
+    try {
+      await require('./lib/test-accounts').ensureInitialMigration()
+      await require('./lib/xiu').internal.ensureLadder()
+    } catch (e) {
+      console.error('test accounts migration failed', e)
     }
     app.listen(PORT, () => console.log('listening on ' + PORT))
     startCron()

@@ -281,6 +281,7 @@ async function applyEff(c, ctx, eff, cost, npcId, note, ref) {
   const me = ctx.me
   const gains = []
   if (!eff && !cost) return gains
+  if (me && me.isTest) return ['测试账号不发放真实收益']
   const e = eff || {}
   const w = (await c.query(
     `select coalesce(sum(stones), 0)::int as stones, coalesce(sum(herbs), 0)::int as herbs from xiu_claims where openid = $1`, [me._id])).rows[0]
@@ -451,6 +452,7 @@ async function fightParams(ctx, foeKey, mul) {
   b.maxHp *= 4
   return {
     mode: 'duel', qiyu: true, name: F.title + ' · ' + F.name, timeLimit: 90, crossTier: false, canSwap: false,
+    combatCfg: await X.combatGet(),
     player: Object.assign(a, { name: memberLabel(me), elem: X.mainElem(a.spells), portrait: X.artOf(ctx.realm, fig === 'f' ? 'female' : 'male').portrait, look: X.lookOf(fig, a, ctx.st) }),
     opp: F.mirror
       ? Object.assign(b, { name: F.name, realmName: F.title, elem: X.mainElem(b.spells), shadow: true, portrait: X.artOf(ctx.realm, fig === 'f' ? 'female' : 'male').portrait, look: X.lookOf(fig, b, ctx.st) })
@@ -522,7 +524,7 @@ async function xiuQiyuFightStart({ me, data }) {
   const now = Date.now()
   const f = Object.assign({}, row.fight, { started_at: now })
   await query('update xiu_event_runs set fight = $3, updated_at = $4 where openid = $1 and chain = $2', [me._id, key, JSON.stringify(f), now])
-  return Object.assign({ id: key }, row.fight.params)
+  return Object.assign({ id: key }, row.fight.params, { combatCfg: await X.combatGet() })
 }
 
 async function xiuQiyuFightFinish({ me, data }) {
@@ -608,9 +610,10 @@ async function xiuInjury({ me, data }) {
   return { injured: false, healReady: heal }
 }
 
-// 给同门打气：点赞别人的动态、在挑战下评论时记一笔（失败不影响点赞 / 评论本身）
+// 给同门打气：点赞别人的动态、在挑战下评论时记一笔（失败不影响点赞 / 评论本身；测试账号不记录）
 async function noteCheer(openid, ref, kind, now) {
   try {
+    if (await require('./test-accounts').isTest(openid)) return
     await query('insert into xiu_cheer (openid, date, ref, kind, created_at) values ($1, $2, $3, $4, $5) on conflict do nothing',
       [openid, cnDate(now || Date.now()), String(ref), kind || '', now || Date.now()])
   } catch (e) {}

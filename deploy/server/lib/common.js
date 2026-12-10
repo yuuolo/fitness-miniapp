@@ -91,6 +91,7 @@ function memberRow(r) {
     // 挑战：作弊次数 + 禁赛截止（禁赛期间不能发起/应战）
     challengeCheatCount: r.challenge_cheat_count || 0,
     challengeBanUntil: Number(r.challenge_ban_until) || 0,
+    isTest: !!r.is_test,
     createdAt: r.created_at || 0
   }
 }

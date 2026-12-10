@@ -171,6 +171,9 @@ async function xiuTaskClaim({ me, data }) {
   await X.syncMembers([me._id], now)
   const key = String((data && data.key) || '')
   const b = await boardOf(me, now)
+  if (me.isTest) {
+    return Object.assign({ got: { stones: 0, herbs: 0 }, testAccount: true, wallet: await X.walletOf(me._id) }, view(b, me))
+  }
   const ref = 'task:' + me._id + ':' + b.week + ':' + key
   let got
   if (key === 'chest') {

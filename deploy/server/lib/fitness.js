@@ -282,6 +282,7 @@ async function saveBodyRecord({ me, data }) {
   need(me, 'coach')
   const target = memberRow((await query('select * from members where openid = $1', [data.openid])).rows[0])
   if (!target) fail('会员不存在')
+  if (target.isTest) fail('测试账号不参与体测记录和排名')
   const now = Date.now()
 
   const weight = num(data.weight, 20, 300, '体重(kg)')
@@ -544,6 +545,7 @@ async function saveStrength({ me, data }) {
       'select * from members where openid = $1 for update', [data.openid]
     )).rows[0])
     if (!target) fail('会员不存在')
+    if (target.isTest) fail('测试账号不参与力量记录和排名')
     targetOpenid = target._id
 
     await client.query(
@@ -668,6 +670,7 @@ async function saveActivity({ me, data }) {
   const targetOpenid = isStaff && data.openid ? data.openid : me._id
   const target = memberRow((await query('select * from members where openid = $1', [targetOpenid])).rows[0])
   if (!target) fail('会员不存在')
+  if (target.isTest) fail('测试账号不参与运动记录和排名')
   const now = Date.now()
   const date = normDate(data.date) || cnDate(now)
 
@@ -861,6 +864,7 @@ async function memberFitness({ me, data }) {
   need(me, 'member')
   const target = memberRow((await query('select * from members where openid = $1', [data.openid])).rows[0])
   if (!target) fail('会员不存在')
+  if (target.isTest) fail('测试账号不参与体测记录和排名')
   // 第二个参数是「是否隐藏身体明细」，现在对所有人可见
   const res = await fitnessOf(target, true)
   res.canManageStrength = (ROLE_LEVEL[me.role] || 0) >= ROLE_LEVEL.admin
@@ -895,10 +899,11 @@ function periodRange(period, now) {
 async function lastChangedLift(keys, from) {
   const pick = async (since) => one(
     `with bests as (
-       select openid, lift, max(one_rm)::numeric as best
-         from strength_records
-        where lift = any($1::text[])
-        group by openid, lift
+       select sr.openid, sr.lift, max(sr.one_rm)::numeric as best
+         from strength_records sr
+         join members m on m.openid = sr.openid
+        where sr.lift = any($1::text[]) and not m.is_test
+        group by sr.openid, sr.lift
      ),
      latest as (
        select s.lift, max(s.created_at) as ts
@@ -926,7 +931,7 @@ async function leaderboard({ me, data }) {
 
   // 「综合评分榜」：按实时身体评分排名（体脂率 40 + 相对力量 40 + 体重指数 20）
   if (wanted === 'score') {
-    const all = (await query('select * from members order by created_at')).rows.map(memberRow)
+    const all = (await query('select * from members where not is_test order by created_at')).rows.map(memberRow)
     const rows = []
     for (const m of all) {
       if (!m.latestBody || !m.latestBody.weight) continue
@@ -983,12 +988,13 @@ async function leaderboard({ me, data }) {
     }
   }
 
-  // 每个会员在周期内取最好的一条成绩（one_rm 存的就是该项目算出的数值）
+  // 每个会员在周期内取最好的一条成绩（one_rm 存的就是该项目算出的数值；排除测试账号）
   const best = (await query(
-    `select openid, max(one_rm)::numeric as best
-       from strength_records
-      where lift = $1 and created_at >= $2
-      group by openid
+    `select sr.openid, max(sr.one_rm)::numeric as best
+       from strength_records sr
+       join members m on m.openid = sr.openid
+      where sr.lift = $1 and sr.created_at >= $2 and not m.is_test
+      group by sr.openid
       order by best desc
       limit 500`,
     [item.key, range.from]

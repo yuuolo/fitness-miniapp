@@ -46,6 +46,7 @@ function publicMe(me) {
     blockUntil: me.blockUntil || 0,
     avatar: me.avatar || '',
     gender: me.gender || '',
+    isTest: !!me.isTest,
     // 前端用来强制/提示「资料还没填完」
     profileReady: missing.length === 0,
     profileMissing: missing

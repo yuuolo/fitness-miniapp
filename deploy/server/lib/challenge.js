@@ -249,7 +249,7 @@ async function challengeOpponents({ me, data }) {
   if (!kw) {
     const rows = (await query(
       `select openid, nick_name, avatar, role from members
-        where openid <> $1 order by created_at desc limit $2`,
+        where openid <> $1 and not is_test order by created_at desc limit $2`,
       [me._id, limit]
     )).rows
     return rows.map(row => ({
@@ -266,7 +266,7 @@ async function challengeOpponents({ me, data }) {
   const column = /^\d+$/.test(kw) ? 'phone' : 'nick_name'
   const rows = (await query(
     `select openid, nick_name, avatar, role from members
-      where ${column} ilike $1 and openid <> $2 order by created_at desc limit $3`,
+      where ${column} ilike $1 and openid <> $2 and not is_test order by created_at desc limit $3`,
     [pattern, me._id, limit]
   )).rows
   return rows.map(row => ({
@@ -288,6 +288,7 @@ async function refereeOptions({ me }) {
 async function createChallenge({ me, data }) {
   need(me, 'member')
   const fresh = memberRow((await query('select * from members where openid = $1', [me._id])).rows[0])
+  if (fresh && fresh.isTest) fail('测试账号不参与挑战排名和记录')
   assertNotBanned(fresh)
 
   const opponent = String(data.opponent || '')
@@ -299,6 +300,7 @@ async function createChallenge({ me, data }) {
 
   const op = (await query('select * from members where openid = $1', [opponent])).rows[0]
   if (!op) fail('被挑战的会员不存在')
+  if (op.is_test) fail('不能向测试账号发起挑战')
   const rf = (await query('select * from members where openid = $1', [referee])).rows[0]
   if (!rf) fail('裁判不存在')
   if (rf.role !== 'coach') fail('主裁判只能指定教练')
@@ -849,12 +851,16 @@ async function challengeSummary({ me }) {
   // 只用「进行中」和「已判定」两类；已失效/流局/取消的记录不进预览——
   // 那些对会员没有意义，凑数反而会把真正在打的挑战挤掉。
   const activeRows = (await query(
-    `select * from challenges where archived_at = 0 and status = any($1::text[])
-     order by created_at desc limit 3`, [ACTIVE_STATUS]
+    `select c.* from challenges c
+      where c.archived_at = 0 and c.status = any($1::text[])
+        and not exists (select 1 from members m where m.openid in (c.challenger, c.opponent) and m.is_test)
+     order by c.created_at desc limit 3`, [ACTIVE_STATUS]
   )).rows
   const judgedRows = (await query(
-    `select * from challenges where archived_at = 0 and status = 'judged'
-     order by coalesce(finished_at, judged_at, created_at) desc limit 3`
+    `select c.* from challenges c
+      where c.archived_at = 0 and c.status = 'judged'
+        and not exists (select 1 from members m where m.openid in (c.challenger, c.opponent) and m.is_test)
+     order by coalesce(c.finished_at, c.judged_at, c.created_at) desc limit 3`
   )).rows
 
   // 进行中的先顺手结算超时状态，已判定的不需要
@@ -1015,7 +1021,7 @@ async function statsOfAll() {
   const rows = (await query(
     `select * from challenges where status = 'judged' order by judged_at asc`
   )).rows
-  const members = (await query('select * from members')).rows
+  const members = (await query('select * from members where not is_test')).rows
   const nameById = {}
   members.forEach(m => { nameById[m.openid] = memberLabel(memberRow(m)) })
 
