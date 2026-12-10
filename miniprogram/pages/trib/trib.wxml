@@ -3,24 +3,49 @@
   <canvas type="2d" id="arena" class="stage"
     bindtouchstart="onTouchStart" bindtouchmove="onTouchMove" bindtouchend="onTouchEnd" bindtouchcancel="onTouchEnd"></canvas>
 
+  <!-- 残血预警：四周心跳红光暗角（不拦截触控） -->
+  <view wx:if="{{stage === 'fight' && hud && hud.hpLow}}" class="low-vignette"></view>
+
   <!-- 顶栏：返回 + HUD -->
   <view class="topbar" style="padding-top:{{safeTop}}px">
     <view class="back" catchtap="back">‹</view>
     <view wx:if="{{stage === 'fight' && hud}}" class="hud-top">
-      <view class="hp-row">
-        <text class="hp-k">气血</text>
-        <view class="hp-bar"><view class="hp-fill {{hud.hpPct < 30 ? 'low' : ''}}" style="width:{{hud.hpPct}}%"></view></view>
-        <text class="hp-n">{{hud.hp}}</text>
+      <view class="hp-row {{hud.hpHit === 2 ? 'hit-heavy' : (hud.hpHit === 1 ? 'hit' : '')}}">
+        <text class="hp-k {{hud.hpLow ? 'low' : ''}}">气血</text>
+        <view class="hp-bar {{hud.hpLow ? 'low' : ''}} {{hud.hpHit ? 'flash' : ''}} {{hud.healFlash ? 'heal-flash' : ''}}">
+          <view class="hp-trail" style="width:{{hud.hpTrailPct}}%"></view>
+          <view wx:if="{{hud.rallyPct > hud.hpPct}}" class="hp-rally" style="width:{{hud.rallyPct}}%"></view>
+          <view class="hp-fill {{hud.hpLow ? 'low' : ''}}" style="width:{{hud.hpPct}}%"></view>
+          <view wx:if="{{hud.shieldPct > 0}}" class="hp-shield" style="width:{{hud.shieldPct}}%"></view>
+          <view class="hp-ticks">
+            <view class="tk" style="left:20%"></view>
+            <view class="tk" style="left:40%"></view>
+            <view class="tk mid" style="left:50%"></view>
+            <view class="tk" style="left:60%"></view>
+            <view class="tk" style="left:80%"></view>
+          </view>
+        </view>
+        <text class="hp-n {{hud.hpLow ? 'low' : ''}} {{hud.healFlash ? 'heal' : ''}}">{{hud.hp}}</text>
       </view>
-      <view class="wave">{{hud.waveText}}<text wx:if="{{mode === 'mijing'}}" class="buff loot">灵石 {{hud.loot}}</text><text wx:if="{{hud.doubled}}" class="buff">奖励×2</text><text wx:if="{{hud.guard}}" class="buff">金刚</text><text wx:if="{{hud.heal}}" class="buff green">回春</text></view>
+      <view class="wave">{{hud.waveText}}<text wx:if="{{mode === 'mijing'}}" class="buff loot">灵石 {{hud.loot}}</text><text wx:if="{{hud.doubled}}" class="buff">奖励×2</text><text wx:if="{{hud.guard}}" class="buff">金刚</text><text wx:if="{{hud.heal}}" class="buff green">回春</text><text wx:if="{{hud.rallyPct > hud.hpPct}}" class="buff rally">反击回血</text></view>
       <!-- 木人桩：实时伤害 -->
       <view wx:if="{{hud.dummy}}" class="dm">
         <view class="dm-main"><text class="dm-k">秒伤</text><text class="dm-v">{{hud.dummy.dps}}</text><text class="dm-k">总伤害</text><text class="dm-v">{{hud.dummy.total}}</text></view>
         <view class="dm-sub">最高一击 {{hud.dummy.max}}{{hud.dummy.maxCrit ? '（暴击）' : ''}} · 平均秒伤 {{hud.dummy.avg}} · 普攻占 {{hud.dummy.basicPct}}% · {{hud.dummy.secs}} 秒</view>
       </view>
-      <view wx:if="{{hud.boss}}" class="boss-row">
+      <view wx:if="{{hud.boss}}" class="boss-row {{hud.boss.hit ? 'hit' : ''}}">
         <text class="boss-k">{{hud.boss.name}}</text>
-        <view class="boss-bar"><view class="boss-fill {{hud.shielded ? 'shield' : ''}}" style="width:{{hud.boss.pct}}%"></view></view>
+        <view class="boss-bar {{hud.boss.hit ? 'flash' : ''}}">
+          <view class="boss-trail" style="width:{{hud.boss.trailPct}}%"></view>
+          <view class="boss-fill {{hud.shielded ? 'shield' : ''}} {{hud.boss.phase2 ? 'p2' : ''}}" style="width:{{hud.boss.pct}}%"></view>
+          <view class="hp-ticks">
+            <view class="tk" style="left:20%"></view>
+            <view class="tk" style="left:40%"></view>
+            <view class="tk boss-p2 {{hud.boss.phase2 ? 'done' : ''}}" style="left:50%"></view>
+            <view class="tk" style="left:60%"></view>
+            <view class="tk" style="left:80%"></view>
+          </view>
+        </view>
         <text wx:if="{{hud.boss.stacks}}" class="stack">懒惰 ×{{hud.boss.stacks}}</text>
       </view>
     </view>

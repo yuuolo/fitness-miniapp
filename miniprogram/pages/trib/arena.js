@@ -278,6 +278,7 @@ function createArena (opt) {
     spd: 78 * S * (stats.spdMul || 1), face: 1, vx: 0, vy: 0,
     atkCd: 0, invul: 0, guardT: 0, healT: 0, healPer: 0, dash: null, hurtFlash: 0,
     shield: 0, shieldT: 0, swordsT: 0, swordCd: 0, guardMul: 0.5,
+    hpTrail: stats.maxHp || 300, hpTrailHold: 0, rallyHp: stats.maxHp || 300, rallyT: 0, hpHitT: 0, hpHitHeavy: false, healFlash: 0, rallyPopAt: -9,
     ivx: 0, ivy: 0, slowT: 0, frozenT: 0, chill: 0, rootT: 0, stunT: 0, elem: stats.elem || '',
     moved: 0, stillT: 0,
     dir: 4, act: null, combo: 0, comboT: 0, atkBuf: 0, rig: null
@@ -610,10 +611,18 @@ function createArena (opt) {
     }
     d = Math.max(1, Math.round(d))
     stats2.by[why] = (stats2.by[why] || 0) + d
+    const prevHp = P.hp
     P.hp -= d
     P.hurtFlash = 0.25
+    // 血条细节：延迟追赶 + 反击回血窗口（非持续灼烧时留出 2.8s 浅色可吸回残血）+ 受击闪抖
+    P.hpTrail = Math.max(P.hpTrail || prevHp, prevHp)
+    P.hpTrailHold = 0.34
+    if (why !== 'fire') { P.rallyHp = Math.max(P.rallyHp || prevHp, prevHp); P.rallyT = 2.8 }
     // 挨打：手机震动（重的震得更重）+ 镜头一推
     const heavy = d >= P.maxHp * 0.08
+    P.hpHitT = heavy || crit ? 0.28 : 0.18
+    P.hpHitHeavy = !!(heavy || crit)
+    pushHud(true)
     if (why !== 'fire' && why !== 'roar') emote('pain')
     if (why === 'roar') buzz('light')
     else if (why !== 'fire') { buzz(heavy || crit ? 'heavy' : 'medium'); punchCam(heavy ? 0.05 : 0.025, 0, 0, 0); if (heavy) sfx('thump') }
@@ -774,7 +783,26 @@ function createArena (opt) {
       if (!(e.sleepT > 0)) text(e.x, e.y - e.size, '睡眠', light, 12)
       e.sleepT = 1
     }
+    const prevEhp = e.hp
     e.hp -= d
+    e.hpTrail = Math.max(e.hpTrail === undefined ? prevEhp : e.hpTrail, prevEhp)
+    e.hpTrailHold = 0.26
+    e.hpHitT = isCrit ? 0.24 : 0.15
+    // 反击回血（Rally）：受击后 2.8 秒内打中敌人，按造成伤害比例把浅色残影血量吸回
+    if (P.rallyT > 0 && P.rallyHp > P.hp && P.hp > 0 && e.kind !== 'node') {
+      const cap = P.rallyHp - P.hp
+      const gain = Math.min(cap, Math.max(P.maxHp * 0.022, d * 0.35) * (isCrit ? 1.35 : 1))
+      if (gain >= 0.5) {
+        P.hp = Math.min(P.rallyHp, P.hp + gain)
+        P.healFlash = 0.24
+        healMote(P.x, P.y, 26 * S)
+        if (total - (P.rallyPopAt || -9) > 0.24) {
+          P.rallyPopAt = total
+          text(P.x + (rnd() - 0.5) * 14 * S, P.y - 48 * S, '+' + Math.max(1, Math.round(gain)), '#7ef2a6', 12)
+        }
+      }
+    }
+    if (e.boss && (isCrit || total - (e._hudAt || -9) > 0.09)) { e._hudAt = total; pushHud(true) }
     // 木人桩：记伤害、晃一下，血立刻补满（打不坏）
     if (e.kind === 'dummy') { dummyHit(e, d, isCrit, basic); e.hp = e.maxHp }
     e.flash = 0.12
@@ -2266,6 +2294,25 @@ function createArena (opt) {
       }
     }
     if (P.hurtFlash > 0) P.hurtFlash -= dt
+    if (P.hpHitT > 0) P.hpHitT = Math.max(0, P.hpHitT - dt)
+    if (P.healFlash > 0) P.healFlash = Math.max(0, P.healFlash - dt)
+    if (P.rallyT > 0) {
+      P.rallyT -= dt
+      if (P.rallyT <= 0) { P.rallyT = 0; P.rallyHp = P.hp }
+    }
+    if (P.rallyHp < P.hp) P.rallyHp = P.hp
+    const trailTarget = Math.max(P.hp, P.rallyT > 0 ? P.rallyHp : P.hp)
+    if (P.hpTrailHold > 0) P.hpTrailHold -= dt
+    else if (P.hpTrail > trailTarget) P.hpTrail = Math.max(trailTarget, P.hpTrail - P.maxHp * 0.44 * dt)
+    if (P.hpTrail < P.hp) P.hpTrail = P.hp
+    // 敌人（含首领/分身）血条延迟追赶与受击闪白衰减
+    for (const e of E) {
+      if (e.hpHitT > 0) e.hpHitT = Math.max(0, e.hpHitT - dt)
+      if (e.hpTrail === undefined) e.hpTrail = e.hp
+      if (e.hpTrailHold > 0) e.hpTrailHold -= dt
+      else if (e.hpTrail > e.hp) e.hpTrail = Math.max(e.hp, e.hpTrail - e.maxHp * 0.52 * dt)
+      if (e.hpTrail < e.hp) e.hpTrail = e.hp
+    }
     if (P.healT > 0) {
       P.healT -= dt
       P.hp = Math.min(P.maxHp, P.hp + P.healPer * dt)
@@ -5138,9 +5185,20 @@ function createArena (opt) {
     else if (e.stunT > 0) { ctx.save(); ctx.fillStyle = '#ffe08a'; ctx.font = 'bold ' + Math.round(12 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✦ ✦', e.x, e.y - sz - 2 * S); ctx.restore() }
     if (e.elite) { ctx.save(); ctx.font = 'bold ' + Math.round(11 * Math.min(1.3, S)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd66b'; ctx.fillText(e.affixName || '精英', e.x, e.y - sz - 9 * S); ctx.restore() }
     if (!e.boss && !e.ghost && e.kind !== 'dummy') {
-      const w = 24 * S
-      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(e.x - w / 2, e.y - sz - 4 * S, w, 3 * S)
-      ctx.fillStyle = '#c9b8ff'; ctx.fillRect(e.x - w / 2, e.y - sz - 4 * S, w * e.hp / e.maxHp, 3 * S)
+      const w = (e.elite ? 32 : 24) * S
+      const h = (e.elite ? 4 : 3) * S
+      const bx = e.x - w / 2 + (e.hpHitT > 0 ? (rnd() - 0.5) * 2.2 * S : 0)
+      const by = e.y - sz - 5 * S
+      ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(bx - 1, by - 1, w + 2, h + 2)
+      const trailR = Math.max(0, Math.min(1, (e.hpTrail === undefined ? e.hp : e.hpTrail) / e.maxHp))
+      const hpR = Math.max(0, Math.min(1, e.hp / e.maxHp))
+      if (trailR > hpR) { ctx.fillStyle = '#ffe29a'; ctx.fillRect(bx, by, w * trailR, h) }
+      ctx.fillStyle = e.hpHitT > 0.08 ? '#ffffff' : (e.elite ? '#f2a65a' : '#c9b8ff')
+      ctx.fillRect(bx, by, w * hpR, h)
+      if (e.elite) {
+        ctx.fillStyle = 'rgba(0,0,0,0.45)'
+        for (let t = 1; t <= 3; t++) ctx.fillRect(bx + w * t / 4, by, 1, h)
+      }
     }
     // 首领出招：头顶喊出招式名（本属性颜色）
     if (e.shout) {
@@ -5177,10 +5235,19 @@ function createArena (opt) {
       else if (phase === 'boss') waveText = '第 5 / 5 层 · 首领' + (boss && boss.shielded ? ' · 护体中：击碎阵眼' : '')
     }
     try {
+      const hpPct = Math.max(0, Math.min(100, Math.round(P.hp * 100 / P.maxHp)))
+      const hpTrailPct = Math.max(hpPct, Math.min(100, Math.round((P.hpTrail || P.hp) * 100 / P.maxHp)))
+      const rallyPct = P.rallyT > 0 && P.rallyHp > P.hp ? Math.max(hpPct, Math.min(100, Math.round(P.rallyHp * 100 / P.maxHp))) : hpPct
+      const shieldPct = P.shield > 0 ? Math.min(100, Math.round(P.shield * 100 / P.maxHp)) : 0
+      const bossPct = boss ? Math.max(0, Math.min(100, Math.round(boss.hp * 100 / boss.maxHp))) : 0
+      const bossTrailPct = boss ? Math.max(bossPct, Math.min(100, Math.round((boss.hpTrail === undefined ? boss.hp : boss.hpTrail) * 100 / boss.maxHp))) : 0
       opt.onHud({
-        hp: Math.ceil(P.hp), maxHp: P.maxHp, hpPct: Math.round(P.hp * 100 / P.maxHp),
+        hp: Math.ceil(P.hp), maxHp: P.maxHp, hpPct, hpTrailPct, rallyPct, shieldPct,
+        hpHit: P.hpHitT > 0 ? (P.hpHitHeavy ? 2 : 1) : 0,
+        healFlash: P.healFlash > 0,
+        hpLow: P.hp > 0 && P.hp / P.maxHp <= 0.28,
         phase, wave, waveText,
-        boss: boss ? { name: P0.bossName, pct: Math.round(boss.hp * 100 / boss.maxHp), stacks: boss.stacks || 0 } : null,
+        boss: boss ? { name: P0.bossName, pct: bossPct, trailPct: bossTrailPct, hit: boss.hpHitT > 0, phase2: !!boss.phase2, stacks: boss.stacks || 0 } : null,
         cds, spells,
         banner: banner && banner.life > 0 ? { t1: banner.t1, t2: banner.t2 } : null,
         guard: P.guardT > 0, heal: P.healT > 0, shield: P.shield > 0, swords: P.swordsT > 0,
