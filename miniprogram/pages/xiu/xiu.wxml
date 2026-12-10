@@ -32,7 +32,7 @@
       <view wx:for="{{df.water}}" wx:key="key" class="spr" style="left:{{item.left}}rpx;top:{{item.top}}rpx;width:{{item.w}}rpx;height:{{item.h}}rpx">
         <image class="spr-img px" src="{{item.url}}" style="width:{{item.w * item.n}}rpx;height:{{item.h}}rpx;animation-duration:{{item.dur}}s" />
       </view>
-      <view wx:for="{{df.herbs}}" wx:key="key" class="herb {{df.night ? 'night' : ''}}"
+      <view wx:for="{{df.herbs}}" wx:key="key" class="herb-glimmer {{df.night ? 'night' : ''}}"
         style="left:{{item.left}}rpx;top:{{item.top}}rpx;width:{{item.size}}rpx;height:{{item.size}}rpx;animation-duration:{{item.dur}}s;animation-delay:{{item.delay}}s"></view>
       <view wx:for="{{df.lights}}" wx:key="key" class="glow {{item.c}} {{df.night ? 'night' : ''}}"
         style="left:{{item.left}}rpx;top:{{item.top}}rpx;width:{{item.size}}rpx;height:{{item.size}}rpx;animation-duration:{{item.dur}}s;animation-delay:{{item.delay}}s"></view>
@@ -44,11 +44,6 @@
     <view wx:if="{{aura}}" class="aura"
       style="left:{{hero.left - 40}}rpx;top:{{hero.top + 40}}rpx;width:{{hero.w + 80}}rpx;height:{{hero.h}}rpx;--aura:{{aura}}"></view>
     <!-- 打坐小人：和战斗里同一个纸娃娃；摆放数据没拉到时退回境界立绘 -->
-    <!-- 剑架：装备了兵器就摆着那一把；玄品以上带品质色的光 -->
-    <view wx:if="{{rack && rack.glow}}" class="rack-glow"
-      style="left:{{rack.glow.left}}rpx;top:{{rack.glow.top}}rpx;width:{{rack.glow.w}}rpx;height:{{rack.glow.h}}rpx;background:radial-gradient(ellipse, {{rack.glow.color}} 0%, rgba(0,0,0,0) 70%)"></view>
-    <image wx:if="{{rack}}" class="rack px" src="{{rack.url}}" style="left:{{rack.left}}rpx;top:{{rack.top}}rpx;width:{{rack.w}}rpx;height:{{rack.h}}rpx" />
-
     <!-- 悬空打坐：上下浮动、影子跟着缩放、偶尔睁一下眼（帧图第二行）、身边有灵光往上飘 -->
     <view wx:if="{{seat}}" class="seat-shadow" style="left:{{seat.shadow.left}}rpx;top:{{seat.shadow.top}}rpx;width:{{seat.shadow.w}}rpx;height:{{seat.shadow.h}}rpx"></view>
     <view wx:if="{{seat}}" class="hero seat-float" style="left:{{seat.left}}rpx;top:{{seat.top}}rpx;width:{{seat.w}}rpx;height:{{seat.h}}rpx">

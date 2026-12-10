@@ -74,10 +74,6 @@ page {
 .spr { position: absolute; overflow: hidden; }
 .spr-img { display: block; animation: frames 1s steps(4) infinite; }
 .seat-img { animation-duration: 4.4s; }
-/* 剑架（在人物后面）和剑的品质光 */
-.rack { position: absolute; z-index: 2; }
-.rack-glow { position: absolute; z-index: 2; border-radius: 50%; animation: rack-glow 3s ease-in-out infinite; }
-@keyframes rack-glow { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.6; } }
 /* 打坐小人：悬空浮动；影子在地上，人升高时变小变淡 */
 .seat-float { animation: float 3.8s ease-in-out infinite; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12rpx); } }
@@ -122,9 +118,12 @@ page {
 @keyframes glow { 0%, 100% { opacity: 0.35; transform: scale(0.94); } 40% { opacity: 0.6; transform: scale(1.03); } 65% { opacity: 0.45; } }
 .glow.night { animation-name: glow-n; }
 @keyframes glow-n { 0%, 100% { opacity: 0.7; transform: scale(0.95); } 40% { opacity: 1; transform: scale(1.05); } 65% { opacity: 0.8; } }
-.herb { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(170, 255, 230, 0.4) 0%, rgba(170, 255, 230, 0) 70%); animation: herb 4s ease-in-out infinite; }
-.herb.night { background: radial-gradient(circle, rgba(170, 255, 230, 0.6) 0%, rgba(170, 255, 230, 0) 70%); }
-@keyframes herb { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.9; } }
+.herb-glimmer { position: absolute; pointer-events: none; opacity: 0; background: radial-gradient(circle, rgba(213,255,225,.85) 0%, rgba(161,243,194,.42) 12%, transparent 60%); animation: herb-glimmer ease-in-out infinite; }
+.herb-glimmer.night { background: radial-gradient(circle, #d9fff0 0%, rgba(142,237,208,.52) 12%, transparent 64%); }
+@keyframes herb-glimmer {
+  0%, 8%, 27%, 100% { opacity: 0; }
+  15% { opacity: .9; }
+}
 .faxiang {
   position: absolute; z-index: 1; opacity: 0.5;
   animation: breathe 4.2s ease-in-out infinite;

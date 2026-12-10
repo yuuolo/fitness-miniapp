@@ -51,24 +51,10 @@ function dfView(m, night) {
     mist: (m.mist || []).map(x => ({ top: R(x.y), h: R(x.h), op: Math.round(x.op * (night ? 0.55 : 1) * 100) / 100, dur: x.dur, rev: !!x.rev })),
     water: (m.water || []).map((x, i) => ({ key: 'w' + i, url: dir + x.src.replace('.png', v), left: R(x.x), top: R(x.y), w: R(x.w), h: R(x.h), n: x.n, dur: x.h > 80 ? 1.6 : 0.8 })),
     lights: (m.lights || []).map((x, i) => ({ key: 'l' + i, c: x.c, left: R(x.x - x.r), top: R(x.y - x.r), size: R(x.r * 2), dur: (1.3 + (i * 0.37) % 1.1).toFixed(2), delay: ((i * 0.61) % 1.5).toFixed(2) })),
-    herbs: (m.herbs || []).map((x, i) => ({ key: 'h' + i, left: R(x.x - x.r), top: R(x.y - x.r), size: R(x.r * 2), dur: (3.2 + (i * 0.7) % 2).toFixed(1), delay: (i * 0.9).toFixed(1) }))
-  }
-}
-
-// 法宝品质色（和服务端 QUALITY_COLOR 一致）：玄品以上的剑在剑架上有一圈光
-const QUALITY_COLOR = ['#B8C0CC', '#58C878', '#58A8F0', '#B078F0', '#F0B840']
-
-// 剑架：装备了兵器就摆着那一把（tools/scene/sword_rack.py 合好的图），没装就空着
-function rackView(m, look, night) {
-  const r = m && m.rack
-  if (!r) return null
-  const w = look && look.weapon
-  const q = w && w.type === 'sword' ? Math.max(0, Math.min(4, Number(w.q) || 0)) : -1
-  const name = q >= 0 ? String(q) : 'none'
-  return {
-    url: abs('/xiu/bg/dongfu/rack_' + name + (night ? '_night' : '') + '.png?v=' + DF_V),
-    left: R(r.x), top: R(r.y), w: R(r.w), h: R(r.h),
-    glow: q >= 2 ? { left: R(r.glow[0] - 34), top: R(r.glow[1] - 20), w: R(68), h: R(40), color: QUALITY_COLOR[q] } : null
+    herbs: (m.herbs || []).map((x, i) => ({
+      key: 'h' + i, left: R(x.x - x.r), top: R(x.y - x.r), size: R(x.r * 2),
+      dur: 11 + i * 1.7, delay: -(i * 3.1)
+    }))
   }
 }
 
@@ -125,7 +111,6 @@ Page({
     heroUrl: '',
     df: null,           // 动态洞府各层（dfView）
     seat: null,         // 打坐小人（seatView）
-    rack: null,         // 剑架（rackView）
     fxUrl: '',
     aura: '',
     // 突破动画
@@ -172,8 +157,6 @@ Page({
       const night = isNight(this.forceNight)
       if (!this.data.df || this.data.df.night !== night) up.df = dfView(this.dfMeta, night)
     }
-    const rk = this.dfMeta && rackView(this.dfMeta, this.seatLook, isNight(this.forceNight))
-    if (rk && (!this.data.rack || this.data.rack.url !== rk.url)) up.rack = rk
     const st = seatView(this.seatMeta, this.seatLook)
     if (st) {
       const cur = this.data.seat
