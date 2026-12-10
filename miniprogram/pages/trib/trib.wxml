@@ -69,7 +69,7 @@
     <view wx:for="{{spellBtns}}" wx:key="k" class="sp sp-{{item.i}} {{item.cd > 0 ? 'cd' : ''}} {{chargingKey === item.k ? 'chg' : ''}}" style="border-color:{{item.color}}" data-k="{{item.k}}" catchtouchstart="spellDown" catchtouchmove="spellMove" catchtouchend="spellUp" catchtouchcancel="spellUp">
       <text class="sp-l">{{item.label}}</text>
       <text wx:if="{{item.cd > 0}}" class="sp-cd">{{item.cd}}</text>
-      <text wx:if="{{item.k === 'dash' && item.chg > 0}}" class="sp-chg {{item.chg >= 2 ? 'full' : ''}}">{{item.chg}}</text>
+      <text wx:if="{{(item.k === 'dash' || item.k === 'dan' || item.k === 'fu') && item.chg > 0}}" class="sp-chg {{item.chg >= 2 ? 'full' : ''}}">{{item.chg}}</text>
       <text class="sp-n">{{item.name}}</text>
     </view>
   </view>

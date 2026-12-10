@@ -1477,7 +1477,7 @@
   // ---------- 测试账号管理 ----------
   var taLoaded = false
   var taMeta = { realms: [], spells: [], list: [] }
-  var SCHOOL_LABEL = { '': '无流派', jian: '剑修', zhen: '阵修' }
+  var SCHOOL_LABEL = { '': '无流派', jian: '剑修', zhen: '阵修', dan: '丹修', fu: '符修' }
   var WEAPON_OPTS = [
     { v: '-1', n: '无兵器（空手）' },
     { v: '0', n: '凡品 · 铁剑' },
@@ -1531,7 +1531,7 @@
         '<div class="ta-tune" id="taTune_' + idx + '">' +
           '<div class="ta-tune-grid">' +
             '<div><label>测试境界</label><select id="taR_' + idx + '">' + realmOpts + '</select></div>' +
-            '<div><label>流派</label><select id="taS_' + idx + '"><option value="">无流派</option><option value="jian">剑修</option><option value="zhen">阵修</option></select></div>' +
+            '<div><label>流派</label><select id="taS_' + idx + '"><option value="">无流派</option><option value="jian">剑修</option><option value="zhen">阵修</option><option value="dan">丹修</option><option value="fu">符修</option></select></div>' +
             '<div><label>一键全法术等级</label><select id="taLv_' + idx + '"><option value="">不改</option><option value="1">全 1 级</option><option value="2">全 2 级</option><option value="3">全 3 级</option><option value="4">全 4 级</option><option value="5">全 5 级（满级）</option></select></div>' +
             '<div><label>测试兵器</label><select id="taW_' + idx + '"><option value="">不改</option>' + WEAPON_OPTS.map(function (w) { return '<option value="' + w.v + '">' + esc(w.n) + '</option>' }).join('') + '</select></div>' +
             '<div><label>灵石目标余额</label><input type="number" id="taSt_' + idx + '" min="0" value="' + esc(cur.stones || 0) + '"></div>' +

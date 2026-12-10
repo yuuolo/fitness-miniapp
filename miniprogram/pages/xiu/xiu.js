@@ -446,6 +446,8 @@ Page({
         tasksUnclaimed: r.tasksUnclaimed || 0,
         rest: r.rest || null,
         karmaTitle: r.karmaTitle || '',
+        school: r.school || null,
+        gongfa: r.gongfa || null,
         body: r.body ? Object.assign({}, r.body, { atkAll: r.body.atkPct + r.body.gradePct, hpAll: r.body.hpPct + r.body.gradePct }) : null
       })
       this.seatLook = r.seat || null
@@ -738,6 +740,15 @@ Page({
   goSpells() {
     this.ui('ui_tap')
     wx.navigateTo({ url: '/pages/spells/spells' })
+  },
+  goGongfa() {
+    this.ui('ui_tap')
+    wx.navigateTo({ url: '/pages/xiu/gongfa/gongfa' })
+  },
+  goSchool() {
+    this.ui('ui_tap')
+    const s = this.data.school && this.data.school.key ? ('?s=' + this.data.school.key) : ''
+    wx.navigateTo({ url: '/pages/xiu/school/school' + s })
   },
 
   goTrib() {

@@ -16,7 +16,8 @@
       <text wx:if="{{item.qiyu}}" class="qy-dot">奇</text>
       <text wx:if="{{!item.open}}" class="lbl-s">{{item.unlockName}}开放</text>
       <text wx:elif="{{item.kind === 'trib' && item.trib && item.trib.xpReady}}" class="lbl-s">⚡ 可渡劫</text>
-      <text wx:elif="{{item.kind === 'mijing'}}" class="lbl-s">秘境{{item.cleared ? ' · 已通关' : ''}}</text>
+      <text wx:elif="{{item.kind === 'mijing'}}" class="lbl-s">秘境{{item.cleared ? ' · 已通关' : ''}}{{item.school === 'dan' ? ' · 丹鼎阁' : ''}}</text>
+      <text wx:elif="{{item.kind === 'school'}}" class="lbl-s">{{item.school === 'fu' ? '画符台 · 符修' : '剑阁 · 剑修'}}</text>
       <text wx:elif="{{item.key === 'shanmen'}}" class="lbl-s">洞府 · 斗法台<text wx:if="{{item.duelNews}}" class="badge">{{item.duelNews}}</text></text>
     </view>
   </view>
@@ -59,11 +60,15 @@
     </block>
     <block wx:elif="{{sel.kind === 'mijing'}}">
       <view class="sh-note">今天还能进 {{mijingLeft}} 次秘境{{sel.cleared ? '；已通关，再打可得法宝' : ''}}。</view>
-      <view class="sh-acts"><view class="btn main" bindtap="goMijing">进入秘境</view></view>
+      <view class="sh-acts">
+        <view class="btn main" bindtap="goMijing">进入秘境</view>
+        <view wx:if="{{sel.school === 'dan'}}" class="btn" bindtap="goSchool">丹鼎阁 · 丹修</view>
+      </view>
     </block>
     <block wx:elif="{{sel.kind === 'school'}}">
-      <view class="sh-note">{{sel.mySchool ? '你正在修剑，剑阁里能看本命剑和剑意。' : (sel.schoolOpen ? '剑阁里可修《青莲剑歌》，入门剑修。' : '剑阁要到筑基才肯放人进去。')}}</view>
-      <view class="sh-acts"><view class="btn main" bindtap="goSchool">进剑阁</view></view>
+      <view class="sh-note" wx:if="{{sel.school === 'fu'}}">{{sel.mySchool ? '你正在主修符修，可在画符台制符并装配本命灵符。' : (sel.schoolOpen ? '紫霄峰可修《太乙灵符真解》，入门符修。' : '紫霄峰画符台要到筑基才肯放人进去。')}}</view>
+      <view class="sh-note" wx:else>{{sel.mySchool ? '你正在修剑，剑阁里能看本命剑和剑意。' : (sel.schoolOpen ? '剑阁里可修《青莲剑歌》，入门剑修。' : '剑阁要到筑基才肯放人进去。')}}</view>
+      <view class="sh-acts"><view class="btn main" bindtap="goSchool">{{sel.school === 'fu' ? '登画符台' : '进剑阁'}}</view></view>
     </block>
     <block wx:elif="{{!sel.events || !sel.events.length}}">
       <view class="sh-note">今天这里没有奇遇。到别处走走，或者明天再来。</view>

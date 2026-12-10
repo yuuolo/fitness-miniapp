@@ -261,6 +261,11 @@ Page({
     this.setData({ sheet: null })
     wx.navigateTo({ url: '/pages/xiu/school/school?s=zhen' })
   },
+  goGongfa() {
+    this.tapSound()
+    this.setData({ sheet: null })
+    wx.navigateTo({ url: '/pages/xiu/gongfa/gongfa' })
+  },
   goTasks() {
     this.tapSound()
     this.setData({ sheet: null })

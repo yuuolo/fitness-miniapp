@@ -101,7 +101,9 @@
     <view wx:if="{{status}}" class="snd-btn" bindtap="toggleAmb">{{sndOn ? '🔊' : '🔇'}}</view>
     <view wx:if="{{status}}" class="fig-btn" bindtap="pickFigure">换形象 · {{figure === 'f' ? '女修' : '男修'}}</view>
     <view wx:if="{{status}}" class="fig-btn spell-btn" bindtap="goSpells">法术 ›</view>
+    <view wx:if="{{status}}" class="fig-btn gongfa-btn" bindtap="goGongfa">{{gongfa ? '功法 · ' + gongfa.lv + '级 ›' : '功法 ›'}}</view>
     <view wx:if="{{status}}" class="fig-btn bag-btn" bindtap="goBag">储物袋 ›</view>
+    <view wx:if="{{status}}" class="fig-btn school-btn" bindtap="goSchool">{{school ? school.name + ' ›' : '流派 ›'}}</view>
 
     <!-- 场景底部的两个入口 -->
     <view class="scene-acts">

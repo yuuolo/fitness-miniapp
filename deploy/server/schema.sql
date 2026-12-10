@@ -716,3 +716,12 @@ create table if not exists xiu_gifts (
   active     boolean not null default true,
   created_at bigint not null default 0
 );
+
+-- 2026-12 第三期：战斗功法 + 丹修（炼丹行囊/战丹装配/每周自炼凝元丹标记）+ 符修（符箓行囊/灵符装配）
+alter table xiu_state add column if not exists gongfa       text  not null default '';
+alter table xiu_state add column if not exists gongfa_books jsonb not null default '{}'::jsonb;
+alter table xiu_state add column if not exists dan_pouch    jsonb not null default '{}'::jsonb;
+alter table xiu_state add column if not exists dan_equip    text  not null default 'huichun';
+alter table xiu_state add column if not exists dan_ny_week  text  not null default '';
+alter table xiu_state add column if not exists fu_pouch     jsonb not null default '{}'::jsonb;
+alter table xiu_state add column if not exists fu_equip     text  not null default 'leihuo';

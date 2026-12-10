@@ -213,8 +213,10 @@ const SPELL_DEF = {
   palm: { name: '掌心雷', elem: '木', cd: 8 },   // 雷为震卦，震属木
   shield: { name: '玄水罩', elem: '水', cd: 16 },
   sword: { name: '御剑术', elem: '金', cd: 14 },
-  // 阵修：不是法术，是战斗里的「布阵」键（在脚下落阵眼）；cd 只防连点
-  zhen: { name: '布阵', elem: '', cd: 1 }
+  // 阵修：战斗里的「布阵」键；丹修：「丹」键；符修：「符」键
+  zhen: { name: '布阵', elem: '', cd: 1 },
+  dan: { name: '丹火', elem: '木', cd: 12 },
+  fu: { name: '灵符', elem: '金', cd: 5 }
 }
 // ---- 二期流派（设定见草案「文字修仙玩法方案」；规则 2026-12-08 定）----
 // 剑修：装备剑时，普攻每次打中叠 1 层剑意（一下打中几个都只算 1 层），御剑术法术不叠；连招断了清零。
@@ -331,6 +333,13 @@ function createArena (opt) {
   const C_ZHEN_REGEN = cfgN('zhenRegenPct', ZHEN_REGEN * 100) / 100
   const C_ZHEN_SLOW = Math.max(0.2, 1 - cfgN('zhenSlowPct', 30) / 100)
   const C_ZHEN_HP = cfgN('zhenHpPct', ZHEN_HP * 100) / 100
+  const C_DAN_HEAL = cfgN('danHealPct', 22) / 100
+  const C_DAN_ATK_MUL = 1 + cfgN('danAtkBuffPct', 28) / 100
+  const C_DAN_SHIELD = cfgN('danShieldPct', 30) / 100
+  const C_DAN_DUR = cfgN('danBuffDur', 10)
+  const C_FU_DMG = cfgN('fuDmg', 3.8)
+  const C_FU_STUN = cfgN('fuStunSec', 1.4)
+  const C_FU_SHIELD = cfgN('fuShieldPct', 26) / 100
   const C_BOSS_SK_MUL = cfgN('bossSkillDmgMul', 1.0)
   const C_ELEM_BEAT = 1 + cfgN('elemBeatPct', 30) / 100
   const C_ELEM_WEAK = Math.max(0.2, 1 - cfgN('elemWeakPct', 15) / 100)
@@ -382,6 +391,23 @@ function createArena (opt) {
   P.jyT = P.jy ? 1e9 : 0
   const ZHEN_MAX = SCHOOL === 'zhen' ? Math.max(0, Math.min(3, Math.floor(Number(stats.zhenMax) || 0))) : 0
   const ZH = []     // 阵眼：{ own: 'p' 你 / 'c' 分身, x, y, hp, maxHp, t }
+  // 三期流派：丹修 / 符修 + 战斗功法被动
+  const DAN_MAX = SCHOOL === 'dan' ? Math.max(0, Math.min(6, Math.floor(Number(stats.danMax) || 0))) : 0
+  const DAN_EQUIP = stats.danEquip || 'huichun'
+  const DAN_ENH = stats.danEnhanced ? 1.35 : 1
+  const DAN_MASTERY = SCHOOL === 'dan' ? (1 + (Number(stats.danMasteryPct) || 0) / 100) : 1
+  P.danLeft = DAN_MAX
+  P.danAtkT = 0
+  P.danAtkMul = C_DAN_ATK_MUL
+  P.danDrT = 0
+  const FU_MAX = SCHOOL === 'fu' ? Math.max(0, Math.min(8, Math.floor(Number(stats.fuMax) || 0))) : 0
+  const FU_EQUIP = stats.fuEquip || 'leihuo'
+  const FU_ENH = stats.fuEnhanced ? 1.35 : 1
+  P.fuLeft = FU_MAX
+  const GF = stats.gongfa || null
+  const GF_DR_MUL = Math.max(0.45, 1 - ((GF && Number(GF.drPct)) || 0) / 100)
+  const GF_REGEN = ((GF && Number(GF.regenPct)) || 0) / 100
+  const GF_SPELL_MUL = 1 + ((GF && Number(GF.spellPct)) || 0) / 100
   // ---- 音效：引擎只发事件，页面去播（opt.onSfx(name)）----
   function sfx (name) { if (opt.onSfx) { try { opt.onSfx(name) } catch (e) {} } }
   // 换背景音乐（首领二阶段换更紧的那首）
@@ -543,7 +569,9 @@ function createArena (opt) {
     LV[k] = Math.max(1, Math.min(C_SPELL_MAX_LV, Number(it && it.lv) || 1))
   }
   if (ZHEN_MAX) spells.push('zhen')
-  const pw = k => 1 + C_SPELL_STEP * ((LV[k] || 1) - 1)
+  if (DAN_MAX) spells.push('dan')
+  if (FU_MAX) spells.push('fu')
+  const pw = k => (1 + C_SPELL_STEP * ((LV[k] || 1) - 1)) * (k === 'dash' ? 1 : GF_SPELL_MUL) * (k === 'heal' ? DAN_MASTERY : 1)
   const CD = {}
   spells.forEach(k => { CD[k] = 0 })
   const ENEMY_ELEM = P0.bossElem || ''
@@ -673,7 +701,9 @@ function createArena (opt) {
     let crit = false
     if (mustCrit || (DUEL && (why === 'basic' || why === 'spell') && OPP.critPct && rnd() < Math.min(40, OPP.critPct) / 100)) { d *= C_CRIT_MUL; crit = true; sfx('crit') }
     if (P.guardT > 0) d *= P.guardMul
-    // 玄水罩：护盾先吃伤害
+    if (P.danDrT > 0) d *= 0.7
+    if (GF_DR_MUL < 1) d *= GF_DR_MUL
+    // 玄水罩 / 丹符护盾：护盾先吃伤害
     if (P.shield > 0) {
       const eat = Math.min(P.shield, d)
       P.shield -= eat
@@ -843,7 +873,9 @@ function createArena (opt) {
     // 精英「五行护体」：不是克制属性只吃一半
     if (e.affix === 'elem' && !(m > 1)) m *= 0.5
     let raw = dmg * m
+    if (P.danAtkT > 0) raw *= P.danAtkMul
     if (e.guardT > 0) raw *= 0.5
+    if (e.kind === 'clone' && e.gfDrMul && e.gfDrMul < 1) raw *= e.gfDrMul
     let isCrit = !!crit || (MOD.crit && rnd() < MOD.crit)
     if (isCrit) {
       raw *= light === SWORD_LIGHT.gold ? (C_CRIT_MUL + 0.4) : C_CRIT_MUL; color = '#ff5a5a'; sfx('crit')
@@ -1109,6 +1141,8 @@ function createArena (opt) {
       if (P.chg) { P.chg = null; sfx('charge_stop') }
     } else if (CD[k] > 0) return false
     if (k === 'zhen') return placeZhen()
+    if (k === 'dan') return castDan()
+    if (k === 'fu') return castFu()
     const chargeT = (optCast && optCast.chargeT) || 0
     const customDir = optCast && optCast.dir
     if (k === 'dash') {
@@ -1941,6 +1975,113 @@ function createArena (opt) {
     pushHud(true)
     return true
   }
+  // ---------- 丹修：战丹 / 丹火 ----------
+  function castDan () {
+    if (P.danLeft <= 0) { zhenTip('本场战丹已用完'); return false }
+    P.danLeft--
+    CD.dan = spellCdOf('dan') * MOD.cd
+    const enhTag = DAN_ENH > 1 ? '·真丹' : ''
+    if (DAN_EQUIP === 'kuangbao') {
+      P.danAtkT = C_DAN_DUR
+      P.danAtkMul = 1 + (C_DAN_ATK_MUL - 1) * DAN_ENH
+      shout('赤焰狂体丹' + enhTag + '！', '#ff8c4a')
+      FX.push({ k: 'ring', x: P.x, y: P.y, r: 52 * S, c: 'rgba(255,140,74,', t: 0, life: 0.55 })
+      FX.push({ k: 'sigil', x: P.x, y: P.y, c: '#ff8c4a', t: 0, life: 0.5 })
+      text(P.x, P.y - 54 * S, '狂体增攻 +' + Math.round((P.danAtkMul - 1) * 100) + '%', '#ffb36b', 13)
+      sfx('guard')
+    } else if (DAN_EQUIP === 'huxin') {
+      const sh = Math.round(P.maxHp * C_DAN_SHIELD * DAN_MASTERY * DAN_ENH)
+      P.shield = Math.max(P.shield, sh)
+      P.shieldT = Math.max(P.shieldT, C_DAN_DUR)
+      P.danDrT = C_DAN_DUR
+      shout('玄甲护心丹' + enhTag + '！', '#6ef0c8')
+      FX.push({ k: 'ring', x: P.x, y: P.y, r: 46 * S, c: 'rgba(110,240,200,', t: 0, life: 0.55 })
+      FX.push({ k: 'sigil', x: P.x, y: P.y, c: '#6ef0c8', t: 0, life: 0.5 })
+      text(P.x, P.y - 54 * S, '护心护盾 +' + sh, '#7ef5d4', 13)
+      sfx('shield')
+    } else {
+      const duelK = DUEL ? C_HEAL_DUEL : 1
+      const add = Math.round(P.maxHp * C_DAN_HEAL * DAN_MASTERY * DAN_ENH * duelK)
+      P.hp = Math.min(P.maxHp, P.hp + add)
+      P.slowT = 0; P.rootT = 0; P.chill = 0
+      shout('回春丹' + enhTag + '！', '#8fd48a')
+      FX.push({ k: 'ring', x: P.x, y: P.y, r: 48 * S, c: 'rgba(143,212,138,', t: 0, life: 0.55 })
+      for (let i = 0; i < 8; i++) healMote(P.x + (rnd() - 0.5) * 26 * S, P.y, 44 * S)
+      text(P.x, P.y - 54 * S, '丹火回元 +' + add, '#8fd48a', 14)
+      sfx('heal')
+    }
+    P.act = { kind: 'cast', t: 0, dur: 0.3 }
+    if (P.rig) P.rig.play('cast', { dur: 0.3, restart: true })
+    stats2.dan = (stats2.dan || 0) + 1
+    pushHud(true)
+    return true
+  }
+  // ---------- 符修：本命灵符 ----------
+  function castFu () {
+    if (P.fuLeft <= 0) { zhenTip('本场灵符已用尽'); return false }
+    P.fuLeft--
+    CD.fu = spellCdOf('fu') * MOD.cd
+    const enhTag = FU_ENH > 1 ? '·真符' : ''
+    const near = nearestEnemy(380 * S)
+    if (near) P.dir = dirOf(near.x - P.x, near.y - P.y)
+    if (FU_EQUIP === 'jindun') {
+      const sh = Math.round(P.maxHp * C_FU_SHIELD * FU_ENH)
+      P.shield = Math.max(P.shield, sh)
+      P.shieldT = Math.max(P.shieldT, 6.0)
+      P.invul = Math.max(P.invul, 0.5)
+      P.slowT = 0; P.rootT = 0; P.chill = 0
+      shout('金刚护身符' + enhTag + '！', '#ffd66b')
+      FX.push({ k: 'ring', x: P.x, y: P.y, r: 48 * S, c: 'rgba(255,214,107,', t: 0, life: 0.55 })
+      FX.push({ k: 'sigil', x: P.x, y: P.y, c: '#ffd66b', t: 0, life: 0.5 })
+      text(P.x, P.y - 54 * S, '金盾 +' + sh, '#ffe08a', 13)
+      sfx('shield')
+    } else if (FU_EQUIP === 'zhenyao') {
+      const tx = near ? near.x : P.x + DIR_VEC[P.dir][0] * 70 * S
+      const ty = near ? near.y : P.y + DIR_VEC[P.dir][1] * 50 * S
+      const rad = 88 * S
+      shout('镇妖定身符' + enhTag + '！', '#f5c85b')
+      FX.push({ k: 'ring', x: tx, y: ty, r: rad, c: 'rgba(245,200,91,', t: 0, life: 0.65 })
+      FX.push({ k: 'sigil', x: tx, y: ty, c: '#f5c85b', t: 0, life: 0.65 })
+      for (const e of E) {
+        if (e.dead || e.kind === 'node') continue
+        if (Math.hypot(e.x - tx, (e.y - ty) / 0.8) <= rad + e.r) {
+          hurtEnemy(e, P.atk * C_FU_DMG * 0.65 * FU_ENH, '#f5c85b', '金')
+          const stSec = C_FU_STUN * FU_ENH * (e.boss ? 0.55 : 1)
+          e.stunT = Math.max(e.stunT || 0, stSec)
+          e.slowT = Math.max(e.slowT || 0, 4.0)
+        }
+      }
+      sfx('vine')
+    } else {
+      const tx = near ? near.x : P.x + DIR_VEC[P.dir][0] * 90 * S
+      const ty = near ? near.y : P.y + DIR_VEC[P.dir][1] * 60 * S
+      const rad = 82 * S
+      shout('天雷火符' + enhTag + '！', '#ffaa44')
+      FX.push({ k: 'bolt', x: tx, y: ty, t: 0, life: 0.4 })
+      FX.push({ k: 'ring', x: tx, y: ty, r: rad, c: 'rgba(255,170,68,', t: 0, life: 0.55 })
+      FX.push({ k: 'ring', x: tx, y: ty, r: rad * 0.55, c: 'rgba(255,235,140,', t: 0, life: 0.4 })
+      shake = Math.max(shake, 0.28)
+      for (const e of E) {
+        if (e.dead || e.kind === 'node') continue
+        const dd = Math.hypot(e.x - tx, (e.y - ty) / 0.8)
+        if (dd <= rad + e.r) {
+          const mul = e === near ? 1 : 0.7
+          hurtEnemy(e, P.atk * C_FU_DMG * FU_ENH * mul, '#ffaa44', '火')
+          if (!e.boss) {
+            const ang = Math.atan2(e.y - ty, e.x - tx)
+            e.x += Math.cos(ang) * 26 * S; e.y += Math.sin(ang) * 20 * S
+          }
+        }
+      }
+      sfx('thunder')
+      sfx('boom')
+    }
+    P.act = { kind: 'cast', t: 0, dur: 0.32 }
+    if (P.rig) P.rig.play('cast', { dur: 0.32, restart: true })
+    stats2.fu = (stats2.fu || 0) + 1
+    pushHud(true)
+    return true
+  }
   function inZhen (z, o) { return Math.hypot(o.x - z.x, (o.y - z.y) / 0.72) < C_ZHEN_R * S }
   // 被对方的阵罩住：移速 ×C_ZHEN_SLOW
   function zhenSlowOf (o) {
@@ -2321,6 +2462,13 @@ function createArena (opt) {
     if (nd < 58 * S) cast('palm')
     // 阵修：有怪在附近、脚下没有自己的阵时布一个
     if (ZHEN_MAX && nd < 160 * S && !ZH.some(z => z.own === 'p' && inZhen(z, P))) cast('zhen')
+    // 丹修 / 符修自动释放
+    if (DAN_MAX && P.danLeft > 0) {
+      if ((DAN_EQUIP === 'kuangbao' && nd < 220 * S) || (DAN_EQUIP !== 'kuangbao' && P.hp < P.maxHp * 0.62)) cast('dan')
+    }
+    if (FU_MAX && P.fuLeft > 0) {
+      if ((FU_EQUIP === 'jindun' && P.hp < P.maxHp * 0.65) || (FU_EQUIP !== 'jindun' && nd < 260 * S)) cast('fu')
+    }
   }
 
   // ---------- 更新 ----------
@@ -2422,7 +2570,8 @@ function createArena (opt) {
     } else {
       // 施法不影响走位；近身普攻（出拳、手持剑砍）连招时只能挪 20% 的速度（朝向仍对着目标）
       const atkK = P.act && P.act.kind === 'atk' ? ATK_MOVE : 1
-      const sp = P.spd * atkK * (P.chg ? 0.45 : 1) * (P.slowT > 0 ? 0.6 : 1) * (ZH.length ? zhenSlowOf(P) : 1)
+      const danSpdK = P.danAtkT > 0 ? 1.15 : 1
+      const sp = P.spd * atkK * danSpdK * (P.chg ? 0.45 : 1) * (P.slowT > 0 ? 0.6 : 1) * (ZH.length ? zhenSlowOf(P) : 1)
       if (ICE) {
         // 冰面：速度慢慢跟上摇杆，松手还会滑一段
         const k = Math.min(1, 3.4 * dt)
@@ -2447,6 +2596,9 @@ function createArena (opt) {
     if (step < 6 * S * dt) P.stillT += dt; else P.stillT = 0
     if (P.invul > 0) P.invul -= dt
     if (P.guardT > 0) P.guardT -= dt
+    if (P.danAtkT > 0) P.danAtkT -= dt
+    if (P.danDrT > 0) P.danDrT -= dt
+    if (GF_REGEN > 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + P.maxHp * GF_REGEN * dt)
     if (counterTipT > 0) counterTipT -= dt
     if (P.shieldT > 0) { P.shieldT -= dt; if (P.shieldT <= 0) P.shield = 0 }
     // 御剑术：三柄飞剑，每 0.6 秒追击一次附近的敌人
@@ -3951,6 +4103,13 @@ function createArena (opt) {
     const at = [[0, 0], [-72, 20], [72, 20]]
     for (let i = 0; i < zm; i++) addZhen('c', clone.x + at[i][0] * S, clone.y + (at[i][1] + 2) * S, clone.maxHp)
     if (zm) text(clone.x, clone.y - 70 * S, '守擂阵法', '#ff9ab0', 13)
+    // 丹修 / 符修 / 功法分身特性
+    clone.danLeft = OPP.school === 'dan' ? Math.max(0, Math.min(5, Math.floor(Number(OPP.danMax) || 0))) : 0
+    clone.danCd = 2
+    clone.fuLeft = OPP.school === 'fu' ? Math.max(0, Math.min(6, Math.floor(Number(OPP.fuMax) || 0))) : 0
+    clone.fuCd = 2.5
+    clone.gfDrMul = Math.max(0.45, 1 - ((OPP.gongfa && Number(OPP.gongfa.drPct)) || 0) / 100)
+    clone.gfRegen = ((OPP.gongfa && Number(OPP.gongfa.regenPct)) || 0) / 100
     boss = clone
     E.push(clone)
     P.x = A.cx; P.y = A.cy + A.ry * 0.45
@@ -3972,6 +4131,27 @@ function createArena (opt) {
     }
     if (e.guardT > 0) e.guardT -= dt
     if (e.shieldT > 0) { e.shieldT -= dt; if (e.shieldT <= 0) e.eshield = 0 }
+    if (e.gfRegen > 0 && e.hp > 0 && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.gfRegen * dt)
+    if (e.danCd > 0) e.danCd -= dt
+    if (e.fuCd > 0) e.fuCd -= dt
+    if (e.danLeft > 0 && e.danCd <= 0 && !e.cast && e.hp / e.maxHp < 0.58) {
+      e.danLeft--
+      e.danCd = 12
+      const add = Math.round(e.maxHp * 0.18)
+      e.hp = Math.min(e.maxHp, e.hp + add)
+      FX.push({ k: 'ring', x: e.x, y: e.y, r: 44 * S, c: 'rgba(143,212,138,', t: 0, life: 0.5 })
+      text(e.x, e.y - 68 * S, '丹火回元 +' + add, '#8fd48a', 13)
+      sfx('heal')
+    }
+    if (e.fuLeft > 0 && e.fuCd <= 0 && !e.cast && dist(e, P) < 280 * S) {
+      e.fuLeft--
+      e.fuCd = 6.5
+      const ang = Math.atan2((P.y - 18 * S) - (e.y - 24 * S), P.x - e.x)
+      B.push({ x: e.x, y: e.y - 24 * S, vx: Math.cos(ang) * 260 * S, vy: Math.sin(ang) * 260 * S, r: 8 * S, dmg: e.atk * 2.4, life: 1.6, fire: true, elem: '火' })
+      FX.push({ k: 'sigil', x: e.x, y: e.y, c: '#ffd66b', t: 0, life: 0.45 })
+      text(e.x, e.y - 68 * S, '天雷火符！', '#ffd66b', 13)
+      sfx('zap')
+    }
     const d = dist(e, P)
     e.face = P.x < e.x ? -1 : 1
     if (e.stunT > 0) { e.cast = null; return { x: e.x, y: e.y, k: 0 } }
@@ -5583,7 +5763,10 @@ function createArena (opt) {
         floor, loot, doubled, chest, shielded: !!(boss && boss.shielded),
         rooted: P.rootT > 0, stunned: P.stunT > 0, myElem: P.elem, oppElem: clone ? clone.elem : '',
         dummy: DUMMY ? dummyView() : null,
-        jy: JIAN_ON ? P.jy : -1, zhenLeft: ZHEN_MAX ? ZHEN_MAX - ZH.filter(z => z.own === 'p').length : -1
+        jy: JIAN_ON ? P.jy : -1, zhenLeft: ZHEN_MAX ? ZHEN_MAX - ZH.filter(z => z.own === 'p').length : -1,
+        danLeft: DAN_MAX ? P.danLeft : -1,
+        fuLeft: FU_MAX ? P.fuLeft : -1,
+        danBuff: P.danAtkT > 0 || P.danDrT > 0
       }, !!force)
     } catch (e) {}
   }

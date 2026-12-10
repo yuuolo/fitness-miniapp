@@ -1,0 +1,43 @@
+<!-- 炼体宗 · 藏经阁 · 战斗功法 -->
+<view class="page-gf">
+  <view wx:if="{{err}}" class="msg">{{err}}</view>
+  <block wx:elif="{{loaded}}">
+    <view class="head">
+      <view class="h-t">功法阁</view>
+      <view class="h-s">{{realmName}} · 灵石 {{stones}} · 同时主修一门战斗功法</view>
+      <view class="flavor">与洞府闭关心法不同，战斗功法直接作用于渡劫、秘境、斗法与木人桩。已领悟的功法可随时免费切换，精进等级永久保留。</view>
+      <view wx:if="{{active}}" class="cur-bar">
+        <text class="cur-k">当前主修</text>
+        <text class="cur-v">{{active.name}} · {{active.lv}} 级（{{active.text}}）</text>
+      </view>
+    </view>
+
+    <view wx:for="{{list}}" wx:key="key" class="card {{item.active ? 'mine' : ''}} {{!item.unlocked ? 'lock' : ''}}">
+      <view class="c-top">
+        <text class="c-n">{{item.name}}</text>
+        <text class="tag on" wx:if="{{item.active}}">主修中 · {{item.level}} 级</text>
+        <text class="tag" wx:elif="{{item.learned}}">已领悟 · {{item.level}} 级</text>
+        <text class="tag lock-t" wx:elif="{{!item.unlocked}}">{{item.realmName}}解锁</text>
+        <text class="tag" wx:else>未领悟</text>
+      </view>
+      <view class="c-tag">{{item.tag}} · {{item.realmName}}起可修</view>
+      <view class="c-d">{{item.desc}}</view>
+      <view class="c-b">{{item.learned ? '当前效果：' : '1 级效果：'}}{{item.bonusText}}</view>
+      <view wx:if="{{item.nextText}}" class="c-next">下一级（{{item.level + 1}} 级）：{{item.nextText}}</view>
+
+      <view class="c-bot">
+        <view wx:if="{{!item.unlocked}}" class="gf-btn off">需达到{{item.realmName}}</view>
+        <block wx:else>
+          <view wx:if="{{!item.active}}" class="gf-btn {{item.learned ? '' : 'main'}} {{busy === item.key ? 'busy' : ''}}" data-key="{{item.key}}" bindtap="learnOrEquip">
+            {{busy === item.key ? '施法中…' : (item.learned ? '换为主修（免费）' : '领悟并主修 · ' + item.cost + ' 灵石')}}
+          </view>
+          <view wx:if="{{item.learned && !item.maxed}}" class="gf-btn gold {{busy === 'up:' + item.key ? 'busy' : ''}}" data-key="{{item.key}}" bindtap="upgrade">
+            {{busy === 'up:' + item.key ? '精进中…' : '精进至 ' + (item.level + 1) + ' 级 · ' + item.upgradeCost + ' 灵石'}}
+          </view>
+          <view wx:if="{{item.learned && item.maxed}}" class="gf-btn off">已修炼至圆满（{{maxLv}} 级）</view>
+        </block>
+      </view>
+    </view>
+  </block>
+  <view wx:else class="msg">推开功法阁大门…</view>
+</view>

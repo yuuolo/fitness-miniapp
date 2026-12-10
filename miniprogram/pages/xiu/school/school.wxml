@@ -1,35 +1,103 @@
-<!-- 炼体宗 · 流派（剑修 / 阵修） -->
+<!-- 炼体宗 · 四脉流派（剑修 / 阵修 / 丹修 / 符修）+ 丹鼎炉 / 画符台 -->
 <view class="page-sc">
   <view wx:if="{{err}}" class="msg">{{err}}</view>
-  <view wx:elif="{{!loaded}}" class="msg">……</view>
-  <block wx:elif="{{v}}">
+  <block wx:elif="{{loaded}}">
     <view class="head">
-      <view class="h-t">主修流派</view>
-      <view class="h-s">{{v.realmName}} · 灵石 {{v.stones}}</view>
-      <view wx:if="{{!v.open}}" class="flavor">到{{v.needName}}才能选流派。先把修为练上去。</view>
-      <view wx:else class="flavor">同时只修一门。入门 100 灵石，之后转修 200 灵石；修过的流派会记着。</view>
+      <view class="h-top">
+        <view>
+          <view class="h-t">{{title}}</view>
+          <view class="h-s">{{realmName}} · 灵石 {{stones}} · 灵草 {{herbs}}<text wx:if="{{pills > 0}}"> · 凝元丹 {{pills}}</text></view>
+        </view>
+        <view class="gf-link" bindtap="goGongfa">功法阁 ›</view>
+      </view>
+      <view class="flavor">{{line}}</view>
     </view>
 
-    <view wx:for="{{list}}" wx:key="key" class="card {{item.mine ? 'mine' : ''}}">
+    <!-- 丹修专属：丹鼎炉（当前主修丹修时展开炼丹与战丹装配） -->
+    <view wx:if="{{current === 'dan' && dan}}" class="craft-box dan-box">
+      <view class="cb-head">
+        <text class="cb-t">🔥 丹鼎炉 · 炼丹与战丹装配</text>
+        <text class="cb-s">行囊带战丹入场，整场丹效 +35%</text>
+      </view>
+      <view wx:for="{{dan.recipes}}" wx:key="key" class="cr-row {{item.equipped ? 'eq' : ''}}">
+        <view class="cr-top">
+          <text class="cr-name">{{item.name}}</text>
+          <text class="cr-cnt">持有 {{item.count}}{{item.kind === 'xp' ? ' 颗（洞府服用）' : ' 颗'}}</text>
+        </view>
+        <view class="cr-desc">{{item.desc}}</view>
+        <view class="cr-acts">
+          <view class="cr-cost">消耗：<text wx:if="{{item.herbs}}">{{item.herbs}} 灵草 </text><text wx:if="{{item.stones}}">{{item.stones}} 灵石</text> → ×{{item.yield}}</view>
+          <view class="cr-btns">
+            <view wx:if="{{item.kind === 'battle'}}" class="cr-btn {{item.equipped ? 'on' : ''}}" data-key="{{item.key}}" bindtap="equipDan">
+              {{item.equipped ? '战斗已装配' : '设为战丹'}}
+            </view>
+            <view class="cr-btn main {{item.weeklyLimitReached ? 'off' : ''}}" data-key="{{item.key}}" bindtap="craftDan">
+              {{item.weeklyLimitReached ? '本周已炼' : (busy === 'dan:' + item.key ? '炼制中…' : '开炉炼制')}}
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 符修专属：画符台（当前主修符修时展开制符与灵符装配） -->
+    <view wx:if="{{current === 'fu' && fu}}" class="craft-box fu-box">
+      <view class="cb-head">
+        <text class="cb-t">⚡ 画符台 · 制符与本命灵符装配</text>
+        <text class="cb-s">行囊带真符入场，整场符威 +35%</text>
+      </view>
+      <view wx:for="{{fu.recipes}}" wx:key="key" class="cr-row {{item.equipped ? 'eq' : ''}}">
+        <view class="cr-top">
+          <text class="cr-name">{{item.name}}</text>
+          <text class="cr-cnt">持有 {{item.count}} 张</text>
+        </view>
+        <view class="cr-desc">{{item.desc}}</view>
+        <view class="cr-acts">
+          <view class="cr-cost">消耗：<text wx:if="{{item.stones}}">{{item.stones}} 灵石 </text><text wx:if="{{item.herbs}}">{{item.herbs}} 灵草</text> → ×{{item.yield}}</view>
+          <view class="cr-btns">
+            <view class="cr-btn {{item.equipped ? 'on' : ''}}" data-key="{{item.key}}" bindtap="equipFu">
+              {{item.equipped ? '战斗已装配' : '设为灵符'}}
+            </view>
+            <view class="cr-btn main" data-key="{{item.key}}" bindtap="craftFu">
+              {{busy === 'fu:' + item.key ? '画制中…' : '画制真符'}}
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:for="{{schools}}" wx:key="key" class="card {{item.mine ? 'mine' : ''}}">
       <view class="c-top">
         <text class="c-n">{{item.name}}</text>
-        <text class="c-r">{{item.role}}</text>
-        <text wx:if="{{item.mine}}" class="tag on">主修中</text>
+        <text class="c-r">{{item.where}} · {{item.role}}</text>
+        <text wx:if="{{item.mine}}" class="tag on">当前主修</text>
         <text wx:elif="{{item.learned}}" class="tag">修过</text>
       </view>
-      <view class="c-art">{{item.art}} · {{item.where}}</view>
+      <view class="c-art">{{item.art}}</view>
       <view class="c-d">{{item.desc}}</view>
-      <!-- 现在这一门能拿到的加成 -->
-      <view wx:if="{{v.open && item.key === 'jian'}}" class="c-b">本命剑：暴击率 +{{item.benming}}%<text wx:if="{{!item.hasSword}}" class="warn">（还没装备剑，剑意和本命剑都要拿着剑才有）</text></view>
-      <view wx:if="{{v.open && item.key === 'zhen'}}" class="c-b">能布 {{item.zhenMax}} 个阵眼 · 护山大阵：闭关产出 +{{item.idleBonus}}%</view>
+
+      <view wx:if="{{item.key === 'jian' && open}}" class="c-b">
+        本命剑加成：暴击率 +{{item.benming}}%<text wx:if="{{!item.hasSword}}" class="warn">（去储物袋装备一柄剑才生效）</text>
+      </view>
+      <view wx:elif="{{item.key === 'zhen' && open}}" class="c-b">
+        当前境界：最多布 {{item.zhenMax}} 个阵眼 · 洞府护山大阵闭关产出 +{{item.idleBonus}}%
+      </view>
+      <view wx:elif="{{item.key === 'dan' && open}}" class="c-b">
+        当前境界：每场可用战丹 {{item.danMax}} 次 · 回春与丹药疗效 +{{item.danMastery}}%
+      </view>
+      <view wx:elif="{{item.key === 'fu' && open}}" class="c-b">
+        当前境界：每场本命灵符 {{item.fuMax}} 张 · 全法术冷却 -{{item.fuCdRed}}%
+      </view>
+
       <view wx:if="{{item.note}}" class="c-note">{{item.note}}</view>
+
       <view class="c-bot">
-        <view wx:if="{{item.mine}}" class="sc-btn off">正在修</view>
-        <view wx:elif="{{!v.open}}" class="sc-btn off">到{{v.needName}}开放</view>
-        <view wx:else class="sc-btn main {{busy === item.key ? 'busy' : ''}}" data-k="{{item.key}}" bindtap="join">
-          {{item.switching ? '转修' : '入门'}}{{item.cost ? ' · ' + item.cost + ' 灵石' : ' · 免费'}}
+        <view wx:if="{{!open}}" class="sc-btn off">到{{needName}}后可拜入</view>
+        <view wx:elif="{{item.mine}}" class="sc-btn off">正在修这门</view>
+        <view wx:else class="sc-btn {{item.cost === 0 ? 'main' : ''}} {{busy === item.key ? 'busy' : ''}}" data-k="{{item.key}}" bindtap="choose">
+          {{busy === item.key ? '拜入中…' : (item.switching ? '转修 · ' : '拜入 · ') + (item.cost === 0 ? '免费' : item.cost + ' 灵石')}}
         </view>
       </view>
     </view>
   </block>
+  <view wx:else class="msg">推开宗门大门…</view>
 </view>

@@ -47,9 +47,10 @@ const SNAP_TABLES = [
       'realm_cap', 'cap_at', 'trib_fails', 'talisman', 'last_fail_at',
       'loadout', 'legacy_done', 'karma', 'rep',
       'injured_since', 'injured_by', 'heal_ready', 'school', 'schools',
-      'enlighten_miss', 'enlighten_last_date'
+      'enlighten_miss', 'enlighten_last_date',
+      'gongfa', 'gongfa_books', 'dan_pouch', 'dan_equip', 'dan_ny_week', 'fu_pouch', 'fu_equip'
     ],
-    jsonCols: new Set(['idle_books', 'idle_saved', 'loadout', 'rep', 'schools'])
+    jsonCols: new Set(['idle_books', 'idle_saved', 'loadout', 'rep', 'schools', 'gongfa_books', 'dan_pouch', 'fu_pouch'])
   },
   {
     name: 'xiu_ledger',
@@ -444,7 +445,7 @@ async function tuneTestAccount(openid, patch = {}) {
     // 流派
     if (patch.school !== undefined) {
       const sc = String(patch.school || '')
-      if (!['', 'jian', 'zhen'].includes(sc)) fail('流派只能为空、jian 或 zhen')
+      if (!['', 'jian', 'zhen', 'dan', 'fu'].includes(sc)) fail('流派只能为空、jian、zhen、dan 或 fu')
       const cur = (await c.query('select schools from xiu_state where openid = $1', [id])).rows[0]
       const list = Array.isArray(cur && cur.schools) ? cur.schools.slice() : []
       if (sc && !list.includes(sc)) list.push(sc)

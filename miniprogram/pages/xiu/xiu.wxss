@@ -366,9 +366,11 @@ page {
 .bk-d { margin-left: 12rpx; font-size: 20rpx; color: var(--dim); }
 
 .spell-btn { top: 432rpx; color: #f2c14e; }
+.gongfa-btn { top: 492rpx; color: #ffd479; }
 .duel-btn { top: 492rpx; color: #c9b8ff; }
 .news { margin-left: 8rpx; padding: 0 10rpx; border-radius: 999rpx; background: #e05a4e; color: #fff; font-size: 20rpx; }
 .bag-btn { top: 552rpx; color: #9ff0ff; }
+.school-btn { top: 612rpx; color: #8ff0c8; }
 
 /* 换形象面板 */
 .lk-mask { position: fixed; z-index: 60; left: 0; top: 0; right: 0; bottom: 0; background: rgba(8, 6, 4, 0.72); display: flex; align-items: center; justify-content: center; }

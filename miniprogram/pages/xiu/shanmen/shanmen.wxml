@@ -57,8 +57,9 @@
 
       <view wx:if="{{sheet.go !== 'hall' && sheet.go !== 'board'}}" class="sh-acts">
         <view class="btn main" bindtap="go">{{sheet.go === 'trib' ? '登天劫台' : (sheet.go === 'spells' ? '换法术' : (sheet.go === 'bag' ? '打开行囊' : (sheet.go === 'duel' ? '上斗法台' : (sheet.go === 'home' ? '回洞府' : '出关游历'))))}}</view>
-        <!-- 藏经阁里还收着阵图：阵修入门 -->
-        <view wx:if="{{sheet.go === 'spells'}}" class="btn" bindtap="goZhen">阵图 · 阵修</view>
+        <!-- 藏经阁：功法阁（三期战斗功法）+ 四脉流派（剑/阵/丹/符） -->
+        <view wx:if="{{sheet.go === 'spells'}}" class="btn" bindtap="goGongfa">功法阁</view>
+        <view wx:if="{{sheet.go === 'spells'}}" class="btn" bindtap="goZhen">四脉流派</view>
       </view>
     </block>
   </view>

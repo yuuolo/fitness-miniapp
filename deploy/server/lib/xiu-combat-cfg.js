@@ -89,6 +89,19 @@ const DEFAULT_COMBAT = {
   zhenHpPct: 20,           // 阵眼耐久占最大生命 %
   schoolJoin: 100,         // 流派入门灵石
   schoolSwitch: 200,       // 流派转修灵石
+  // 三期流派：丹修 / 符修与战斗功法
+  danCd: 12,               // 丹修·丹火/战丹冷却(秒)
+  danHealPct: 22,          // 丹修·回春丹瞬间回血(%)
+  danAtkBuffPct: 28,       // 丹修·赤焰狂体丹攻击增幅(%)
+  danShieldPct: 30,        // 丹修·玄甲护心丹护盾生命(%)
+  danBuffDur: 10,          // 丹修·增益持续时间(秒)
+  danMasteryPct: 20,       // 丹修·筑基起回春与丹效增幅基数(%)
+  fuCd: 5,                 // 符修·本命灵符冷却(秒)
+  fuDmg: 3.8,              // 符修·天雷火符伤害倍率
+  fuStunSec: 1.4,          // 符修·镇妖定身符眩晕时长(秒)
+  fuShieldPct: 26,         // 符修·金刚护身符护盾生命(%)
+  fuCdRedPct: 8,           // 符修·筑基起法术冷却缩减基数(%)
+  gongfaMul: 1.0,          // 战斗功法属性全局倍率
   // 首领、五行与基础属性
   bossSkillDmgMul: 1.0,    // 首领技能伤害全局倍率
   elemBeatPct: 30,         // 五行克制增伤 %
@@ -187,6 +200,19 @@ const COMBAT_FIELDS = [
   ['zhenHpPct', '阵眼耐久生命(%)', 5, 100, 1],
   ['schoolJoin', '流派入门灵石', 0, 5000, 1],
   ['schoolSwitch', '流派转修灵石', 0, 5000, 1],
+  // 三期流派：丹修 / 符修与功法
+  ['danCd', '丹修·战丹冷却(秒)', 1, 60, 0.5],
+  ['danHealPct', '丹修·回春丹回血(%)', 5, 80, 1],
+  ['danAtkBuffPct', '丹修·狂体丹增攻(%)', 5, 100, 1],
+  ['danShieldPct', '丹修·护心丹护盾(%)', 5, 100, 1],
+  ['danBuffDur', '丹修·增益时长(秒)', 2, 30, 0.5],
+  ['danMasteryPct', '丹修·基础丹效增幅(%)', 0, 100, 1],
+  ['fuCd', '符修·灵符冷却(秒)', 1, 60, 0.5],
+  ['fuDmg', '符修·天雷火符倍率', 0.5, 20, 0.1],
+  ['fuStunSec', '符修·镇妖符定身(秒)', 0.2, 6, 0.1],
+  ['fuShieldPct', '符修·金刚符护盾(%)', 5, 100, 1],
+  ['fuCdRedPct', '符修·基础减冷却(%)', 0, 40, 1],
+  ['gongfaMul', '战斗功法全局倍率', 0.2, 3, 0.05],
   // 首领、五行与人物基础
   ['bossSkillDmgMul', '首领技能全局伤害倍率', 0.2, 5, 0.05],
   ['elemBeatPct', '五行克制增伤(%)', 0, 100, 1],
@@ -215,6 +241,8 @@ const COMBAT_GROUPS = [
     keys: ['guardCd', 'guardDur', 'guardDmgPct', 'spikeCd', 'spikeDmg', 'vineCd', 'vineDmg', 'vineRootSec', 'palmCd', 'palmDmg', 'palmStunSec', 'shieldCd', 'shieldPct', 'shieldDur', 'swordCd', 'swordDmg', 'swordDur', 'swordTickSec'] },
   { name: '普攻、连招与流派（剑修 / 阵修）', hint: '三连 / 六连倍率、剑意与剑分三光、阵眼参数、流派入门与转修费用',
     keys: ['comboBonus3', 'comboBonus6', 'burstMul3', 'burstMul6', 'critDmgMul', 'flyDmgK', 'jianMax', 'jianSplitDmg', 'jianSplitWin', 'benmingCrit', 'zhenCd', 'zhenR', 'zhenRegenPct', 'zhenSlowPct', 'zhenHpPct', 'schoolJoin', 'schoolSwitch'] },
+  { name: '三期流派（丹修 / 符修）与功法', hint: '丹修战丹疗效/冷却/增幅、符修本命灵符威力/控制/减CD、战斗功法全局倍率',
+    keys: ['danCd', 'danHealPct', 'danAtkBuffPct', 'danShieldPct', 'danBuffDur', 'danMasteryPct', 'fuCd', 'fuDmg', 'fuStunSec', 'fuShieldPct', 'fuCdRedPct', 'gongfaMul'] },
   { name: '首领、五行与基础属性', hint: '首领全局技能伤害系数、五行克制、各境界基础血攻与改形象费用',
     keys: ['bossSkillDmgMul', 'elemBeatPct', 'elemWeakPct', 'baseHp', 'hpPerRealm', 'baseAtk', 'atkPerRealm', 'lookFree', 'lookCost', 'resultDelaySec'] }
 ]

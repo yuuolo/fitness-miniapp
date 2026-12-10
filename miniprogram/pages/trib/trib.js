@@ -49,7 +49,9 @@ const SPELL_UI = {
   palm: { label: '雷', name: '掌心雷' },
   shield: { label: '罩', name: '玄水罩' },
   sword: { label: '剑', name: '御剑术' },
-  zhen: { label: '阵', name: '布阵' }
+  zhen: { label: '阵', name: '布阵' },
+  dan: { label: '丹', name: '战丹' },
+  fu: { label: '符', name: '灵符' }
 }
 const ELEM_COLOR = { 金: '#ffd66b', 木: '#8fd48a', 水: '#7ec8ff', 火: '#ff9a4d', 土: '#d9a86a' }
 
@@ -133,13 +135,18 @@ Page({
     })
   },
 
-  // 开发版演示的流派（?school=jian|zhen&zmax=2&jianyi=1&oppschool=zhen）：剑修演示顺带配一把剑
+  // 开发版演示的流派（?school=jian|zhen|dan|fu&zmax=2&jianyi=1&oppschool=zhen）
   devSchool(params) {
     const q = this.query
     const set = (p, k) => {
-      if (!p || (k !== 'jian' && k !== 'zhen')) return
+      if (!p || (k !== 'jian' && k !== 'zhen' && k !== 'dan' && k !== 'fu')) return
       p.school = k
       p.zhenMax = k === 'zhen' ? Math.max(1, Math.min(3, Number(q.zmax) || 2)) : 0
+      p.danMax = k === 'dan' ? 3 : 0
+      p.danEquip = q.dan || 'huichun'
+      p.danMasteryPct = k === 'dan' ? 35 : 0
+      p.fuMax = k === 'fu' ? 4 : 0
+      p.fuEquip = q.fu || 'leihuo'
       p.jianyi = k === 'jian' && !!q.jianyi
       if (k === 'jian' && !p.weapon) {
         p.weapon = { type: 'sword', q: 2 }
@@ -525,8 +532,12 @@ Page({
           // 保险：同一页再开一场前，把上一场的循环停掉（不留后台循环）
           if (this.arena) { try { this.arena.destroy() } catch (e) {} this.arena = null }
           const spells = ['dash'].concat(((params.player && params.player.spells) || []).map(x => (typeof x === 'string' ? x : x.key)))
-          // 阵修：多一个「布阵」键（引擎里同样按 school / zhenMax 加）
+          // 流派专属键：阵修「布阵」/ 丹修「丹」/ 符修「符」
           if (params.player && params.player.school === 'zhen' && params.player.zhenMax > 0) spells.push('zhen')
+          if (params.player && params.player.school === 'dan' && params.player.danMax > 0) spells.push('dan')
+          if (params.player && params.player.school === 'fu' && params.player.fuMax > 0) spells.push('fu')
+          const danLabelMap = { huichun: '回春丹', kuangbao: '狂体丹', huxin: '护心丹' }
+          const fuLabelMap = { leihuo: '雷火符', jindun: '金盾符', zhenyao: '镇妖符' }
           const info = this.data.info || {}
           this.setData({
             stage: 'fight',
@@ -534,7 +545,16 @@ Page({
             auto: false,
             spellBtns: spells.map((k, i) => {
               const def = SPELL_DEF[k] || {}
-              return { k, i, label: (SPELL_UI[k] || {}).label || k, name: (SPELL_UI[k] || {}).name || k, cd: 0, color: ELEM_COLOR[def.elem] || '#5fd3c0' }
+              let name = (SPELL_UI[k] || {}).name || k
+              let chg = 0
+              if (k === 'dan') {
+                name = danLabelMap[(params.player && params.player.danEquip) || 'huichun'] || '战丹'
+                chg = (params.player && params.player.danMax) || 0
+              } else if (k === 'fu') {
+                name = fuLabelMap[(params.player && params.player.fuEquip) || 'leihuo'] || '灵符'
+                chg = (params.player && params.player.fuMax) || 0
+              }
+              return { k, i, label: (SPELL_UI[k] || {}).label || k, name, chg, cd: 0, color: ELEM_COLOR[def.elem] || '#5fd3c0' }
             })
           })
           this.arena = createArena({
@@ -664,7 +684,9 @@ Page({
     if (h.phase !== 'win' && h.phase !== 'lose') this._bgmStopped = false
     const btns = this.data.spellBtns.map(b => Object.assign({}, b, { cd: (h.cds && h.cds[b.k]) || 0 },
       b.k === 'dash' ? { chg: h.dashChg !== undefined ? h.dashChg : 2 } : null,
-      b.k === 'zhen' && h.zhenLeft >= 0 ? { name: '布阵 ' + h.zhenLeft } : null))
+      b.k === 'zhen' && h.zhenLeft >= 0 ? { name: '布阵 ' + h.zhenLeft } : null,
+      b.k === 'dan' && h.danLeft >= 0 ? { chg: h.danLeft } : null,
+      b.k === 'fu' && h.fuLeft >= 0 ? { chg: h.fuLeft } : null))
     this.setData({ hud: h, spellBtns: btns })
   },
 
