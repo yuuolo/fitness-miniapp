@@ -4,7 +4,7 @@
 const api = require('../../utils/api')
 // 洞府声音：环境声与界面音都在 /xiu/audio/（v=4 升级为 PixelLab 音频，见 tools/pixellab/build-audio.py）
 const AMB_V = 4
-const UI_VOL = { ui_tap: 0.35, gain: 0.6, levelup: 0.7, look_pick: 0.4, look_save: 0.55, eyes: 0.28, mote: 0.12 }
+const UI_VOL = { ui_tap: 0.35, gain: 0.6, levelup: 0.7, look_pick: 0.4, look_save: 0.55, eyes: 0.28, mote: 0.12, crane: 0.42, dragon_roar: 0.45 }
 const features = require('../../utils/features')
 
 // 立绘、背景都是按同一像素比例画的：背景 288×512，人物 128×192，法相 256×256（单位：美术像素）
@@ -258,10 +258,23 @@ Page({
     blink()
     const mote = () => { this._moteT = setTimeout(() => { if (this.data.seat) this.ui('mote'); mote() }, 7000 + Math.random() * 6000) }
     mote()
+    // 洞府景物声：白天白鹤每 25s 飞过时发出一声鹤鸣；夜里龙每 36s 现身时发出低吼龙吟（对齐 CSS 周期）
+    const night = this.data.df ? !!this.data.df.night : isNight(this.forceNight)
+    const sceneSound = night ? 'dragon_roar' : 'crane'
+    const scenePeriod = night ? 36000 : 25000
+    const sceneFirst = night ? 1300 : 1500
+    this._sceneT = setTimeout(() => {
+      if (this.data.df && !!this.data.df.night === night) this.ui(sceneSound)
+      this._sceneInt = setInterval(() => {
+        if (this.data.df && !!this.data.df.night === night) this.ui(sceneSound)
+      }, scenePeriod)
+    }, sceneFirst)
   },
   stopSeatLife() {
     if (this._eyeT) { clearTimeout(this._eyeT); this._eyeT = null }
     if (this._moteT) { clearTimeout(this._moteT); this._moteT = null }
+    if (this._sceneT) { clearTimeout(this._sceneT); this._sceneT = null }
+    if (this._sceneInt) { clearInterval(this._sceneInt); this._sceneInt = null }
   },
 
   async onShow() {

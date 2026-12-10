@@ -79,6 +79,8 @@ SFX = {
     "look_save": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/ab16fd67-8e65-4d0a-b2e9-f66671b2bd1b/look-save.wav",
     "eyes": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/3aa18a31-48f9-4230-a8d4-fb16332ceae3/eyes.wav",
     "mote": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/c159f0c4-e3c4-4c5a-af11-8b80d8c4e43c/mote.wav",
+    "crane": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/bb6e1bf5-8e0a-494c-a31e-0bad9d85ae03/crane.wav",
+    "dragon_roar": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/f31eb44f-a1dd-4866-87a1-28397474e1a1/dragon-roar.wav",
     "pig": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/e036522a-fbe0-4eb9-b37a-0cd663a6563a/pig.wav",
     "boss_jiao": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/214e383d-88eb-46c4-acd8-d164ec9ce35f/boss-jiao.wav",
     "boss_chan": "https://backblaze.pixellab.ai/file/pixellab-characters/audio/7340afb9-436e-4b0b-b321-ba63d554b818/8c4da4bd-14be-4759-9149-fb2f09f6ed37/boss-chan.wav",
