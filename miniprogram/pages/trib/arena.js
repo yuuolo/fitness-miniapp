@@ -1069,13 +1069,14 @@ function createArena (opt) {
           iceTier: tier
         })
       } else {
-        // 火弹术：瞬放 30% 暴击；满级蓄力 2 秒体积/伤害×2 + 60% 暴击；蓄力 3 秒体积/伤害×3 + 90% 暴击
-        const mul = tier
+        // 火弹术：瞬放 30% 暴击；满级蓄力 2 秒体积×1.25、伤害×2 + 60% 暴击；蓄力 3 秒体积×1.5、伤害×3 + 90% 暴击
+        const dmgMul = tier
+        const volScale = tier === 3 ? 1.5 : (tier === 2 ? 1.25 : 1)
         const critProb = tier === 3 ? 0.9 : (tier === 2 ? 0.6 : 0.3)
         B.push({
           x: P.x, y: P.y - 22 * S, vx: a.x * 210 * S, vy: a.y * 210 * S,
-          r: 8 * S * mul, scale: mul,
-          dmg: P.atk * 4.3 * pw(k) * mul, mine: true,
+          r: 8 * S * volScale, scale: volScale,
+          dmg: P.atk * 4.3 * pw(k) * dmgMul, mine: true,
           fire: true, ice: false, elem: SPELL_DEF[k].elem, life: 2.2,
           crit: rnd() < critProb
         })
@@ -2130,6 +2131,7 @@ function createArena (opt) {
     if (!R) return
     R.dir = P.dir
     if (phase === 'lose') R.play('die', { loop: false })
+    else if (P.chg && !P.act) R.play('cast', { rate: P.chg.t >= 2 ? 7 : 5 })
     else if (!P.act || P.act.kind === 'hurt' && R.done) {
       const v = Math.hypot(P.vx, P.vy)
       if (P.dash || v > 12 * S) R.play('run', { rate: 12 * Math.max(0.7, Math.min(1.4, v / (P.spd || 1))) })
@@ -2329,6 +2331,9 @@ function createArena (opt) {
       if (P.frozenT > 0) P.frozenT -= dt
       if (P.rootT > 0) P.rootT -= dt
       if (P.stunT > 0) P.stunT -= dt
+      P.ivx = 0; P.ivy = 0
+    } else if (P.chg && P.chg.t >= 2) {
+      // 蓄力到 2 秒后站定聚能，不能移动
       P.ivx = 0; P.ivy = 0
     } else if ((P.act && P.act.kind === 'atk' && flyOn() && !P.act.hand) || (flyNow() && (SW.mode === 'fly' || SW.mode === 'strike'))) {
       // 御剑：这一下放剑出去、剑在飞 / 在砍的时候站定不动（冰面也不滑）；剑停在怪头顶 / 飞回来时能走
@@ -4316,24 +4321,23 @@ function createArena (opt) {
     }
     drawSword()
     drawSplitSwords()
-    // 满级火弹术 / 玄冰锥蓄力指示：脚下蓄力进度弧 + 聚能球 + 方向瞄准虚线箭头
+    // 满级火弹术 / 玄冰锥蓄力表现：无脚下圈圈；方向瞄准虚线 + 专属双拳火焰聚能（2 秒与 3 秒火光层次分明）
     if (P.chg) {
       const ch = P.chg
       const ice = ch.k === 'ice'
       const tier = ch.t >= 3 ? 3 : (ch.t >= 2 ? 2 : 1)
       const col = ice
-        ? (tier === 3 ? '#ffffff' : (tier === 2 ? '#9ee8ff' : '#66bfff'))
-        : (tier === 3 ? '#ff5733' : (tier === 2 ? '#ffb84d' : '#ff9a4d'))
-      const p = Math.min(1, ch.t / 3)
-      // 瞄准方向虚线 + 箭头
+        ? (tier === 3 ? '#e8fbff' : (tier === 2 ? '#7ce8ff' : '#4db8ff'))
+        : (tier === 3 ? '#ff4d2e' : (tier === 2 ? '#ffae33' : '#ff8c42'))
       const ax = ch.dx, ay = ch.dy
-      const len = (95 + tier * 24) * S
-      const sx = P.x + ax * 16 * S, sy = P.y - 22 * S + ay * 12 * S
+      const len = (92 + tier * 22) * S
+      const sx = P.x + ax * 14 * S, sy = P.y - 24 * S + ay * 10 * S
       const ex = sx + ax * len, ey = sy + ay * len * 0.85
       ctx.save()
+      // 瞄准方向虚线 + 箭头
       ctx.strokeStyle = col
-      ctx.lineWidth = (1.6 + tier * 0.5) * S
-      ctx.globalAlpha = 0.78
+      ctx.lineWidth = (1.5 + tier * 0.45) * S
+      ctx.globalAlpha = 0.72
       ctx.setLineDash([6 * S, 5 * S])
       ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke()
       ctx.setLineDash([])
@@ -4344,18 +4348,74 @@ function createArena (opt) {
       ctx.lineTo(ex - Math.cos(angA - 0.45) * 9 * S, ey - Math.sin(angA - 0.45) * 9 * S)
       ctx.lineTo(ex - Math.cos(angA + 0.45) * 9 * S, ey - Math.sin(angA + 0.45) * 9 * S)
       ctx.closePath(); ctx.fill()
-      // 脚下蓄力进度环
-      ctx.globalAlpha = 0.9
-      ctx.lineWidth = 3 * S
-      ctx.beginPath(); ctx.arc(P.x, P.y + 2 * S, 24 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); ctx.stroke()
-      // 身前聚能球（随蓄力膨胀）
-      const orbR = (5 + tier * 3.5) * S * (0.9 + 0.1 * Math.sin(total * 16))
-      ctx.globalAlpha = 0.45
-      ctx.beginPath(); ctx.arc(sx, sy, orbR * 1.5, 0, Math.PI * 2); ctx.fill()
-      ctx.globalAlpha = 0.95
-      ctx.fillStyle = '#ffffff'
-      ctx.beginPath(); ctx.arc(sx, sy, orbR * 0.6, 0, Math.PI * 2); ctx.fill()
+
+      // 绘制一簇跳动火焰（区分冰蓝焰 / 赤橙焰，2 秒与 3 秒火光色彩、焰舌高度与火星数量明显不同）
+      const drawFistFlame = (fx, fy, baseR, seed) => {
+        const flick = 0.86 + 0.24 * Math.sin(total * (16 + tier * 5) + seed)
+        const r = baseR * flick
+        const outerRgb = ice
+          ? (tier === 3 ? '120,235,255' : (tier === 2 ? '70,210,255' : '60,165,255'))
+          : (tier === 3 ? '255,65,30' : (tier === 2 ? '255,165,40' : '255,120,45'))
+        const midCol = ice
+          ? (tier === 3 ? '#baf4ff' : (tier === 2 ? '#6ee4ff' : '#4fb4ff'))
+          : (tier === 3 ? '#ff5522' : (tier === 2 ? '#ffaa2b' : '#ff8c3a'))
+        const coreCol = ice
+          ? (tier === 3 ? '#ffffff' : (tier === 2 ? '#e0fbff' : '#bceeff'))
+          : (tier === 3 ? '#fff7d6' : (tier === 2 ? '#ffe58f' : '#ffd180'))
+        // 外层辉光
+        glow(fx, fy - r * 0.2, r * (tier === 3 ? 3.2 : (tier === 2 ? 2.4 : 1.7)), outerRgb, tier === 3 ? 0.55 : (tier === 2 ? 0.4 : 0.26))
+        // 跳动火舌（随档位拔高加密）
+        ctx.globalCompositeOperation = 'lighter'
+        const tongues = tier === 3 ? 4 : (tier === 2 ? 3 : 2)
+        for (let k2 = 0; k2 < tongues; k2++) {
+          const ph = total * (14 + k2 * 3) + seed + k2 * 1.9
+          const ox = Math.sin(ph) * r * 0.45
+          const h2 = r * (1.25 + tier * 0.45 + 0.3 * Math.cos(ph * 1.3))
+          ctx.globalAlpha = tier === 3 ? 0.82 : 0.68
+          ctx.fillStyle = midCol
+          ctx.beginPath()
+          ctx.ellipse(fx + ox, fy - h2 * 0.45, r * 0.55, h2 * 0.72, ox * 0.04, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        // 内焰白热核
+        ctx.globalAlpha = 0.95
+        ctx.fillStyle = coreCol
+        ctx.beginPath()
+        ctx.ellipse(fx, fy - r * 0.15, r * 0.52, r * (0.65 + tier * 0.15), 0, 0, Math.PI * 2)
+        ctx.fill()
+        // 2 档和 3 档飞溅火星 / 冰屑
+        if (tier >= 2) {
+          const sparks = tier === 3 ? 6 : 3
+          for (let sp = 0; sp < sparks; sp++) {
+            const age = (total * (1.8 + sp * 0.25) + seed + sp * 0.37) % 1
+            const sx2 = fx + Math.sin(age * 6 + sp * 2.3 + seed) * r * (0.9 + tier * 0.35)
+            const sy2 = fy - age * r * (2.2 + tier * 0.7)
+            ctx.globalAlpha = (1 - age) * 0.9
+            ctx.fillStyle = sp % 2 === 0 ? coreCol : midCol
+            const sz2 = (tier === 3 ? 2.4 : 1.8) * S * (1 - age * 0.5)
+            ctx.fillRect(sx2 - sz2 / 2, sy2 - sz2 / 2, sz2, sz2)
+          }
+        }
+        ctx.globalCompositeOperation = 'source-over'
+      }
+
+      if (ice) {
+        // 玄冰锥：两拳燃烧蓝色火焰放两侧
+        const sideR = (4.2 + tier * 1.6) * S
+        const lx = P.x - 13 * S, rx = P.x + 13 * S
+        const fy = P.y - 25 * S
+        drawFistFlame(lx, fy, sideR, 0.4)
+        drawFistFlame(rx, fy, sideR, 2.7)
+      } else {
+        // 火弹术：双手合在胸前蓄力，拳燃烧着火焰
+        const cx2 = P.x + ax * 6 * S
+        const cy2 = P.y - 27 * S + ay * 3 * S
+        const chestR = (5.2 + tier * 2.1) * S
+        drawFistFlame(cx2, cy2, chestR, 1.1)
+      }
+
       // 头顶档位提示
+      ctx.globalAlpha = 0.95
       ctx.font = 'bold ' + Math.round(12 * Math.min(1.3, S)) + 'px sans-serif'
       ctx.textAlign = 'center'; ctx.fillStyle = col
       const lbl = tier === 3 ? (ice ? '满蓄·冰环！' : '满蓄×3！') : (tier === 2 ? (ice ? '二档·必冻3s' : '二档×2') : ('蓄力 ' + ch.t.toFixed(1) + 's'))
