@@ -1,6 +1,6 @@
 // 炼体宗 · 战斗页（渡劫 / 秘境共用）
 // 渡劫（默认）：先看「渡劫条件」，点开始才向服务端领票（xiuTribStart），打完凭票结算（xiuTribFinish）
-// 秘境（?mode=mijing&chapter=1）：看章节与今日次数 → 领票（xiuMijingStart）→ 首通剧情 → 5 层（顿悟 / 奇遇三选一由页面弹卡）
+// 秘境（?mode=mijing&chapter=1）：看章节与今日次数 → 领票（xiuMijingStart）→ 首通剧情 → 5 层（第三层自动触发奇遇）
 //   → 结算三星与奖励（xiuMijingFinish）
 // 斗法（?mode=duel&target=<pid>）：看对手 → 领票（xiuDuelStart）→ 打分身 → 结算换位与灵石（xiuDuelFinish）
 // 奇遇里的一仗（?mode=qiyu&key=<链>）：和斗法同一套打法，对手是 NPC；领参数 xiuQiyuFightStart，结算 xiuQiyuFightFinish，回奇遇页看结果
@@ -79,7 +79,6 @@ Page({
     err: '',
     mode: 'trib',       // trib / mijing / duel / dummy（木人桩）
     dummyN: 1,          // 木人桩：几个桩（1 / 3）
-    choice: null,       // 秘境：{ kind, title, options }
     story: null,        // { lines, i }
     canAuto: false,     // 自动战斗：只有重刷已通关的秘境可以开
     auto: false,
@@ -532,8 +531,7 @@ Page({
             onHud: hud => this.onHud(hud),
             onEnd: res2 => this.onEnd(res2),
             onSfx: k => this.playSfx(k),
-            onMusic: k => this.playBgm(k),
-            onChoice: c => this.setData({ choice: c })
+            onMusic: k => this.playBgm(k)
           })
           if (isDevelop() && this.query.bot) this.arena.setBot(true)
           // 开发版：留一份素材，自动化测试能在别的尺寸的离屏画布上重建战场
@@ -722,12 +720,6 @@ Page({
     })
   },
 
-  // 秘境：顿悟 / 奇遇 选一项
-  tapChoice(e) {
-    const i = Number(e.currentTarget.dataset.i)
-    if (this.arena) this.arena.choose(i)
-  },
-
   // 首通剧情：点一下下一句，讲完开打
   tapStory() {
     const st = this.data.story
@@ -798,7 +790,7 @@ Page({
     if (this.arena) { this.arena.destroy(); this.arena = null }
     this.stopAudio(false)
     this.ticket = null
-    this.setData({ stage: 'intro', result: null, hud: null, choice: null, auto: false })
+    this.setData({ stage: 'intro', result: null, hud: null, auto: false })
   },
   tapPractice() {
     if (this.data.stage !== 'intro' && this.data.stage !== 'result') return

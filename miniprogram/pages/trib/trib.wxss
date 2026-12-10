@@ -76,12 +76,6 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
 /* ---------- 秘境 ---------- */
 .buff.loot { background: rgba(126, 230, 255, 0.18); color: #9ff0ff; }
 .boss-fill.shield { background: linear-gradient(90deg, #7ec8ff, #c8ecff); }
-.choice { width: 640rpx; }
-.ch-t { text-align: center; font-size: 40rpx; font-weight: 900; color: #f2c14e; letter-spacing: 8rpx; margin-bottom: 24rpx; text-shadow: 0 0 20rpx rgba(242, 193, 78, 0.4); }
-.opt { margin-bottom: 20rpx; padding: 28rpx 30rpx; border-radius: 22rpx; background: linear-gradient(180deg, #2a2136, #1b1524); border: 2rpx solid rgba(242, 193, 78, 0.35); box-shadow: 0 10rpx 30rpx rgba(0, 0, 0, 0.4); }
-.opt:active { border-color: #f2c14e; }
-.opt-n { font-size: 34rpx; font-weight: 800; color: #f4ead8; }
-.opt-d { font-size: 25rpx; color: #b5a58c; margin-top: 8rpx; line-height: 1.5; }
 .story-panel { align-items: flex-end; padding-bottom: 120rpx; }
 .dialog { width: 660rpx; padding: 36rpx 36rpx 26rpx; border-radius: 24rpx; background: rgba(28, 22, 36, 0.95); border: 2rpx solid rgba(242, 193, 78, 0.4); }
 .dl-text { font-size: 32rpx; line-height: 1.7; color: #f4ead8; }
