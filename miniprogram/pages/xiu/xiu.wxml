@@ -76,7 +76,7 @@
       </view>
       <view class="rp-foot">
         <view wx:if="{{week}}" class="rp-week">本周修为 +{{week.gain}}<text wx:if="{{week.rank}}"> · 宗门第 {{week.rank}} 名</text></view>
-        <view class="rp-wallet"><text class="coin">灵石 {{wallet.stones}}</text><text class="herb">灵草 {{wallet.herbs}}</text></view>
+        <view class="rp-wallet"><text class="coin">灵石 {{wallet.stones}}</text><text class="herb">灵草 {{wallet.herbs}}</text><text wx:if="{{wallet.pills > 0}}" class="pill-tag" bindtap="usePill">凝元丹 {{wallet.pills}}</text></view>
       </view>
       <view wx:if="{{body}}" class="rp-body" bindtap="openBody">
         <text>体魄 · 根骨<text class="rp-grade g{{body.gradePct}}">{{body.gradeName}}</text></text>
@@ -119,6 +119,54 @@
     </view>
   </view>
 
+  <!-- 一次性与阶段收益：凝元丹服用 / 7日训练里程碑 / 秘境首通补领 / 活动礼包 / 顿悟提示 -->
+  <view wx:if="{{!noBody && (wallet.pills > 0 || (milestones && (!milestones.claimed || milestones.unclaimedMijingFirst.length || milestones.unclaimedGifts.length)) || (enlighten && enlighten.ready))}}" class="panel ms-panel">
+    <view class="ms-head"><text>宗门机缘 · 阶段收益</text><text class="ms-sub">按面额直接入账</text></view>
+
+    <!-- 凝元丹：持有即可随时服用 -->
+    <view wx:if="{{wallet.pills > 0}}" class="ms-row ms-pill">
+      <view class="ms-l">
+        <view class="ms-t">凝元丹 ×{{wallet.pills}}</view>
+        <view class="ms-d">服用一颗立即 +{{milestones ? milestones.pillXp : 100}} 修为（不受闭关倍率影响）</view>
+      </view>
+      <view class="ms-btn gold" bindtap="usePill">{{msBusy ? '服用中…' : '服丹'}}</view>
+    </view>
+
+    <!-- 主线训练里程碑：累计 7 个有效训练日赠凝元丹 ×1（漏练保留进度；老会员自动可补领） -->
+    <view wx:if="{{milestones && !milestones.claimed}}" class="ms-row">
+      <view class="ms-l">
+        <view class="ms-t">训练里程碑 · {{milestones.trainDays}} / {{milestones.targetDays}} 个有效训练日</view>
+        <view class="ms-d">累计练满 {{milestones.targetDays}} 天赠凝元丹 ×1（服用 +{{milestones.pillXp}} 修为），漏练也保留进度</view>
+        <view class="ms-bar"><view class="ms-fill" style="width:{{milestones.trainPct}}%"></view></view>
+      </view>
+      <view wx:if="{{milestones.canClaim}}" class="ms-btn" bindtap="claimMilestone">{{msBusy ? '领取中…' : '领凝元丹'}}</view>
+      <view wx:else class="ms-tag">进行中</view>
+    </view>
+
+    <!-- 老会员秘境首通修为补领 -->
+    <view wx:if="{{milestones && milestones.unclaimedMijingFirst.length}}" class="ms-row">
+      <view class="ms-l">
+        <view class="ms-t">秘境首通修为补领</view>
+        <view class="ms-d">已击败 {{milestones.unclaimedMijingText}}，可补领一次性首通修为</view>
+      </view>
+      <view class="ms-btn gold" bindtap="claimMijingFirst">{{msBusy ? '补领中…' : '补领修为'}}</view>
+    </view>
+
+    <!-- 活动礼包（每账号每期一次，送凝元丹） -->
+    <view wx:for="{{milestones ? milestones.unclaimedGifts : []}}" wx:key="code" class="ms-row">
+      <view class="ms-l">
+        <view class="ms-t">活动礼包 · {{item.title}}</view>
+        <view class="ms-d">赠凝元丹 ×{{item.pills}}{{item.note ? ' · ' + item.note : ''}}（服丹时入账修为）</view>
+      </view>
+      <view class="ms-btn" data-code="{{item.code}}" bindtap="claimGift">{{msBusy ? '领取中…' : '领取'}}</view>
+    </view>
+
+    <!-- 顿悟机缘提示 -->
+    <view wx:if="{{enlighten && enlighten.ready}}" class="ms-enlighten">
+      ✦ 今日已完成有效训练，收取闭关所得时有 {{enlighten.chance}}% 概率触发顿悟机缘（额外 +{{enlighten.xp}} 修为{{enlighten.miss + 1 >= enlighten.pity ? ' · 本次保底必得！' : ' · 保底积淀 ' + enlighten.miss + '/' + (enlighten.pity - 1)}}）
+    </view>
+  </view>
+
   <view wx:if="{{idle.books && !noBody}}" class="panel guide">
     <view class="guide-head" bindtap="toggleMethods"><text>闭关心法</text><text class="guide-toggle">{{idle.rate}} 修为／小时 · {{methodsOpen ? '收起' : '倍率明细 ›'}}</text></view>
     <block wx:if="{{methodsOpen}}">
@@ -144,8 +192,9 @@
       <view class="guide-row"><text>挑战与竞赛</text>会员挑战判定后，双方各 +{{cultivationRules.challenge}}。参加竞赛并录入成绩，每场 +{{cultivationRules.competition}}。</view>
       <view class="guide-row"><text>同门点赞</text>给别人的有效打卡点赞，每个 +{{cultivationRules.likeGive}}，每天最多 {{cultivationRules.likeGiveCap}}。你的有效打卡收到他人点赞，每个 +{{cultivationRules.likeGet}}，每天最多 {{cultivationRules.likeGetCap}}。两项都按打卡发布的日期归账。</view>
       <view class="guide-row"><text>洞府闭关</text>离线也能积攒，回洞府点「收取」后入账。基础每小时 +{{cultivationRules.idleXpPerHour}}，每升一个大境界增加基础产速的 {{cultivationRules.idleRealmBonus}}%，最多攒 {{cultivationRules.idleCapHours}} 小时。阵修的护山大阵还有加成。</view>
-      <view class="guide-row"><text>剧情奇遇</text>出关游历时，部分奇遇选项会给修为。例如「顺着风声调息」+15，「递给他一壶水」+8。静修打卡能推进奇遇，本身不加修为。</view>
-      <view class="guide-note">秘境、斗法台、渡劫和木人桩对战本身不直接增加修为。已入账的奖励可在「修为明细」查看。</view>
+      <view class="guide-row"><text>剧情奇遇</text>出关游历时，部分奇遇选项会给修为。例如「松下调息，修为 +15」、「赠水挑夫结善缘，修为 +8」。静修打卡能推进奇遇，本身不加修为。</view>
+      <view class="guide-row"><text>一次性与阶段收益</text>首次击败各章秘境首领直接 +{{cultivationRules.mijingFirstXp || 120}} 修为（每章限一次）；累计完成 {{cultivationRules.milestoneTrainDays || 7}} 个有效训练日赠凝元丹 ×1（服用 +{{cultivationRules.pillXp || 100}} 修为）；训练日收取闭关时有 {{cultivationRules.enlightenChance || 20}}% 概率触发顿悟（+{{cultivationRules.enlightenXp || 40}} 修为，第 {{cultivationRules.enlightenPity || 5}} 次必得）。</view>
+      <view class="guide-note">以上一次性收益按面额直接入账，闭关心法与护山大阵倍率只作用于闭关产出。已入账的奖励可在「修为明细」查看。</view>
     </block>
   </view>
 
@@ -286,6 +335,21 @@
       <view wx:if="{{levelUp.first}}" class="lu-sub">你以往的训练、体测和打卡已折算为 {{levelUp.total}} 修为</view>
       <view wx:else class="lu-sub">{{levelUp.fromName}} → {{levelUp.toName}}</view>
       <view class="lu-btn" bindtap="closeLevelUp">{{levelUp.first ? '踏入宗门' : '继续修炼'}}</view>
+    </view>
+  </view>
+
+  <!-- 修为成长反馈弹窗（服凝元丹 / 首通补领 / 闭关顿悟） -->
+  <view wx:if="{{xpModal}}" class="lk-mask" catchtouchmove="noop" bindtap="closeXpModal">
+    <view class="lk-box xpm-box" catchtap="noop">
+      <view class="xpm-k">{{xpModal.badge || '修为精进'}}</view>
+      <view class="xpm-t">{{xpModal.reason}}　<text class="xpm-add">修为 +{{xpModal.gained}}</text></view>
+      <view class="xpm-num">{{xpModal.before.total}} / {{xpModal.before.target}} → <text class="xpm-after">{{xpModal.after.total}} / {{xpModal.after.target}}</text><text class="xpm-rl">{{xpModal.after.fullName}}</text></view>
+      <view class="xpm-bar"><view class="xpm-fill" style="width:{{xpModal.after.pct}}%"></view></view>
+      <view class="xpm-next {{xpModal.breakthroughReady ? 'ready' : ''}}">{{xpModal.nextText}}</view>
+      <view class="lk-btns">
+        <view wx:if="{{xpModal.breakthroughReady}}" class="lk-btn" bindtap="goTribFromModal">前往问天峰渡劫</view>
+        <view class="lk-btn {{xpModal.breakthroughReady ? 'ghost' : ''}}" bindtap="closeXpModal">{{xpModal.breakthroughReady ? '稍后再去' : '知道了'}}</view>
+      </view>
     </view>
   </view>
 

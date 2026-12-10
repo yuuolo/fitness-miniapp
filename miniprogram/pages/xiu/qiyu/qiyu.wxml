@@ -42,12 +42,19 @@
       <view wx:if="{{result.gains && result.gains.length}}" class="gains">
         <text wx:for="{{result.gains}}" wx:key="index" class="gain {{item.neg ? 'neg' : ''}}">{{item.t}}</text>
       </view>
+      <view wx:if="{{result.xpProgress}}" class="xp-prog {{result.xpProgress.breakthroughReady ? 'ready' : ''}}">
+        <view class="xp-p-h">{{result.xpProgress.reason}}　<text class="xp-p-add">修为 +{{result.xpProgress.gained}}</text></view>
+        <view class="xp-p-num">{{result.xpProgress.before.total}} / {{result.xpProgress.before.target}} → <text class="xp-p-after">{{result.xpProgress.after.total}} / {{result.xpProgress.after.target}}</text><text class="xp-p-rl">{{result.xpProgress.after.fullName}}</text></view>
+        <view class="xp-p-bar"><view class="xp-p-fill" style="width:{{result.xpProgress.after.pct}}%"></view></view>
+        <view class="xp-p-next">{{result.xpProgress.nextText}}</view>
+      </view>
       <view wx:if="{{result.ending}}" class="ending">结局 · {{result.ending.name}}</view>
       <view wx:elif="{{result.state === 'wait'}}" class="note">{{result.hint}}</view>
       <view class="acts">
+        <view wx:if="{{result.xpProgress && result.xpProgress.breakthroughReady}}" class="btn main" catchtap="goTrib">去问天峰渡劫</view>
         <view wx:if="{{result.cont}}" class="btn main" catchtap="goOn">继续</view>
         <view wx:if="{{result.hasItem}}" class="btn" catchtap="goBag">去储物袋</view>
-        <view class="btn {{result.cont ? '' : 'main'}}" catchtap="goMap">回地图</view>
+        <view class="btn {{result.cont || (result.xpProgress && result.xpProgress.breakthroughReady) ? '' : 'main'}}" catchtap="goMap">回地图</view>
       </view>
     </view>
 

@@ -135,5 +135,6 @@ Page({
     wx.navigateBack({ fail: () => wx.redirectTo({ url: '/pages/xiu/map/map' }) })
   },
 
-  goBag() { wx.navigateTo({ url: '/pages/bag/bag' }) }
+  goBag() { wx.navigateTo({ url: '/pages/bag/bag' }) },
+  goTrib() { wx.navigateTo({ url: '/pages/trib/trib' }) }
 })

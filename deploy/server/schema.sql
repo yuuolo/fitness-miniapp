@@ -703,3 +703,16 @@ create table if not exists test_account_snapshots (
   moved_in_by  text not null default '',
   note         text not null default ''
 );
+
+-- 2026-12 炼体宗一次性修为收益：凝元丹余额（xiu_claims.pills）、闭关顿悟保底计数、活动礼包表
+alter table xiu_claims add column if not exists pills int not null default 0;
+alter table xiu_state add column if not exists enlighten_miss int not null default 0;
+alter table xiu_state add column if not exists enlighten_last_date text not null default '';
+create table if not exists xiu_gifts (
+  code       text primary key,
+  title      text not null,
+  pills      int  not null default 1,
+  note       text not null default '',
+  active     boolean not null default true,
+  created_at bigint not null default 0
+);

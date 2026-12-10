@@ -373,6 +373,7 @@
     <div class="sub-tabs" id="xiuSubTabs">
       <button type="button" class="sub-tab on" data-xsub="combat">技能与战斗参数</button>
       <button type="button" class="sub-tab" data-xsub="rules">修炼与境界参数</button>
+      <button type="button" class="sub-tab" data-xsub="gifts">活动礼包（凝元丹）</button>
       <button type="button" class="sub-tab" data-xsub="catalog">线上玩法内容速览</button>
     </div>
 
@@ -407,6 +408,39 @@
         <button id="xiuDefaultBtn">填入默认值</button>
       </div>
       <div class="msg" id="xiuMsg"></div>
+    </div>
+
+    <div class="card hidden" id="xiuGiftsCard">
+      <h2>炼体宗 · 活动礼包 <span class="tag">每账号每期一次 · 赠凝元丹 · 服丹入账修为</span></h2>
+      <div class="hint" style="margin-bottom:12px">
+        节日或宗门纪念活动可发一期礼包，每个普通账号每期可领一次（测试账号不可领）。礼包只发凝元丹，修为统一在洞府服丹时入账，避免重复计算。
+      </div>
+      <div class="row">
+        <div class="field">
+          <label>礼包编码（每期唯一，如 spring_2026）</label>
+          <input id="xgCode" placeholder="例如：festival_2026" maxlength="32">
+        </div>
+        <div class="field">
+          <label>礼包名称</label>
+          <input id="xgTitle" placeholder="例如：宗门冬至丹礼" maxlength="30">
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label>赠送凝元丹数量（1–20 颗）</label>
+          <input id="xgPills" type="number" min="1" max="20" value="1">
+        </div>
+        <div class="field">
+          <label>说明（可选）</label>
+          <input id="xgNote" placeholder="例如：冬至共修，感谢同门相伴" maxlength="80">
+        </div>
+      </div>
+      <div class="actions" style="margin-bottom:12px">
+        <button class="primary" id="xgSaveBtn">发布 / 更新活动礼包</button>
+        <button id="xgReloadBtn">刷新</button>
+      </div>
+      <div class="msg" id="xgMsg"></div>
+      <div class="mx-wrap" id="xgList" style="margin-top:12px"></div>
     </div>
 
     <div class="card hidden" id="xiuCatalogCard">
@@ -1308,7 +1342,9 @@
     })
     $('xiuCombatCard').classList.toggle('hidden', sub !== 'combat')
     $('xiuCard').classList.toggle('hidden', sub !== 'rules')
+    $('xiuGiftsCard').classList.toggle('hidden', sub !== 'gifts')
     $('xiuCatalogCard').classList.toggle('hidden', sub !== 'catalog')
+    if (sub === 'gifts' && !xgLoaded) loadXiuGifts().catch(function () {})
   }
   Array.prototype.forEach.call($('xiuSubTabs').querySelectorAll('.sub-tab'), function (b) {
     b.addEventListener('click', function () { switchXiuSub(this.getAttribute('data-xsub')) })
@@ -1371,6 +1407,70 @@
         showMsg($('xiuCombatMsg'), '技能与战斗参数已保存，下一场战斗即生效', 'ok')
       })
       .catch(function (e) { showMsg($('xiuCombatMsg'), e.message, 'err') })
+      .finally(function () { btn.disabled = false })
+  })
+
+  // ---------- 炼体宗活动礼包（凝元丹） ----------
+  var xgLoaded = false
+  function renderXiuGifts(list) {
+    xgLoaded = true
+    if (!list || !list.length) {
+      $('xgList').innerHTML = '<div class="hint">暂无活动礼包</div>'
+      return
+    }
+    var head = '<tr><th>编码</th><th>名称</th><th>凝元丹</th><th>已领人数</th><th>状态</th><th>操作</th></tr>'
+    var body = list.map(function (g) {
+      return '<tr>' +
+        '<td><code>' + esc(g.code) + '</code></td>' +
+        '<td>' + esc(g.title) + (g.note ? '<div class="hint" style="margin:0">' + esc(g.note) + '</div>' : '') + '</td>' +
+        '<td>×' + esc(g.pills) + '</td>' +
+        '<td>' + esc(g.claimedCount) + '</td>' +
+        '<td><span class="badge ' + (g.active ? 'on' : 'off') + '">' + (g.active ? '进行中' : '已下架') + '</span></td>' +
+        '<td><button type="button" class="mini" data-xg-toggle="' + esc(g.code) + '" data-xg-active="' + (g.active ? '0' : '1') + '">' + (g.active ? '下架' : '重新开启') + '</button></td>' +
+      '</tr>'
+    }).join('')
+    $('xgList').innerHTML = '<table class="mx"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>'
+  }
+  function loadXiuGifts() {
+    return api('/api/admin/xiu-gifts').then(function (d) { renderXiuGifts((d && d.list) || []) })
+  }
+  $('xgSaveBtn').addEventListener('click', function () {
+    var btn = this
+    var body = {
+      code: $('xgCode').value.trim(),
+      title: $('xgTitle').value.trim(),
+      pills: Number($('xgPills').value),
+      note: $('xgNote').value.trim()
+    }
+    btn.disabled = true
+    hideMsg($('xgMsg'))
+    api('/api/admin/xiu-gifts', { method: 'POST', body: body })
+      .then(function (d) {
+        renderXiuGifts((d && d.list) || [])
+        $('xgCode').value = ''; $('xgTitle').value = ''; $('xgNote').value = ''
+        showMsg($('xgMsg'), '活动礼包已发布，普通会员可在洞府领取凝元丹', 'ok')
+      })
+      .catch(function (e) { showMsg($('xgMsg'), e.message, 'err') })
+      .finally(function () { btn.disabled = false })
+  })
+  $('xgReloadBtn').addEventListener('click', function () {
+    hideMsg($('xgMsg'))
+    loadXiuGifts().then(function () { showMsg($('xgMsg'), '已刷新', 'ok') })
+      .catch(function (e) { showMsg($('xgMsg'), e.message, 'err') })
+  })
+  $('xgList').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-xg-toggle]')
+    if (!btn) return
+    var code = btn.getAttribute('data-xg-toggle')
+    var active = btn.getAttribute('data-xg-active') === '1'
+    btn.disabled = true
+    hideMsg($('xgMsg'))
+    api('/api/admin/xiu-gifts/toggle', { method: 'POST', body: { code: code, active: active } })
+      .then(function (d) {
+        renderXiuGifts((d && d.list) || [])
+        showMsg($('xgMsg'), active ? '礼包已开启' : '礼包已下架', 'ok')
+      })
+      .catch(function (err) { showMsg($('xgMsg'), err.message, 'err') })
       .finally(function () { btn.disabled = false })
   })
 

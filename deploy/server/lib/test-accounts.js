@@ -46,7 +46,8 @@ const SNAP_TABLES = [
       'idle_from', 'idle_method', 'idle_books', 'idle_saved',
       'realm_cap', 'cap_at', 'trib_fails', 'talisman', 'last_fail_at',
       'loadout', 'legacy_done', 'karma', 'rep',
-      'injured_since', 'injured_by', 'heal_ready', 'school', 'schools'
+      'injured_since', 'injured_by', 'heal_ready', 'school', 'schools',
+      'enlighten_miss', 'enlighten_last_date'
     ],
     jsonCols: new Set(['idle_books', 'idle_saved', 'loadout', 'rep', 'schools'])
   },
@@ -57,7 +58,7 @@ const SNAP_TABLES = [
   },
   {
     name: 'xiu_claims',
-    cols: ['id', 'openid', 'kind', 'xp', 'stones', 'herbs', 'scrolls', 'note', 'ref', 'created_at'],
+    cols: ['id', 'openid', 'kind', 'xp', 'stones', 'herbs', 'scrolls', 'pills', 'note', 'ref', 'created_at'],
     jsonCols: new Set()
   },
   {

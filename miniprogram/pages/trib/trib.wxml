@@ -135,7 +135,7 @@
       <view wx:if="{{info.elemHint}}" class="elem">{{info.elemHint}}<text class="link" catchtap="goSpells">调整携带的法术 ›</text></view>
       <view class="tips">
         <view>· 今日次数：{{info.left}} / {{info.attempts.total}}（每天免费 1 次，当天打过卡再送 1 次）</view>
-        <view>· 通关得灵石、灵草；首次通关、首次三星各送一卷法术残卷</view>
+        <view>· 首次击败本章首领直接加修为；通关得灵石、灵草，首通与首次三星各送法术残卷</view>
         <view>· 心魔掉的灵石记得去捡，馋鬼会抢</view>
       </view>
       <view class="go {{info.ready ? '' : 'off'}}" catchtap="tapStart">{{stage === 'loading' ? '秘境开启中…' : (info.ready ? '进入秘境' : (info.unlocked ? '今日次数已用完' : info.unlockName + '解锁'))}}</view>
@@ -182,7 +182,14 @@
         <view wx:if="{{result.ending}}">· 结局：{{result.ending.name}}</view>
         <view wx:if="{{result.note}}">· {{result.note}}</view>
       </view>
-      <view class="go" catchtap="goHome">回到奇遇</view>
+      <view wx:if="{{result.xpProgress}}" class="xp-prog {{result.xpProgress.breakthroughReady ? 'ready' : ''}}">
+        <view class="xp-p-h">{{result.xpProgress.reason}}　<text class="xp-p-add">修为 +{{result.xpProgress.gained}}</text></view>
+        <view class="xp-p-num">{{result.xpProgress.before.total}} / {{result.xpProgress.before.target}} → <text class="xp-p-after">{{result.xpProgress.after.total}} / {{result.xpProgress.after.target}}</text><text class="xp-p-rl">{{result.xpProgress.after.fullName}}</text></view>
+        <view class="xp-p-bar"><view class="xp-p-fill" style="width:{{result.xpProgress.after.pct}}%"></view></view>
+        <view class="xp-p-next">{{result.xpProgress.nextText}}</view>
+      </view>
+      <view wx:if="{{result.xpProgress && result.xpProgress.breakthroughReady}}" class="go" catchtap="goTribFromResult">前往问天峰渡劫</view>
+      <view class="go {{result.xpProgress && result.xpProgress.breakthroughReady ? 'ghost' : ''}}" catchtap="goHome">回到奇遇</view>
     </view>
     <view wx:elif="{{result.duel}}" class="card {{result.win ? 'win' : ''}}">
       <view class="c-k">斗法 · {{result.oppName}}</view>
@@ -209,12 +216,19 @@
         </view>
         <view class="link-row" catchtap="goBag">去储物袋穿上 ›</view>
       </view>
+      <view wx:if="{{result.xpProgress}}" class="xp-prog {{result.xpProgress.breakthroughReady ? 'ready' : ''}}">
+        <view class="xp-p-h">{{result.xpProgress.reason}}　<text class="xp-p-add">修为 +{{result.xpProgress.gained}}</text></view>
+        <view class="xp-p-num">{{result.xpProgress.before.total}} / {{result.xpProgress.before.target}} → <text class="xp-p-after">{{result.xpProgress.after.total}} / {{result.xpProgress.after.target}}</text><text class="xp-p-rl">{{result.xpProgress.after.fullName}}</text></view>
+        <view class="xp-p-bar"><view class="xp-p-fill" style="width:{{result.xpProgress.after.pct}}%"></view></view>
+        <view class="xp-p-next">{{result.xpProgress.nextText}}</view>
+      </view>
       <view class="tips">
         <view>· 灵石 +{{result.rewards.stones}}<text wx:if="{{result.doubled}}">（心魔考验通过，翻倍）</text>　灵草 +{{result.rewards.herbs}}</view>
         <view wx:if="{{result.rewards.scrolls}}">· 法术残卷 +{{result.rewards.scrolls}}（{{result.firstClear ? '首次通关' : ''}}{{result.firstClear && result.firstThree ? '、' : ''}}{{result.firstThree ? '首次三星' : ''}}），可在法术页代替灵石升一级</view>
         <view wx:if="{{result.note}}">· {{result.note}}</view>
       </view>
-      <view class="go" catchtap="goHome">返回</view>
+      <view wx:if="{{result.xpProgress && result.xpProgress.breakthroughReady}}" class="go" catchtap="goTribFromResult">前往问天峰渡劫</view>
+      <view class="go {{result.xpProgress && result.xpProgress.breakthroughReady ? 'ghost' : ''}}" catchtap="goHome">返回</view>
       <view class="go ghost" catchtap="goAgain">再来一次</view>
     </view>
     <view wx:else class="card {{result.win ? 'win' : ''}}">

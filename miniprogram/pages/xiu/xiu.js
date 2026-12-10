@@ -126,8 +126,12 @@ Page({
     lk: null,           // 换形象面板：{ figure, hair, cards: [...], hairs: [...] }
     // 第二步：洞府闭关 / 灵石灵草 / 破境机缘
     idle: null,
-    wallet: { stones: 0, herbs: 0 },
+    wallet: { stones: 0, herbs: 0, pills: 0 },
     chances: null,
+    milestones: null,
+    enlighten: null,
+    msBusy: false,
+    xpModal: null,
     claiming: false,
     gainFx: '',
     trib: null,
@@ -344,9 +348,14 @@ Page({
       this.ui('gain')
       const parts = []
       if (r.xp) parts.push('修为 +' + r.xp)
+      if (r.enlighten && r.enlighten.triggered) parts.push('顿悟 +' + r.enlighten.xp)
       if (r.stones) parts.push('灵石 +' + r.stones)
       if (r.herbs) parts.push('灵草 +' + r.herbs)
-      this.setData({ claiming: false, gainFx: parts.join('  '), wallet: r.wallet || this.data.wallet })
+      const up = { claiming: false, gainFx: parts.join('  '), wallet: r.wallet || this.data.wallet }
+      if (r.enlighten && r.enlighten.triggered && r.xpProgress) {
+        up.xpModal = Object.assign({ badge: r.enlighten.pity ? '顿悟机缘 · 保底触发' : '顿悟机缘' }, r.xpProgress)
+      }
+      this.setData(up)
       setTimeout(() => this.setData({ gainFx: '' }), 2200)
       this.load()
     }, err => {
@@ -422,8 +431,13 @@ Page({
         look: r.look || null,
         idle: r.idle || null,
         showIdleHint: entryVisit === this.visit ? !!entryHint : this.data.showIdleHint,
-        wallet: r.wallet || { stones: 0, herbs: 0 },
+        wallet: r.wallet || { stones: 0, herbs: 0, pills: 0 },
         chances: r.chances || null,
+        milestones: r.milestones ? Object.assign({}, r.milestones, {
+          trainPct: Math.min(100, Math.round((r.milestones.trainDays || 0) * 100 / Math.max(1, r.milestones.targetDays || 7))),
+          unclaimedMijingText: (r.milestones.unclaimedMijingFirst || []).map(x => x.bossName + '(+' + x.xp + ')').join('、')
+        }) : null,
+        enlighten: r.enlighten || null,
         trib: r.trib || null,
         canPractice: !!r.canPractice,
         canDummy: !!r.canDummy,
@@ -632,6 +646,77 @@ Page({
           this.load()
         })
       }
+    })
+  },
+
+  closeXpModal() {
+    this.ui('ui_tap')
+    this.setData({ xpModal: null })
+  },
+  goTribFromModal() {
+    this.ui('ui_tap')
+    this.setData({ xpModal: null })
+    wx.navigateTo({ url: '/pages/trib/trib' })
+  },
+  claimMilestone() {
+    if (this.data.msBusy) return
+    this.ui('ui_tap')
+    this.setData({ msBusy: true })
+    api.call('xiuMilestoneClaim', {}, { silent: true }).then(r => {
+      this.ui('gain')
+      this.setData({ msBusy: false, wallet: r.wallet || this.data.wallet })
+      wx.showToast({ title: r.testAccount ? (r.note || '测试账号不发放') : '获赠凝元丹 ×1，服丹可 +' + (r.pillXp || 100) + ' 修为', icon: 'none', duration: 2600 })
+      this.load()
+    }, err => {
+      this.setData({ msBusy: false })
+      wx.showToast({ title: err.message || '领取失败', icon: 'none' })
+    })
+  },
+  usePill() {
+    if (this.data.msBusy) return
+    this.ui('ui_tap')
+    this.setData({ msBusy: true })
+    api.call('xiuPillUse', {}, { silent: true }).then(r => {
+      this.ui('gain')
+      const up = { msBusy: false, wallet: r.wallet || this.data.wallet }
+      if (r.xpProgress) up.xpModal = Object.assign({ badge: '服丹炼化' }, r.xpProgress)
+      this.setData(up)
+      if (r.testAccount) wx.showToast({ title: r.note || '测试账号不入修为', icon: 'none' })
+      this.load()
+    }, err => {
+      this.setData({ msBusy: false })
+      wx.showToast({ title: err.message || '服丹失败', icon: 'none' })
+    })
+  },
+  claimMijingFirst() {
+    if (this.data.msBusy) return
+    this.ui('ui_tap')
+    this.setData({ msBusy: true })
+    api.call('xiuMijingFirstClaim', {}, { silent: true }).then(r => {
+      this.ui('gain')
+      const up = { msBusy: false }
+      if (r.xpProgress) up.xpModal = Object.assign({ badge: '秘境首通补领' }, r.xpProgress)
+      this.setData(up)
+      if (r.testAccount) wx.showToast({ title: r.note || '测试账号不补领', icon: 'none' })
+      this.load()
+    }, err => {
+      this.setData({ msBusy: false })
+      wx.showToast({ title: err.message || '补领失败', icon: 'none' })
+    })
+  },
+  claimGift(e) {
+    const code = e.currentTarget.dataset.code
+    if (!code || this.data.msBusy) return
+    this.ui('ui_tap')
+    this.setData({ msBusy: true })
+    api.call('xiuGiftClaim', { code }, { silent: true }).then(r => {
+      this.ui('gain')
+      this.setData({ msBusy: false, wallet: r.wallet || this.data.wallet })
+      wx.showToast({ title: r.testAccount ? (r.note || '测试账号不参与礼包') : '已领取凝元丹 ×' + (r.pills || 1) + '，服丹即可入账修为', icon: 'none', duration: 2600 })
+      this.load()
+    }, err => {
+      this.setData({ msBusy: false })
+      wx.showToast({ title: err.message || '领取失败', icon: 'none' })
     })
   },
 

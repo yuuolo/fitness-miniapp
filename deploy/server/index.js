@@ -220,6 +220,10 @@ const ACTION_FEATURE = {
   xiuFigure: 'xiuxian',
   xiuIdleClaim: 'xiuxian',
   xiuMethodChange: 'xiuxian',
+  xiuMilestoneClaim: 'xiuxian',
+  xiuPillUse: 'xiuxian',
+  xiuMijingFirstClaim: 'xiuxian',
+  xiuGiftClaim: 'xiuxian',
   xiuTribStart: 'xiuxian',
   xiuTribFinish: 'xiuxian',
   xiuDummyStart: 'xiuxian',
@@ -650,6 +654,42 @@ app.post('/api/admin/xiu-combat', requireAdmin, async (req, res) => {
     if (e instanceof BizError) return res.json({ code: 400, msg: e.message })
     console.error('admin xiu-combat save failed', e)
     res.json({ code: 500, msg: '保存技能与战斗参数失败' })
+  }
+})
+
+// ---------- 炼体宗活动礼包（每账号每期一次，送凝元丹；修为统一在服丹时入账） ----------
+app.get('/api/admin/xiu-gifts', requireAdmin, async (req, res) => {
+  try {
+    const xiu = require('./lib/xiu').internal
+    res.json({ code: 0, data: { list: await xiu.giftsList() } })
+  } catch (e) {
+    console.error('admin xiu-gifts read failed', e)
+    res.json({ code: 500, msg: '读取活动礼包失败' })
+  }
+})
+
+app.post('/api/admin/xiu-gifts', requireAdmin, async (req, res) => {
+  try {
+    const xiu = require('./lib/xiu').internal
+    const list = await xiu.giftSave(req.body || {})
+    res.json({ code: 0, data: { list }, msg: '活动礼包已保存，普通会员可在洞府领取凝元丹' })
+  } catch (e) {
+    if (e instanceof BizError) return res.json({ code: 400, msg: e.message })
+    console.error('admin xiu-gifts save failed', e)
+    res.json({ code: 500, msg: '保存活动礼包失败' })
+  }
+})
+
+app.post('/api/admin/xiu-gifts/toggle', requireAdmin, async (req, res) => {
+  try {
+    const xiu = require('./lib/xiu').internal
+    const body = req.body || {}
+    const list = await xiu.giftToggle(body.code, body.active)
+    res.json({ code: 0, data: { list }, msg: body.active ? '礼包已开启' : '礼包已下架' })
+  } catch (e) {
+    if (e instanceof BizError) return res.json({ code: 400, msg: e.message })
+    console.error('admin xiu-gifts toggle failed', e)
+    res.json({ code: 500, msg: '更新礼包状态失败' })
   }
 })
 

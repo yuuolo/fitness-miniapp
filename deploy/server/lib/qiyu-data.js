@@ -142,14 +142,14 @@ const CHAINS = {
           {
             label: '潜入寒潭',
             req: { week: 3 },
-            eff: { xp: 80, karma: 5, rep: { wanjian: 10 }, npc: { rel: 30, mark: 'master' }, item: { slot: 'weapon', q: 2, name: '秋水剑' } },
+            eff: { xp: 80, xpReason: '寒潭取剑拜师沈青崖', karma: 5, rep: { wanjian: 10 }, npc: { rel: 30, mark: 'master' }, item: { slot: 'weapon', q: 2, name: '秋水剑' } },
             text: ['这一周练下来气血正旺，你一口气潜到潭底，摸到了那半截剑。', '两截断剑在你手里合拢，发出一声清越的长鸣。', '沈青崖接过剑看了很久，又把它递回给你：「它认你了。你可愿意，叫我一声师父？」', '他传你一卷《青莲剑歌》。（剑修开放后可以直接修习）'],
             go: { end: 'master' }
           },
           {
             label: '凭筋骨硬抗寒气，潜下去',
             req: { grade: 2 },
-            eff: { xp: 80, karma: 5, rep: { wanjian: 10 }, npc: { rel: 30, mark: 'master' }, item: { slot: 'weapon', q: 2, name: '秋水剑' } },
+            eff: { xp: 80, xpReason: '寒潭取剑拜师沈青崖', karma: 5, rep: { wanjian: 10 }, npc: { rel: 30, mark: 'master' }, item: { slot: 'weapon', q: 2, name: '秋水剑' } },
             text: ['寒气刺骨，你咬牙凭一身筋骨扛了下来，摸到了潭底的半截剑。', '两截断剑在你手里合拢，发出一声清越的长鸣。', '沈青崖接过剑看了很久，又把它递回给你：「它认你了。你可愿意，叫我一声师父？」', '他传你一卷《青莲剑歌》。（剑修开放后可以直接修习）'],
             go: { end: 'master' }
           },
@@ -814,7 +814,7 @@ const ONCE = {
     title: '石阶上的挑夫', region: 'wentian', pool: 'travel',
     lines: ['问天峰的石阶上，一个挑夫歇在半道，担子压得他直不起腰。'],
     choices: [
-      { label: '递给他一壶水', eff: { karma: 2, xp: 8 }, text: ['他咕咚咕咚喝完，抹抹嘴：「小仙长心善，必有好报。」'], go: { end: 'ok' } },
+      { label: '递给他一壶水', eff: { karma: 2, xp: 8, xpReason: '赠水挑夫结善缘' }, text: ['他咕咚咕咚喝完，抹抹嘴：「小仙长心善，必有好报。」'], go: { end: 'ok' } },
       { label: '陪他歇一会儿，听他说说山下的事', eff: { karma: 1, stones: 10 }, text: ['他说坊市最近灵草涨价了，又从怀里摸出几块碎灵石硬塞给你：「谢你陪我说话。」'], go: { end: 'ok' } },
       { label: '绕过去', text: ['你侧身让过，继续往上走。'], go: { end: 'ok' } }
     ]
@@ -823,8 +823,8 @@ const ONCE = {
     title: '松下听风', region: 'shanmen', pool: 'calm',
     lines: ['你在山门后的老松下坐定。风过松针，沙沙如潮，心里那些杂念一层层沉了下去。'],
     choices: [
-      { label: '顺着风声调息', eff: { xp: 15 }, text: ['一呼一吸，渐渐和松涛合在一处。再睁眼时，周身轻了几分。'], go: { end: 'ok' } },
-      { label: '把这些日子的修行理一理', eff: { xp: 12, karma: 1 }, text: ['你想起几处练得太急的地方，暗暗记下：下回慢些，稳些。'], go: { end: 'ok' } },
+      { label: '顺着风声调息', eff: { xp: 15, xpReason: '松下调息' }, text: ['一呼一吸，渐渐和松涛合在一处。再睁眼时，周身轻了几分。'], go: { end: 'ok' } },
+      { label: '把这些日子的修行理一理', eff: { xp: 12, xpReason: '松下理气', karma: 1 }, text: ['你想起几处练得太急的地方，暗暗记下：下回慢些，稳些。'], go: { end: 'ok' } },
       { label: '靠着树干打个盹', eff: { stones: 8 }, text: ['松风太舒服，你睡着了。醒来时一只松鼠蹲在你膝上，留下几块亮晶晶的碎灵石就跑了。'], go: { end: 'ok' } }
     ]
   },

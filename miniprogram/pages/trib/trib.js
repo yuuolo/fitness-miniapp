@@ -745,7 +745,7 @@ Page({
     const name = (this.ticket.opp && this.ticket.opp.name) || '分身'
     if (this.QIYU) {
       this.finishCall('xiuQiyuFightFinish', { key: this.qkey, win: !!res.win, ms: res.ms }).then(
-        r => this.waitResultDelay(startedAt).then(() => this.revealResult({ qiyu: true, win: !!r.win, oppName: name, note: r.note || '', lines: (r.result && r.result.lines) || [], gains: (r.result && r.result.gains) || [], ending: r.ending || null, hpPct: res.hpPct, oppHpPct: res.oppHpPct })),
+        r => this.waitResultDelay(startedAt).then(() => this.revealResult({ qiyu: true, win: !!r.win, oppName: name, note: r.note || '', lines: (r.result && r.result.lines) || [], gains: (r.result && r.result.gains) || [], xpProgress: (r.result && r.result.xpProgress) || null, ending: r.ending || null, hpPct: res.hpPct, oppHpPct: res.oppHpPct })),
         err => this.waitResultDelay(startedAt).then(() => this.revealResult({ qiyu: true, win: false, oppName: name, note: err.message || '结算失败', lines: [], gains: [] }))
       )
       return
@@ -917,6 +917,10 @@ Page({
   // 秘境：再来一次（重新进本页）
   goBag() {
     wx.redirectTo({ url: '/pages/bag/bag' })
+  },
+
+  goTribFromResult() {
+    wx.redirectTo({ url: '/pages/trib/trib' })
   },
 
   goAgain() {

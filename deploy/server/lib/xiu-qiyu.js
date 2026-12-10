@@ -295,16 +295,23 @@ async function applyEff(c, ctx, eff, cost, npcId, note, ref) {
   if (herbs < 0) herbs = -Math.min(-herbs, w.herbs)
   const xp = Math.max(0, Number(e.xp) || 0)
   const scrolls = Math.max(0, Number(e.scrolls) || 0)
-  if (xp || stones || herbs || scrolls) {
+  const pills = Math.max(0, Number(e.pills) || 0)
+  const xpReason = String(e.xpReason || note || '').trim()
+  if (xp || stones || herbs || scrolls || pills) {
     await c.query(
-      `insert into xiu_claims (id, openid, kind, xp, stones, herbs, scrolls, note, ref, created_at)
-       values ($1, $2, 'qiyu', $3, $4, $5, $6, $7, $8, $9)`,
-      [newId(), me._id, xp, stones, herbs, scrolls, note, ref, ctx.now])
+      `insert into xiu_claims (id, openid, kind, xp, stones, herbs, scrolls, pills, note, ref, created_at)
+       values ($1, $2, 'qiyu', $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [newId(), me._id, xp, stones, herbs, scrolls, pills, xpReason || note, ref, ctx.now])
   }
-  if (xp) gains.push('修为 +' + xp)
+  if (xp) {
+    ctx._xpGained = (ctx._xpGained || 0) + xp
+    ctx._xpReason = xpReason || note
+    gains.push((xpReason ? xpReason + '，' : '') + '修为 +' + xp)
+  }
   if (stones) gains.push('灵石 ' + (stones > 0 ? '+' : '') + stones)
   if (herbs) gains.push('灵草 ' + (herbs > 0 ? '+' : '') + herbs)
   if (scrolls) gains.push('法术残卷 +' + scrolls)
+  if (pills) gains.push('凝元丹 +' + pills)
   // 善恶、势力声望
   const dk = Number(e.karma) || 0
   const rep = e.rep || {}
@@ -481,7 +488,9 @@ async function xiuQiyuChoose({ me, data }) {
   const why = missing(ch.req, ctx, npcId)
   if (why) fail(why)
   const title = e.title + ' · ' + S.title
-  return tx(async c => {
+  const beforeTotal = Number(ctx.st && ctx.st.total) || 0
+  const realmCap = ctx.st ? ctx.st.realm_cap : -1
+  const out = await tx(async c => {
     // 同一条链同时只能有一个请求在结算
     await c.query("select pg_advisory_xact_lock(hashtext('xiu_qiyu:' || $1))", [me._id])
     const used = (await c.query('select count(*)::int as n from xiu_event_log where openid = $1 and date = $2 and not cont', [me._id, ctx.today])).rows[0].n
@@ -507,13 +516,20 @@ async function xiuQiyuChoose({ me, data }) {
         [me._id, key, sceneId, ctx.today, JSON.stringify(fight), now])
       return { fight: true, key, foe: Q.FOES[ch.fight.foe].name, left: Math.max(0, dailyOf(ctx) - used - (e.cont ? 0 : 1)) }
     }
-    const gains = await applyEff(c, ctx, ch.eff, ch.cost, npcId, title, 'qiyu:' + logId)
+    const reasonLabel = (ch.eff && ch.eff.xpReason) || (key.indexOf('once:') === 0 ? S.title : title)
+    const gains = await applyEff(c, ctx, ch.eff, ch.cost, npcId, reasonLabel, 'qiyu:' + logId)
     // 伤愈出关的奇遇只有一次
     if (key === 'once:' + HEAL_ONCE) await c.query('update xiu_state set heal_ready = false where openid = $1', [me._id])
     const result = { lines: ch.text || [], gains, choice: ch.label }
     const next = await advance(c, ctx, key, ch.go, result)
     return Object.assign({ key, result }, next, { karma: ctx.karma, title: titleOf(ctx.karma), left: Math.max(0, dailyOf(ctx) - used - (e.cont ? 0 : 1)) })
   })
+  if (!out.fight && ctx._xpGained > 0 && !me.isTest) {
+    await X.syncMembers([me._id], now)
+    const [afterSt, rules] = await Promise.all([X.stateOf(me._id), X.rulesGet()])
+    out.result.xpProgress = X.xpProgressOf(beforeTotal, afterSt.total, realmCap, rules.thresholds, ctx._xpGained, ctx._xpReason)
+  }
+  return out
 }
 
 async function xiuQiyuFightStart({ me, data }) {
@@ -533,8 +549,10 @@ async function xiuQiyuFightFinish({ me, data }) {
   const key = keyOf((data && data.key) || (data && data.id))
   const ms = Math.max(0, Math.min(36e5, Math.round(Number(data && data.ms) || 0)))
   const st0 = await X.stateOf(me._id)
+  const beforeTotal = Number(st0 && st0.total) || 0
+  const realmCap = st0 ? st0.realm_cap : -1
   const ctx = await ctxOf(me, now, { st: st0, realm: 0 })
-  return tx(async c => {
+  const out = await tx(async c => {
     const row = (await c.query('select * from xiu_event_runs where openid = $1 and chain = $2 for update', [me._id, key])).rows[0]
     if (!row || row.status !== 'fight') fail('这一仗已经结算过了')
     const f = row.fight || {}
@@ -549,11 +567,18 @@ async function xiuQiyuFightFinish({ me, data }) {
     const br = win ? ch.fight.win : ch.fight.lose
     const npcId = S.npc || ''
     ctx.runs[key] = row
-    const gains = await applyEff(c, ctx, br.eff, null, npcId, Q.CHAINS[key].title + ' · ' + S.title + (win ? ' 胜' : ' 负'), 'qiyu:fight:' + key + ':' + now)
+    const reasonLabel = (br.eff && br.eff.xpReason) || (Q.CHAINS[key].title + ' · ' + S.title + (win ? ' 胜' : ' 负'))
+    const gains = await applyEff(c, ctx, br.eff, null, npcId, reasonLabel, 'qiyu:fight:' + key + ':' + now)
     const result = { lines: br.text || [], gains, choice: ch.label, win }
     const next = await advance(c, ctx, key, br.go, result)
     return Object.assign({ key, win, note, result, foe: (Q.FOES[f.foe] || {}).name || '' }, next, { karma: ctx.karma, title: titleOf(ctx.karma) })
   })
+  if (ctx._xpGained > 0 && !me.isTest) {
+    await X.syncMembers([me._id], now)
+    const [afterSt, rules] = await Promise.all([X.stateOf(me._id), X.rulesGet()])
+    out.result.xpProgress = X.xpProgressOf(beforeTotal, afterSt.total, realmCap, rules.thresholds, ctx._xpGained, ctx._xpReason)
+  }
+  return out
 }
 
 // ---------- 不锻炼也算数：静修打卡、养伤、打气 ----------

@@ -54,6 +54,10 @@ const SOURCE_NAMES = {
   like_give: '给同门点赞',
   like_get: '打卡被点赞',
   idle: '洞府闭关',
+  mijing_first: '秘境首通',
+  pill: '服用凝元丹',
+  enlighten: '顿悟机缘',
+  side_quest: '支线终章',
   qiyu: '奇遇'
 }
 
@@ -90,6 +94,13 @@ const DEFAULT_RULES = {
   duelPerCheckin: 1,     // 当天打过卡再加几次
   duelWin: 20,           // 挑战胜利灵石（越阶 ×2）
   duelDefend: 5,         // 分身守住一次给主人的灵石（每天最多 5 次）
+  // 一次性与阶段修为收益（按面额直接入账，不受闭关心法与护山大阵倍率影响）
+  mijingFirstXp: 120,    // 秘境每章首领首次击败直接加修为
+  milestoneTrainDays: 7, // 主线里程碑：累计有效训练日满 N 天赠凝元丹 ×1
+  pillXp: 100,           // 凝元丹单颗服用修为
+  enlightenXp: 40,       // 训练日收取闭关触发顿悟机缘额外修为
+  enlightenChance: 20,   // 顿悟机缘触发概率（%）
+  enlightenPity: 5,      // 连续未触发保底次数（第 N 次必得）
   // 进入各大境界所需累计修为（淬体 … 飞升），每个境界内平均分成初 / 中 / 后三层
   thresholds: [0, 300, 3000, 10000, 20000, 40000, 70000, 110000, 160000]
 }
@@ -125,7 +136,13 @@ const RULE_FIELDS = [
   ['duelFree', '斗法台：每天免费次数', 0, 50],
   ['duelPerCheckin', '斗法台：当天打过卡再加次数', 0, 20],
   ['duelWin', '斗法台：挑战胜利灵石', 0, 1000],
-  ['duelDefend', '斗法台：分身守住给主人灵石', 0, 1000]
+  ['duelDefend', '斗法台：分身守住给主人灵石', 0, 1000],
+  ['mijingFirstXp', '首通：秘境每章首领首通修为', 0, 2000],
+  ['milestoneTrainDays', '里程碑：累计有效训练日赠凝元丹', 1, 60],
+  ['pillXp', '丹药：凝元丹单颗服用修为', 10, 2000],
+  ['enlightenXp', '顿悟：训练日闭关顿悟额外修为', 0, 1000],
+  ['enlightenChance', '顿悟：单次触发概率 %', 0, 100],
+  ['enlightenPity', '顿悟：保底必出次数（第 N 次）', 1, 20]
 ]
 
 // 秘境章节（第二步先做前两章）。怪物 / 首领的战斗行为在 arena.js（mode = 'mijing'）里
@@ -429,7 +446,9 @@ const RULE_GROUPS = [
   { name: '秘境', hint: '每天的挑战次数；首通与星级奖励在章节配置里',
     keys: ['mijingFree', 'mijingPerCheckin'] },
   { name: '斗法台', hint: '异步挑战同门分身；胜利与守擂都给灵石',
-    keys: ['duelFree', 'duelPerCheckin', 'duelWin', 'duelDefend'] }
+    keys: ['duelFree', 'duelPerCheckin', 'duelWin', 'duelDefend'] },
+  { name: '一次性与阶段修为收益', hint: '秘境首通、训练里程碑凝元丹与训练日闭关顿悟；均按面额直接入账，不受闭关心法和护山大阵倍率影响',
+    keys: ['mijingFirstXp', 'milestoneTrainDays', 'pillXp', 'enlightenXp', 'enlightenChance', 'enlightenPity'] }
 ]
 
 function rulesDescribe() {
@@ -523,6 +542,45 @@ function realmCapped(total, capRaw, thresholds) {
     nextName: REALMS[cap + 1] + LAYERS[0],
     trib: TRIBS[cap + 1] ? { tier: cap + 1, name: TRIBS[cap + 1].name } : null
   })
+}
+
+// 一次性/阶段修为变化快照：用于结算页/洞府直接呈现「获得多少修为、境界进度从多少涨到多少、是否达到渡劫门槛」
+function xpProgressOf(beforeTotal, afterTotal, capRaw, thresholds, gained, reason) {
+  const t = thresholds || DEFAULT_RULES.thresholds
+  const snap = (xp) => {
+    const r = realmCapped(xp, capRaw, t)
+    const target = r.blocked
+      ? (t[r.cap + 1] || r.total)
+      : (r.realm + 1 < t.length ? t[r.realm + 1] : r.total)
+    const pct = target > 0 ? Math.min(100, Math.round(r.total * 100 / target)) : 100
+    return {
+      total: r.total,
+      target,
+      pct,
+      realm: r.realm,
+      level: r.level,
+      fullName: r.fullName,
+      nextName: r.nextName || '',
+      need: r.need || 0,
+      blocked: !!r.blocked,
+      tribName: r.trib ? r.trib.name : ''
+    }
+  }
+  const before = snap(beforeTotal)
+  const after = snap(afterTotal)
+  const nextText = after.blocked
+    ? '修为已圆满，可前往问天峰'
+    : (after.need > 0 ? '距' + after.nextName + '还差 ' + after.need + ' 修为' : '已飞升，功德圆满')
+  return {
+    gained: Math.max(0, Math.round(Number(gained) || 0)),
+    reason: String(reason || ''),
+    before,
+    after,
+    breakthroughReady: after.blocked,
+    justReady: !before.blocked && after.blocked,
+    realmUp: after.level > before.level,
+    nextText
+  }
 }
 
 function levelName(level) {
@@ -949,10 +1007,67 @@ function idleView(idleFrom, realm, rules, now, bonus = 0, st = {}) {
 async function walletOf(openid) {
   const r = (await query(
     `select coalesce(sum(stones), 0)::int as stones, coalesce(sum(herbs), 0)::int as herbs,
-            coalesce(sum(scrolls), 0)::int as scrolls from xiu_claims where openid = $1`,
+            coalesce(sum(scrolls), 0)::int as scrolls, coalesce(sum(pills), 0)::int as pills
+       from xiu_claims where openid = $1`,
     [openid]
   )).rows[0]
-  return { stones: r ? r.stones : 0, herbs: r ? r.herbs : 0, scrolls: r ? r.scrolls : 0 }
+  return { stones: r ? r.stones : 0, herbs: r ? r.herbs : 0, scrolls: r ? r.scrolls : 0, pills: r ? r.pills : 0 }
+}
+
+const TRAIN_DAY_SOURCES = ['checkin', 'strength', 'activity']
+
+// 累计有效训练日（打卡 / 力量 / 运动，按日去重；漏练一天也保留历史累计进度）
+async function trainDaysOf(openid) {
+  const r = (await query(
+    `select count(distinct date)::int as n from xiu_ledger where openid = $1 and source = any($2::text[])`,
+    [openid, TRAIN_DAY_SOURCES]
+  )).rows[0]
+  return r ? r.n : 0
+}
+
+async function hasTrainedOn(openid, dateStr) {
+  const r = (await query(
+    `select 1 from xiu_ledger where openid = $1 and source = any($2::text[]) and date = $3 limit 1`,
+    [openid, TRAIN_DAY_SOURCES, dateStr]
+  )).rows
+  return r.length > 0
+}
+
+// 洞府一次性收益概览：7日训练里程碑 + 老会员秘境首通补领 + 活跃活动礼包
+async function milestonesOf(openid, rules, isTestMember) {
+  const targetDays = rules.milestoneTrainDays || 7
+  const pillXp = rules.pillXp || 100
+  const firstXp = rules.mijingFirstXp || 0
+  const [trainDays, claims, cleared, gifts] = await Promise.all([
+    trainDaysOf(openid),
+    query(
+      `select ref from xiu_claims where openid = $1 and (ref like 'milestone:%' or ref like 'mijing_first:%' or ref like 'gift:%')`,
+      [openid]
+    ),
+    query(`select distinct chapter from xiu_mijing where openid = $1 and status = 'win' order by chapter asc`, [openid]),
+    query(`select code, title, pills, note from xiu_gifts where active = true order by created_at desc limit 20`)
+  ])
+  const refs = new Set(claims.rows.map(r => r.ref))
+  const trainClaimed = refs.has('milestone:train7:' + openid)
+  const unclaimedMijingFirst = firstXp > 0
+    ? cleared.rows
+      .map(r => Number(r.chapter))
+      .filter(ch => MIJING[ch] && !refs.has('mijing_first:' + openid + ':' + ch))
+      .map(ch => ({ chapter: ch, name: MIJING[ch].name, bossName: MIJING[ch].bossName, xp: firstXp }))
+    : []
+  const unclaimedGifts = gifts.rows
+    .filter(g => !refs.has('gift:' + openid + ':' + g.code))
+    .map(g => ({ code: g.code, title: g.title, pills: Number(g.pills) || 1, note: g.note || '' }))
+  return {
+    trainDays,
+    targetDays,
+    pillXp,
+    reached: trainDays >= targetDays,
+    claimed: trainClaimed,
+    canClaim: !isTestMember && trainDays >= targetDays && !trainClaimed,
+    unclaimedMijingFirst: isTestMember ? [] : unclaimedMijingFirst,
+    unclaimedGifts: isTestMember ? [] : unclaimedGifts
+  }
 }
 
 // 第一次打开修炼页时开始闭关计时（之前的离线时间不补，避免一上来就白送 12 小时）
@@ -977,8 +1092,12 @@ async function xiuIdleClaim({ me }) {
   await syncMembers([me._id], now)
   await ensureIdleStart(me._id, now)
   const rules = await rulesGet()
+  const today = cnDate(now)
+  const trainedToday = await hasTrainedOn(me._id, today)
   const got = await tx(async c => {
     const st = (await c.query('select * from xiu_state where openid = $1 for update', [me._id])).rows[0]
+    const beforeTotal = Number(st.total) || 0
+    const realmCap = st.realm_cap
     const realm = realmCapped(st.total, st.realm_cap, rules.thresholds).realm
     const claimAt = Math.max(Date.now(), st.idle_from, st.idle_saved.at || 0)
     const v = idleView(st.idle_from, realm, rules, claimAt, idleBonusOf(st, realm), st)
@@ -989,11 +1108,222 @@ async function xiuIdleClaim({ me }) {
        values ($1, $2, 'idle', $3, $4, $5, $6, $7, $8)`,
       [newId(), me._id, v.xp, v.stones, v.herbs, note, 'idle:' + me._id + ':' + st.idle_from, now]
     )
-    await c.query("update xiu_state set idle_from = $2, idle_saved = '{}' where openid = $1", [me._id, claimAt])
-    return v
+    // 顿悟机缘：完成当日首次有效训练后，收取闭关时自动判定（每天最多判 1 次；20% 概率 +40 修为，连续 4 天未触发第 5 次必得）
+    let enlighten = null
+    let nextMiss = Number(st.enlighten_miss) || 0
+    let nextLastDate = st.enlighten_last_date || ''
+    if (trainedToday && nextLastDate !== today && rules.enlightenXp > 0) {
+      const pityNeed = Math.max(1, Number(rules.enlightenPity) || 5)
+      const pityHit = (nextMiss + 1) >= pityNeed
+      const chance = Math.max(0, Math.min(100, Number(rules.enlightenChance) || 0))
+      const triggered = pityHit || (Math.random() * 100 < chance)
+      nextLastDate = today
+      nextMiss = triggered ? 0 : (nextMiss + 1)
+      if (triggered) {
+        const eNote = pityHit ? '久练积淀，闭关顿悟' : '今日勤修有感，闭关顿悟'
+        const ins = await c.query(
+          `insert into xiu_claims (id, openid, kind, xp, stones, herbs, note, ref, created_at)
+           values ($1, $2, 'enlighten', $3, 0, 0, $4, $5, $6) on conflict do nothing returning id`,
+          [newId(), me._id, rules.enlightenXp, eNote, 'enlighten:' + me._id + ':' + today, now]
+        )
+        if (ins.rowCount) {
+          enlighten = { triggered: true, xp: rules.enlightenXp, pity: pityHit, reason: eNote }
+        }
+      } else {
+        enlighten = { triggered: false, xp: 0, miss: nextMiss, pityNeed }
+      }
+    }
+    await c.query(
+      "update xiu_state set idle_from = $2, idle_saved = '{}', enlighten_miss = $3, enlighten_last_date = $4 where openid = $1",
+      [me._id, claimAt, nextMiss, nextLastDate]
+    )
+    return Object.assign({}, v, { beforeTotal, realmCap, enlighten })
   })
   await syncMembers([me._id])
-  return { xp: got.xp, stones: got.stones, herbs: got.herbs, hours: got.hours, wallet: await walletOf(me._id) }
+  const afterSt = await stateOf(me._id)
+  const xpProgress = got.enlighten && got.enlighten.triggered
+    ? xpProgressOf(got.beforeTotal, afterSt.total, got.realmCap, rules.thresholds, got.xp + got.enlighten.xp, got.enlighten.reason + '（含闭关所得）')
+    : null
+  return {
+    xp: got.xp, stones: got.stones, herbs: got.herbs, hours: got.hours,
+    enlighten: got.enlighten,
+    xpProgress,
+    wallet: await walletOf(me._id)
+  }
+}
+
+// 主线训练里程碑：累计完成 N 个有效训练日，宗门赠凝元丹 ×1（老会员自动可补领；修为在服丹时入账）
+async function xiuMilestoneClaim({ me }) {
+  need(me, 'member')
+  await needBody(me)
+  const now = Date.now()
+  if (me.isTest) {
+    return { testAccount: true, pills: 0, note: '测试账号不发放里程碑奖励', wallet: await walletOf(me._id) }
+  }
+  await syncMembers([me._id], now)
+  const rules = await rulesGet()
+  const target = rules.milestoneTrainDays || 7
+  const days = await trainDaysOf(me._id)
+  if (days < target) fail('还差 ' + (target - days) + ' 个有效训练日才能领取凝元丹（当前 ' + days + ' / ' + target + ' 天）')
+  const ref = 'milestone:train7:' + me._id
+  await tx(async c => {
+    const ins = await c.query(
+      `insert into xiu_claims (id, openid, kind, xp, stones, herbs, pills, note, ref, created_at)
+       values ($1, $2, 'milestone', 0, 0, 0, 1, $3, $4, $5) on conflict do nothing returning id`,
+      [newId(), me._id, '累计完成 ' + target + ' 个有效训练日，宗门赠凝元丹', ref, now]
+    )
+    if (!ins.rowCount) fail('这份训练里程碑奖励已经领过了')
+  })
+  return {
+    pills: 1,
+    pillXp: rules.pillXp || 100,
+    trainDays: days,
+    targetDays: target,
+    wallet: await walletOf(me._id)
+  }
+}
+
+// 服用凝元丹：修为按面额直接入账（+pillXp），不受闭关心法与护山大阵倍率影响
+async function xiuPillUse({ me }) {
+  need(me, 'member')
+  await needBody(me)
+  const now = Date.now()
+  if (me.isTest) {
+    return { testAccount: true, xp: 0, note: '测试账号服丹不入真实修为', wallet: await walletOf(me._id) }
+  }
+  await syncMembers([me._id], now)
+  const rules = await rulesGet()
+  const pillXp = rules.pillXp || 100
+  const meta = await tx(async c => {
+    await c.query('insert into xiu_state (openid) values ($1) on conflict (openid) do nothing', [me._id])
+    const st = (await c.query('select total, realm_cap from xiu_state where openid = $1 for update', [me._id])).rows[0]
+    const bal = (await c.query('select coalesce(sum(pills), 0)::int as pills from xiu_claims where openid = $1', [me._id])).rows[0]
+    if (bal.pills < 1) fail('没有凝元丹了：累计完成 ' + (rules.milestoneTrainDays || 7) + ' 个有效训练日可获赠')
+    await c.query(
+      `insert into xiu_claims (id, openid, kind, xp, pills, note, ref, created_at)
+       values ($1, $2, 'pill', $3, -1, '服用凝元丹', '', $4)`,
+      [newId(), me._id, pillXp, now]
+    )
+    return { beforeTotal: Number(st.total) || 0, realmCap: st.realm_cap }
+  })
+  await syncMembers([me._id], now)
+  const afterSt = await stateOf(me._id)
+  return {
+    xp: pillXp,
+    wallet: await walletOf(me._id),
+    xpProgress: xpProgressOf(meta.beforeTotal, afterSt.total, meta.realmCap, rules.thresholds, pillXp, '服用凝元丹')
+  }
+}
+
+// 秘境首通修为补领（已有首通记录的老会员可一键补领一次，每章首领限一次）
+async function xiuMijingFirstClaim({ me, data }) {
+  need(me, 'member')
+  await needBody(me)
+  const now = Date.now()
+  if (me.isTest) {
+    return { testAccount: true, xp: 0, claimed: [], note: '测试账号不参与补领' }
+  }
+  await syncMembers([me._id], now)
+  const rules = await rulesGet()
+  const firstXp = rules.mijingFirstXp || 0
+  if (!(firstXp > 0)) fail('当前未开启秘境首通修为奖励')
+  const wantChapter = data && data.chapter ? Math.floor(Number(data.chapter)) : 0
+  const res = await tx(async c => {
+    await c.query('insert into xiu_state (openid) values ($1) on conflict (openid) do nothing', [me._id])
+    const st = (await c.query('select total, realm_cap from xiu_state where openid = $1 for update', [me._id])).rows[0]
+    const cleared = (await c.query(
+      `select distinct chapter from xiu_mijing where openid = $1 and status = 'win' order by chapter asc`,
+      [me._id]
+    )).rows.map(r => Number(r.chapter)).filter(ch => MIJING[ch] && (!wantChapter || ch === wantChapter))
+    const claimed = []
+    let totalXp = 0
+    for (const ch of cleared) {
+      const ref = 'mijing_first:' + me._id + ':' + ch
+      const ins = await c.query(
+        `insert into xiu_claims (id, openid, kind, xp, note, ref, created_at)
+         values ($1, $2, 'mijing_first', $3, $4, $5, $6) on conflict do nothing returning id`,
+        [newId(), me._id, firstXp, '首次击败' + MIJING[ch].bossName + '（首通补领）', ref, now]
+      )
+      if (ins.rowCount) {
+        claimed.push({ chapter: ch, name: MIJING[ch].name, bossName: MIJING[ch].bossName, xp: firstXp })
+        totalXp += firstXp
+      }
+    }
+    if (!claimed.length) fail('没有可补领的秘境首通修为')
+    return { beforeTotal: Number(st.total) || 0, realmCap: st.realm_cap, claimed, totalXp }
+  })
+  await syncMembers([me._id], now)
+  const afterSt = await stateOf(me._id)
+  const reason = res.claimed.length === 1
+    ? '首次击败' + res.claimed[0].bossName
+    : '秘境首通补领（' + res.claimed.map(x => x.bossName).join('、') + '）'
+  return {
+    xp: res.totalXp,
+    claimed: res.claimed,
+    xpProgress: xpProgressOf(res.beforeTotal, afterSt.total, res.realmCap, rules.thresholds, res.totalXp, reason)
+  }
+}
+
+// 活动礼包领取：每个账号每期一次，赠送凝元丹（修为统一在服丹时入账）
+async function xiuGiftClaim({ me, data }) {
+  need(me, 'member')
+  await needBody(me)
+  const now = Date.now()
+  if (me.isTest) return { testAccount: true, pills: 0, note: '测试账号不参与活动礼包', wallet: await walletOf(me._id) }
+  const code = String((data && data.code) || '').trim()
+  if (!code) fail('请选择活动礼包')
+  const gift = (await query('select * from xiu_gifts where code = $1 and active = true', [code])).rows[0]
+  if (!gift) fail('该活动礼包已结束或不存在')
+  const pills = Math.max(1, Number(gift.pills) || 1)
+  const ref = 'gift:' + me._id + ':' + gift.code
+  await tx(async c => {
+    const ins = await c.query(
+      `insert into xiu_claims (id, openid, kind, xp, pills, note, ref, created_at)
+       values ($1, $2, 'gift', 0, $3, $4, $5, $6) on conflict do nothing returning id`,
+      [newId(), me._id, pills, '活动礼包：' + gift.title + '（赠凝元丹 ×' + pills + '）', ref, now]
+    )
+    if (!ins.rowCount) fail('本期活动礼包已经领过了')
+  })
+  return { code: gift.code, title: gift.title, pills, wallet: await walletOf(me._id) }
+}
+
+// 管理页活动礼包管理
+async function giftsList() {
+  const rows = (await query(
+    `select g.*,
+            (select count(*)::int from xiu_claims c where c.kind = 'gift' and c.ref like 'gift:%:' || g.code) as claimed_count
+       from xiu_gifts g order by g.created_at desc limit 50`
+  )).rows
+  return rows.map(r => ({
+    code: r.code, title: r.title, pills: Number(r.pills) || 1,
+    note: r.note || '', active: !!r.active,
+    claimedCount: Number(r.claimed_count) || 0, createdAt: Number(r.created_at) || 0
+  }))
+}
+
+async function giftSave(input) {
+  const src = input && typeof input === 'object' ? input : {}
+  const code = String(src.code || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32)
+  const title = String(src.title || '').trim().slice(0, 30)
+  const pills = Math.round(Number(src.pills) || 1)
+  const note = String(src.note || '').trim().slice(0, 80)
+  if (!code) fail('礼包编码只能包含字母、数字、下划线或短横线')
+  if (!title) fail('请填写礼包名称')
+  if (pills < 1 || pills > 20) fail('凝元丹数量须在 1~20 之间')
+  await query(
+    `insert into xiu_gifts (code, title, pills, note, active, created_at)
+     values ($1, $2, $3, $4, true, $5)
+     on conflict (code) do update set title = excluded.title, pills = excluded.pills, note = excluded.note, active = true`,
+    [code, title, pills, note, Date.now()]
+  )
+  return giftsList()
+}
+
+async function giftToggle(code, active) {
+  const c = String(code || '').trim()
+  if (!c) fail('缺少礼包编码')
+  await query('update xiu_gifts set active = $2 where code = $1', [c, !!active])
+  return giftsList()
 }
 
 async function xiuMethodChange({ me, data = {} }) {
@@ -1746,13 +2076,14 @@ function starsOf(win, ms, hpPct) {
 async function xiuMijingFinish({ me, data }) {
   need(me, 'member')
   const now = Date.now()
+  const rules = await rulesGet()
   const id = String((data && data.id) || '')
   const ms = Math.max(0, Math.min(36e5, Math.round(Number(data && data.ms) || 0)))
   const hpPct = Math.max(0, Math.min(100, Math.round(Number(data && data.hpPct) || 0)))
   const floor = Math.max(0, Math.min(5, Math.round(Number(data && data.floor) || 0)))
   const loot = Math.max(0, Math.min(30, Math.round(Number(data && data.loot) || 0)))   // 场上捡的灵石，封顶 30
   const doubled = !!(data && data.doubled)
-  return tx(async c => {
+  const out = await tx(async c => {
     const row = (await c.query('select * from xiu_mijing where id = $1 and openid = $2 for update', [id, me._id])).rows[0]
     if (!row) fail('找不到这次秘境')
     if (row.status !== 'started') fail('这次秘境已经结算过了')
@@ -1770,13 +2101,17 @@ async function xiuMijingFinish({ me, data }) {
       )
       return {
         win, note: note || '测试账号不计收益与记录', stars, firstClear: false, firstThree: false,
-        rewards: { stones: 0, herbs: 0, scrolls: 0 },
+        rewards: { stones: 0, herbs: 0, scrolls: 0, xp: 0 },
         drops: [],
         story: [],
         name: MIJING[n].name,
+        bossName: MIJING[n].bossName,
         testAccount: true
       }
     }
+    const st = (await c.query('select total, realm_cap from xiu_state where openid = $1 for update', [me._id])).rows[0]
+    const beforeTotal = st ? Number(st.total) || 0 : 0
+    const realmCap = st ? st.realm_cap : -1
     const before = (await c.query(
       `select coalesce(max(stars), 0)::int as stars, count(*) filter (where status = 'win')::int as wins
          from xiu_mijing where openid = $1 and chapter = $2 and id <> $3`, [me._id, n, id])).rows[0]
@@ -1785,6 +2120,7 @@ async function xiuMijingFinish({ me, data }) {
     let stones = 0
     let herbs = 0
     let scrolls = 0
+    let firstXp = 0
     const drops = []
     if (win) drops.push(await grantItem(c, me._id, rollItem(null, rollQuality(n, stars)), 'mijing', now))
     // 奇遇「古修遗府」：必出一件法宝（到了第 3 层以后就算数，没通关也给）
@@ -1794,6 +2130,16 @@ async function xiuMijingFinish({ me, data }) {
       herbs = 2
       if (firstClear) scrolls++
       if (firstThree) scrolls++
+      // 首次击败本章首领：按面额直接 +mijingFirstXp 修为（每章限一次，与 ref 强去重）
+      if ((rules.mijingFirstXp || 0) > 0) {
+        const fRef = 'mijing_first:' + me._id + ':' + n
+        const ins = await c.query(
+          `insert into xiu_claims (id, openid, kind, xp, note, ref, created_at)
+           values ($1, $2, 'mijing_first', $3, $4, $5, $6) on conflict do nothing returning id`,
+          [newId(), me._id, rules.mijingFirstXp, '首次击败' + MIJING[n].bossName, fRef, now]
+        )
+        if (ins.rowCount) firstXp = rules.mijingFirstXp
+      }
     } else {
       stones = 5 * floor + Math.floor(loot / 2)   // 没打完也有一点辛苦费
     }
@@ -1810,12 +2156,25 @@ async function xiuMijingFinish({ me, data }) {
     }
     return {
       win, note, stars, firstClear, firstThree,
-      rewards: { stones, herbs, scrolls },
+      rewards: { stones, herbs, scrolls, xp: firstXp },
       drops,
       story: firstClear ? MIJING[n].clear : [],
-      name: MIJING[n].name
+      name: MIJING[n].name,
+      bossName: MIJING[n].bossName,
+      _beforeTotal: beforeTotal,
+      _realmCap: realmCap,
+      _firstXp: firstXp
     }
   })
+  if (out._firstXp > 0) {
+    await syncMembers([me._id], now)
+    const afterSt = await stateOf(me._id)
+    out.xpProgress = xpProgressOf(out._beforeTotal, afterSt.total, out._realmCap, rules.thresholds, out._firstXp, '首次击败' + out.bossName)
+  }
+  delete out._beforeTotal
+  delete out._realmCap
+  delete out._firstXp
+  return out
 }
 
 // ---------- 储物袋 ----------
@@ -2255,6 +2614,17 @@ async function xiuMe({ me, data }) {
     out.karma = qy.karma
     out.karmaTitle = qy.title
     out.tasksUnclaimed = await require('./xiu-task').internal.unclaimedCount(me, now)
+    out.milestones = await milestonesOf(me._id, rules, !!me.isTest)
+    const trainedToday = await hasTrainedOn(me._id, today)
+    out.enlighten = {
+      trainedToday,
+      checkedToday: (st.enlighten_last_date || '') === today,
+      ready: !me.isTest && trainedToday && (st.enlighten_last_date || '') !== today && (rules.enlightenXp || 0) > 0,
+      miss: Number(st.enlighten_miss) || 0,
+      pity: rules.enlightenPity || 5,
+      chance: rules.enlightenChance || 20,
+      xp: rules.enlightenXp || 40
+    }
   }
   return out
 }
@@ -2423,6 +2793,7 @@ async function xiuVoid({ me, data }) {
 
 module.exports = {
   xiuMe, xiuSeen, xiuLedger, xiuBoard, xiuVoid, xiuFigure, xiuIdleClaim, xiuMethodChange, xiuTribStart, xiuTribFinish, xiuDummyStart,
+  xiuMilestoneClaim, xiuPillUse, xiuMijingFirstClaim, xiuGiftClaim,
   xiuSpells, xiuSpellEquip, xiuSpellUpgrade,
   xiuMijing, xiuMijingStart, xiuMijingFinish, xiuMap,
   xiuDuel, xiuDuelStart, xiuDuelFinish, xiuDaohao,
@@ -2430,7 +2801,7 @@ module.exports = {
   // 内部工具：放在对象里，index.js 只注册函数，不会把它们暴露成 action
   internal: {
     REALMS, LAYERS, MAX_LEVEL, DEFAULT_RULES, DEFAULT_COMBAT, SOURCE_NAMES, saveIdleSegment,
-    rulesGet, rulesSet, rulesDescribe, normalizeRules, combatGet, combatSet, combatDescribe, checkinValue, checkinNote, realmOf, levelName, mondayOf,
+    rulesGet, rulesSet, rulesDescribe, normalizeRules, combatGet, combatSet, combatDescribe, checkinValue, checkinNote, realmOf, levelName, mondayOf, xpProgressOf, trainDaysOf, milestonesOf, giftsList, giftSave, giftToggle,
     SCHOOLS, SCHOOL_REALM, SCHOOL_JOIN, SCHOOL_SWITCH, BENMING_CRIT, schoolOf, zhenMaxOf, idleBonusOf, jianMarks,
     computeEntries, syncMembers, bodyStatsOf, bodyLatest, needBody, stateOf, artOf, lookOf, figureOf, grantItem, itemView, ART_VERSION, BODY_STD, MAP_REGIONS, MAP_ART, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
   }

@@ -35,6 +35,17 @@ page { background: #15110d; }
 .gains { display: flex; flex-wrap: wrap; gap: 14rpx; margin: 10rpx 0 20rpx; }
 .gain { padding: 6rpx 16rpx; border-radius: 8rpx; background: rgba(95, 211, 192, 0.14); color: #5fd3c0; font-size: 23rpx; }
 .gain.neg { background: rgba(229, 83, 61, 0.14); color: #ff8a73; }
+.xp-prog { margin: 14rpx 0 18rpx; padding: 18rpx 20rpx; border-radius: 12rpx; background: rgba(201, 163, 90, 0.12); border: 2rpx solid rgba(201, 163, 90, 0.45); }
+.xp-prog.ready { border-color: #f2c14e; }
+.xp-p-h { font-size: 26rpx; font-weight: bold; color: #f4ead8; }
+.xp-p-add { color: #f2c14e; }
+.xp-p-num { margin-top: 8rpx; font-size: 23rpx; color: #b5a58c; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6rpx; }
+.xp-p-after { color: #5fd3c0; font-weight: bold; }
+.xp-p-rl { margin-left: auto; color: #f2c14e; font-size: 22rpx; }
+.xp-p-bar { margin-top: 8rpx; height: 10rpx; border-radius: 10rpx; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.xp-p-fill { height: 100%; border-radius: 10rpx; background: linear-gradient(90deg, #5fd3c0, #f2c14e); }
+.xp-p-next { margin-top: 8rpx; font-size: 23rpx; color: #5fd3c0; }
+.xp-prog.ready .xp-p-next { color: #f2c14e; font-weight: bold; }
 .ending { margin: 12rpx 0 8rpx; font-size: 34rpx; font-weight: bold; color: #ffcc66; letter-spacing: 6rpx; }
 .note { margin: 12rpx 0; font-size: 25rpx; color: #b5a58c; line-height: 1.6; }
 .acts { display: flex; gap: 20rpx; margin-top: 28rpx; }
