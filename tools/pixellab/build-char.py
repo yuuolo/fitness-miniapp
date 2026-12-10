@@ -49,7 +49,7 @@ import numpy as np
 from PIL import Image
 
 DIRS = ['south', 'south-east', 'east', 'north-east', 'north']
-ATTACKS = ('jab', 'cross', 'upper', 'cast', 'slash', 'stab', 'rising')
+ATTACKS = ('jab', 'cross', 'upper', 'cast', 'release', 'slash', 'stab', 'rising')
 # 不出招时持剑的角度（度，屏幕坐标 y 向下，0 = 朝右）：剑尖朝上、略朝前，跑起来不会拖在地上
 CARRY = {'south': -32, 'south-east': -38, 'east': -48, 'north-east': -58, 'north': -72}
 

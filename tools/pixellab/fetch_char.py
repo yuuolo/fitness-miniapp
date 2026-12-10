@@ -20,7 +20,7 @@ NAMES = {
     'surprise-uppercut': 'upper', 'fireball': 'cast', 'taking-punch': 'hurt', 'falling-back-death': 'die',
     'breathing-idle': 'breathe',
     # skeleton-v3 自定义动作直接用游戏动作名命名
-    'cast': 'cast', 'die': 'die', 'slash': 'slash', 'stab': 'stab', 'rising': 'rising',
+    'cast': 'cast', 'charge': 'charge', 'release': 'release', 'die': 'die', 'slash': 'slash', 'stab': 'stab', 'rising': 'rising',
     # 女修长裙：跑 / 直拳 / 上勾拳的模板会把裙子画成裤腿，改用 skeleton-v3 自定义（同名覆盖模板）
     'run': 'run', 'cross': 'cross', 'upper': 'upper',
     # 洞府打坐（只做了朝南）

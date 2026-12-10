@@ -45,11 +45,13 @@ function silhouette (img, mk, color) {
 }
 
 // 动作缺图时的替补（素材还没做齐时不至于不动）
-const FALLBACK = { upper: 'cross', cross: 'jab', jab: 'idle', cast: 'jab', hurt: 'idle', die: 'hurt', run: 'idle', breathe: 'idle', slash: 'cross', stab: 'jab', rising: 'upper' }
+const FALLBACK = { upper: 'cross', cross: 'jab', jab: 'idle', cast: 'jab', charge: 'breathe', release: 'cast', hurt: 'idle', die: 'hurt', run: 'idle', breathe: 'idle', slash: 'cross', stab: 'jab', rising: 'upper' }
 // 默认播放速度（帧 / 秒）和是否循环
 const ANIM = {
   idle: { fps: 8, loop: true },
   breathe: { fps: 6, loop: true },
+  charge: { fps: 8, loop: true },
+  release: { fps: 14 },
   run: { fps: 12, loop: true },
   jab: { fps: 14 },
   cross: { fps: 14 },

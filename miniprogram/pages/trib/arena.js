@@ -1161,9 +1161,10 @@ function createArena (opt) {
         const tg = nearestEnemy(420 * S)
         if (tg) P.dir = dirOf(tg.x - P.x, tg.y - P.y)
       }
-      const castDur = chargeT >= 2 ? 0.42 : 0.36
+      const castDur = chargeT >= 2 ? 0.44 : 0.36
+      const castAnim = chargeT > 0 ? 'release' : 'cast'
       P.act = { kind: 'cast', t: 0, dur: castDur }
-      if (P.rig) P.rig.play('cast', { dur: castDur, restart: true })
+      if (P.rig) P.rig.play(castAnim, { dur: castDur, restart: true })
       FX.push({ k: 'sigil', x: P.x, y: P.y, c: ELEM_COLOR[SPELL_DEF[k].elem] || '#9ff0ff', t: 0, life: 0.5 })
     }
     pushHud(true)
@@ -2141,8 +2142,8 @@ function createArena (opt) {
     if (!R) return
     R.dir = P.dir
     if (phase === 'lose') R.play('die', { loop: false })
-    // 蓄力时双手握拳放两侧（breathe 站姿聚气）
-    else if (P.chg && !P.act) R.play('breathe', { rate: P.chg.t >= 2 ? 7 : 5 })
+    // 蓄力时播放 PixelLab 专属蓄力聚气动画（charge，满 2 秒后节奏稍快）
+    else if (P.chg && !P.act) R.play('charge', { rate: P.chg.t >= 2 ? 10 : 7 })
     else if (!P.act || P.act.kind === 'hurt' && R.done) {
       const v = Math.hypot(P.vx, P.vy)
       if (P.dash || v > 12 * S) R.play('run', { rate: 12 * Math.max(0.7, Math.min(1.4, v / (P.spd || 1))) })
@@ -5138,22 +5139,12 @@ function createArena (opt) {
     drawChargeAura(true)
     if (P.rig) {
       // 纸娃娃：受击时闪一下白（不再整个人隐身闪烁）
-      // 被击退时以脚底为轴往后仰，先快后慢回正；蓄力时以脚底为轴下蹲扎马步（重心压低、双腿开立微宽）
+      // 被击退时以脚底为轴往后仰，先快后慢回正（去掉压扁缩放，由 PixelLab charge 序列帧表现蓄力姿势）
       const L = P.lean
       const lean = L ? L.dir * L.amp * Math.sin(Math.min(1, L.t / L.dur) * Math.PI) * Math.pow(1 - Math.min(1, L.t / L.dur), 0.5) : 0
-      const chg = P.chg
-      const stance = chg ? Math.min(1, chg.t / 0.18) : 0
-      const jitterX = chg && chg.t >= 2 ? (Math.sin(total * 46) * (chg.t >= 3 ? 1.1 : 0.55) * S) : 0
-      const needTx = !!(lean || stance)
-      if (needTx) {
-        ctx.save()
-        ctx.translate(P.x + jitterX, P.y + 2 * S)
-        if (lean) ctx.rotate(lean)
-        if (stance) ctx.scale(1 + 0.13 * stance, 1 - 0.14 * stance)
-        ctx.translate(-P.x, -(P.y + 2 * S))
-      }
+      if (lean) { ctx.save(); ctx.translate(P.x, P.y + 2 * S); ctx.rotate(lean); ctx.translate(-P.x, -(P.y + 2 * S)) }
       P.rig.draw(ctx, P.x, P.y + 2 * S, rigK(RIGS.player), { white: P.hurtFlash > 0.12 ? 0.6 : (blink ? 0.25 : 0), noWeapon: flyNow(), weaponShadow: swordShadow(P.act && P.act.light), weaponLight: P.act && P.act.light && !swordShadow(P.act.light) ? P.act.light : null })
-      if (needTx) ctx.restore()
+      if (lean) ctx.restore()
     } else if (!blink && !drawImg(IMG.player, P.x - w / 2, P.y - h + bob, w, h, P.face < 0)) {
       ellipse(P.x, P.y - h * 0.5, w * 0.35, h * 0.45, '#d9c7a3', '#2a1c08', 2)
     }
