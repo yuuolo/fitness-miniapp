@@ -13,7 +13,7 @@ const PX = 750 / 288
 // 换形象预览小图的缓存版本（public/xiu/char/preview 换图时 +1）
 const PREVIEW_V = 1
 // 动态洞府（tools/scene/dongfu_layers.py 拆的层）和打坐小人（tools/pixellab/build-seat.py）的缓存版本
-const DF_V = 3
+const DF_V = 4
 const SEAT_V = 15
 // 打坐小人：放大 2 倍，悬在洞口前的石径上方（美术像素坐标；再往下会被底部按钮挡住）
 const SEAT_SCALE = 2
