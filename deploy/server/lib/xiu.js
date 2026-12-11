@@ -31,6 +31,53 @@ const { combatGet, combatSet, combatDescribe, DEFAULT_COMBAT } = require('./xiu-
 const testAccounts = require('./test-accounts')
 
 const RULES_KEY = 'xiu_rules'
+const SPONSOR_KEY = 'xiu_sponsor'
+const DEFAULT_SPONSOR = {
+  enabled: false,
+  title: '宗门香火 · 随喜添油',
+  desc: '炼体宗服务器与像素美术由馆内自费维护，全凭自愿随喜，不换取任何游戏属性或道具。',
+  qrUrl: '',
+  updatedAt: 0
+}
+let sponsorCache = { at: 0, value: null }
+
+function normalizeSponsor(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {}
+  const qr = String(r.qrUrl || '').trim()
+  const safeQr = (qr && (/^https?:\/\//.test(qr) || qr.startsWith('/uploads/') || qr.startsWith('/files/') || qr.startsWith('/xiu/'))) ? qr.slice(0, 500) : ''
+  return {
+    enabled: !!r.enabled,
+    title: String(r.title || DEFAULT_SPONSOR.title).trim().slice(0, 24) || DEFAULT_SPONSOR.title,
+    desc: String(r.desc || DEFAULT_SPONSOR.desc).trim().slice(0, 160) || DEFAULT_SPONSOR.desc,
+    qrUrl: safeQr,
+    updatedAt: Number(r.updatedAt) || 0
+  }
+}
+
+async function sponsorGet() {
+  if (sponsorCache.value && Date.now() - sponsorCache.at < CACHE_MS) return sponsorCache.value
+  const value = normalizeSponsor(await configGet(SPONSOR_KEY))
+  sponsorCache = { at: Date.now(), value }
+  return value
+}
+
+async function sponsorSet(input) {
+  const cur = await sponsorGet()
+  const src = input && typeof input === 'object' ? input : {}
+  const next = normalizeSponsor({
+    enabled: src.enabled !== undefined ? !!src.enabled : cur.enabled,
+    title: src.title !== undefined ? src.title : cur.title,
+    desc: src.desc !== undefined ? src.desc : cur.desc,
+    qrUrl: src.qrUrl !== undefined ? src.qrUrl : cur.qrUrl,
+    updatedAt: Date.now()
+  })
+  await query(
+    'insert into config (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value',
+    [SPONSOR_KEY, JSON.stringify(next)]
+  )
+  sponsorCache = { at: Date.now(), value: next }
+  return next
+}
 const CACHE_MS = 5000
 const ALL_SYNC_MS = 60e3        // 整店同步最短间隔（周榜 / 境界墙用）
 const LEDGER_PAGE = 30
@@ -898,6 +945,8 @@ async function computeEntries(openids, rules) {
   }
   for (const c of claims.rows) {
     push(c.openid, c.kind, c.id, c.xp, cnDate(Number(c.created_at) || Date.now()), c.id, c.note)
+    const sp = await sponsorGet()
+    out.sponsor = (sp.enabled && sp.qrUrl) ? { title: sp.title, desc: sp.desc, qrUrl: sp.qrUrl } : null
   }
   return out
 }
@@ -2780,6 +2829,8 @@ async function xiuMe({ me, data }) {
       chance: rules.enlightenChance || 20,
       xp: rules.enlightenXp || 40
     }
+    const sp = await sponsorGet()
+    out.sponsor = (sp.enabled && sp.qrUrl) ? { title: sp.title, desc: sp.desc, qrUrl: sp.qrUrl } : null
   }
   return out
 }
@@ -2956,7 +3007,7 @@ module.exports = {
   // 内部工具：放在对象里，index.js 只注册函数，不会把它们暴露成 action
   internal: {
     REALMS, LAYERS, MAX_LEVEL, DEFAULT_RULES, DEFAULT_COMBAT, SOURCE_NAMES, saveIdleSegment,
-    rulesGet, rulesSet, rulesDescribe, normalizeRules, combatGet, combatSet, combatDescribe, checkinValue, checkinNote, realmOf, levelName, mondayOf, xpProgressOf, trainDaysOf, milestonesOf, giftsList, giftSave, giftToggle,
+    rulesGet, rulesSet, rulesDescribe, normalizeRules, combatGet, combatSet, combatDescribe, sponsorGet, sponsorSet, checkinValue, checkinNote, realmOf, levelName, mondayOf, xpProgressOf, trainDaysOf, milestonesOf, giftsList, giftSave, giftToggle,
     SCHOOLS, SCHOOL_REALM, SCHOOL_JOIN, SCHOOL_SWITCH, BENMING_CRIT, DAN_RECIPES, FU_RECIPES, schoolOf, zhenMaxOf, danMaxOf, fuMaxOf, danMasteryOf, fuCdRedOf, idleBonusOf, jianMarks, schoolMarks, cnDate,
     computeEntries, syncMembers, bodyStatsOf, bodyLatest, needBody, stateOf, artOf, lookOf, figureOf, grantItem, itemView, ART_VERSION, BODY_STD, MAP_REGIONS, MAP_ART, syncAll, dayTotal, idleView, walletOf, chancesOf, realmCapped, effCap, TRIBS, SPELLS, slotsOf, upgradeCost, loadoutOf, MIJING, starsOf, mainElem, capAdvantage, pidOf, ensureLadder, rollItem, rollQuality, gearTotals, migrateLegacy, fighterStats, ITEM_SLOTS, BAG_CAP, canVoid: me => (ROLE_LEVEL[me && me.role] || 0) >= ROLE_LEVEL.coach
   }

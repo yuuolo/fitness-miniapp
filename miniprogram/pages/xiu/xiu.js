@@ -448,6 +448,7 @@ Page({
         karmaTitle: r.karmaTitle || '',
         school: r.school || null,
         gongfa: r.gongfa || null,
+        sponsor: r.sponsor && r.sponsor.qrUrl ? { title: r.sponsor.title, desc: r.sponsor.desc, qrUrl: abs(r.sponsor.qrUrl) } : null,
         body: r.body ? Object.assign({}, r.body, { atkAll: r.body.atkPct + r.body.gradePct, hpAll: r.body.hpPct + r.body.gradePct }) : null
       })
       this.seatLook = r.seat || null
@@ -749,6 +750,13 @@ Page({
     this.ui('ui_tap')
     const s = this.data.school && this.data.school.key ? ('?s=' + this.data.school.key) : ''
     wx.navigateTo({ url: '/pages/xiu/school/school' + s })
+  },
+  openSponsor() {
+    this.ui('ui_tap')
+    this.setData({ sponsorOpen: true })
+  },
+  closeSponsor() {
+    this.setData({ sponsorOpen: false })
   },
 
   goTrib() {

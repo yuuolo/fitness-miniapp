@@ -461,3 +461,12 @@ page {
 .xpm-fill { height: 100%; border-radius: 14rpx; background: linear-gradient(90deg, var(--jade), var(--gold)); transition: width 0.6s ease; }
 .xpm-next { margin-top: 14rpx; font-size: 25rpx; color: #9ff0e3; font-weight: 600; }
 .xpm-next.ready { color: var(--gold); font-weight: 800; }
+
+/* 洞府最底部：宗门香火（随喜赞助二维码，素雅安静） */
+.sp-foot { text-align: center; padding: 6rpx 0 28rpx; }
+.sp-link { display: inline-block; padding: 10rpx 28rpx; border-radius: 999rpx; font-size: 22rpx; letter-spacing: 2rpx; color: rgba(212, 188, 146, 0.72); border: 1rpx solid rgba(212, 188, 146, 0.22); background: rgba(255, 255, 255, 0.03); }
+.sp-box { text-align: center; }
+.sp-desc { margin-top: 12rpx; font-size: 24rpx; line-height: 1.7; color: #cfc2ac; text-align: left; }
+.sp-qr-wrap { margin: 24rpx auto 14rpx; width: 420rpx; height: 420rpx; padding: 16rpx; border-radius: 16rpx; background: #fff; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+.sp-qr { width: 388rpx; height: 388rpx; }
+.sp-tip { font-size: 21rpx; color: #9c8e78; margin-bottom: 18rpx; }

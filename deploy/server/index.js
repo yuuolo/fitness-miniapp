@@ -713,6 +713,47 @@ app.post('/api/admin/xiu-gifts/toggle', requireAdmin, async (req, res) => {
   }
 })
 
+// ---------- 炼体宗 · 宗门香火（随喜赞助二维码，纯自愿无游戏回报，提审可一键隐藏） ----------
+app.get('/api/admin/xiu-sponsor', requireAdmin, async (req, res) => {
+  try {
+    const xiu = require('./lib/xiu').internal
+    res.json({ code: 0, data: await xiu.sponsorGet() })
+  } catch (e) {
+    console.error('admin xiu-sponsor read failed', e)
+    res.json({ code: 500, msg: '读取随喜二维码配置失败' })
+  }
+})
+
+app.post('/api/admin/xiu-sponsor', requireAdmin, async (req, res) => {
+  try {
+    const xiu = require('./lib/xiu').internal
+    const data = await xiu.sponsorSet(req.body || {})
+    res.json({ code: 0, data, msg: data.enabled && data.qrUrl ? '已保存并开启洞府底部入口' : '已保存配置' })
+  } catch (e) {
+    if (e instanceof BizError) return res.json({ code: 400, msg: e.message })
+    console.error('admin xiu-sponsor save failed', e)
+    res.json({ code: 500, msg: '保存随喜二维码配置失败' })
+  }
+})
+
+app.post('/api/admin/xiu-sponsor/upload', requireAdmin, express.raw({ type: () => true, limit: '6mb' }), async (req, res) => {
+  try {
+    const ext = String(req.query.ext || 'png').replace(/^\./, '').toLowerCase()
+    const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' }[ext]
+    if (!mime) return res.json({ code: 400, msg: '仅支持 PNG / JPG / WEBP 图片' })
+    const bytes = Buffer.isBuffer(req.body) ? req.body : null
+    if (!bytes || !bytes.length) return res.json({ code: 400, msg: '未收到图片内容' })
+    const saved = await storage.put(bytes, { ext: ext === 'jpeg' ? 'jpg' : ext, mime })
+    const xiu = require('./lib/xiu').internal
+    const data = await xiu.sponsorSet({ qrUrl: saved.url })
+    res.json({ code: 0, data, msg: '二维码已上传并更新' })
+  } catch (e) {
+    if (e instanceof BizError) return res.json({ code: 400, msg: e.message })
+    console.error('admin xiu-sponsor upload failed', e)
+    res.json({ code: 500, msg: '上传二维码失败' })
+  }
+})
+
 // ---------- 测试账号管理（移入前完整快照、测试期不计收益/排名/记录、移出时 100% 还原） ----------
 app.get('/api/admin/test-accounts', requireAdmin, async (req, res) => {
   try {

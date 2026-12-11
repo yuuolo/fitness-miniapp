@@ -296,6 +296,11 @@
 
   <view class="foot">修为只来自你自己的训练和打卡，不看体重、力量的绝对值；漏练不扣修为。</view>
 
+  <!-- 宗门香火（随喜赞助二维码，仅管理员开启且上传后静默展示于洞府最底） -->
+  <view wx:if="{{sponsor && sponsor.qrUrl}}" class="sp-foot">
+    <text class="sp-link" bindtap="openSponsor">✦ {{sponsor.title}} ›</text>
+  </view>
+
   <!-- 突破 / 入宗动画 -->
   <!-- 换形象：体型 + 发色 -->
   <view wx:if="{{lk}}" class="lk-mask" catchtouchmove="noop" bindtap="lkClose">
@@ -374,6 +379,21 @@
         <view wx:if="{{rest.injured}}" class="cm-desc">养伤中（{{rest.injuredSince}} 起）。奇遇链不用等训练，奇遇换成养伤的。</view>
         <view wx:else class="cm-desc">先养好再练。养伤期间奇遇链不用等训练，伤好出关有一次出关奇遇。</view>
         <view class="cm-btn {{rest.injured ? 'on' : ''}}" bindtap="toggleInjury">{{rest.injured ? '伤好了，出关' : '我在养伤'}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 宗门香火 · 随喜二维码弹窗 -->
+  <view wx:if="{{sponsorOpen && sponsor && sponsor.qrUrl}}" class="lk-mask" catchtouchmove="noop" bindtap="closeSponsor">
+    <view class="lk-box sp-box" catchtap="noop">
+      <view class="lk-t">{{sponsor.title}}</view>
+      <view class="sp-desc">{{sponsor.desc}}</view>
+      <view class="sp-qr-wrap">
+        <image class="sp-qr" src="{{sponsor.qrUrl}}" mode="aspectFit" show-menu-by-longpress="{{true}}" />
+      </view>
+      <view class="sp-tip">长按二维码识别 · 纯自愿随喜，不影响任何游戏数值</view>
+      <view class="lk-btns">
+        <view class="lk-btn ghost" bindtap="closeSponsor">收起</view>
       </view>
     </view>
   </view>
