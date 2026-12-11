@@ -25,7 +25,10 @@ const NPCS = {
   laozhe: { name: '摆摊老者', title: '坊市', faction: 'sanxiu' },
   xiaoqi: { name: '苏小七', title: '丹鼎阁外门弟子', faction: 'danding' },
   yaogu: { name: '药姑', title: '丹鼎阁丹师', faction: 'danding' },
-  xuanwei: { name: '玄微道人', title: '紫霄峰守山人', faction: 'sanxiu' }
+  xuanwei: { name: '玄微道人', title: '紫霄峰守山人', faction: 'sanxiu' },
+  lihanyuan: { name: '厉寒渊', title: '血煞长老', faction: 'xuesha' },
+  zhouxuanji: { name: '周玄机', title: '藏经阁守阵老者', faction: 'lianti' },
+  lutieshan: { name: '陆铁山', title: '落霞老镖头', faction: 'sanxiu' }
 }
 
 // 奇遇里的对手：强度按你自己的属性乘 mul，法术等级跟你的境界走
@@ -33,6 +36,8 @@ const FOES = {
   hanshuang: { name: '韩霜', title: '万剑山弟子', elem: '金', spells: ['ice', 'guard'], weapon: 2, hair: 'topknot_silver', figure: 'f' },
   zhao: { name: '赵三刀', title: '劫修', elem: '土', spells: ['fireball'], weapon: 0, hair: 'topknot_brown', figure: 'm' },
   qian: { name: '钱九', title: '血煞门', elem: '火', spells: ['fireball', 'heal'], weapon: 1, hair: 'topknot_navy', figure: 'm' },
+  lihanyuan: { name: '厉寒渊', title: '血煞长老', elem: '火', spells: ['fireball', 'palm', 'guard'], weapon: 3, hair: 'topknot_silver', figure: 'm' },
+  jiebiao: { name: '黑风寨主', title: '落霞劫修', elem: '土', spells: ['spike', 'fireball'], weapon: 1, hair: 'topknot_brown', figure: 'm' },
   // 心魔：你自己的影子——法术、兵器、样子都和你一样（mirror）
   xinmo: { name: '心魔', title: '你的影子', mirror: true }
 }
@@ -704,6 +709,269 @@ const CHAINS = {
             eff: { xp: 80, npc: { rel: 40, mark: 'disciple' } },
             text: ['玄微道人收下灵草，受了你三拜：「我教你修心，你教心魔认输。」', '从那以后，你每月都上一趟紫霄峰。'],
             go: { end: 'disciple' }
+          }
+        ]
+      }
+    }
+  },
+
+  // ---------- 链 5：血煞暗约（血煞谷）：正邪抉择与恶名专属分支 ----------
+  xuesha_trial: {
+    title: '血煞暗约', region: 'xuesha', realm: 3, npc: 'lihanyuan', start: 'n1',
+    endings: {
+      slain: '斩血煞长老', pact: '结血煞密约', walked: '抽身离去', beaten: '负伤撤退'
+    },
+    scenes: {
+      n1: {
+        title: '血雾谷口',
+        lines: [
+          '血煞谷终年笼罩着铁锈味的红雾。谷口石碑上挂着一盏不灭的赤灯。',
+          '红袍老者厉寒渊负手立在灯下，瞥了你一眼：「炼体宗的？筋骨倒是扎实。敢孤身来我血煞谷，胆子不小。」',
+          { if: { karmaMax: -10 }, t: '他眼里闪过一丝笑意：「你身上带着煞气，倒是比那些伪君子顺眼多了。」' }
+        ],
+        choices: [
+          {
+            label: '「听说血煞门暗中放出了懒魔，我来讨个说法。」',
+            eff: { karma: 5, npc: { rel: -10, mark: 'confront' } },
+            text: ['厉寒渊冷笑一声：「好大的口气！既然来问罪，便随我进谷见见血煞潭。」'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '「正道规矩太多，我来瞧瞧血煞门的门道。」',
+            eff: { karma: -8, rep: { xuesha: 15 }, npc: { rel: 20, mark: 'curious' } },
+            text: ['厉寒渊大笑：「痛快！血煞门不看出身，只看拳头。过两日入谷，我给你一份差事。」'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '拱手退去，不沾魔门是非',
+            eff: { karma: 2, xp: 20 },
+            text: ['你按住心神，转身离开血雾。身后传来厉寒渊一声意味不明的轻哼。'],
+            go: { end: 'walked' }
+          }
+        ]
+      },
+      n2: {
+        title: '血煞潭试炼',
+        lines: [
+          '谷深处的血煞潭冒着暗红气泡，潭边石台上放着一枚赤血玉简。',
+          '厉寒渊淡淡道：「要我回答你的问题，或是拿走潭边的地品法宝，先过我这一关。」'
+        ],
+        choices: [
+          {
+            label: '拔拳迎战，正面击破厉寒渊',
+            fight: {
+              foe: 'lihanyuan', mul: 1.05,
+              win: {
+                text: ['你一招震散血雾，厉寒渊退后三步，嘴角溢血：「好一个炼体宗！这枚玄铁臂甲归你，谷中暗桩我自会撤去。」'],
+                eff: { xp: 80, karma: 12, stones: 80, rep: { lianti: 15, xuesha: -20 }, npc: { rel: -20, mark: 'defeated' }, item: { slot: 'arms', q: 3, name: '镇煞护臂' } },
+                go: { end: 'slain' }
+              },
+              lose: {
+                text: ['血煞真气霸道异常，你被震出谷口。厉寒渊摆手道：「练够了再来。」'],
+                eff: { xp: 25 },
+                go: { end: 'beaten' }
+              }
+            }
+          },
+          {
+            label: '收下赤血玉简，与血煞门暗中合作',
+            req: { karmaMax: 0 },
+            eff: { xp: 70, stones: 150, karma: -15, rep: { xuesha: 25, lianti: -10 }, npc: { rel: 35, mark: 'pact' } },
+            text: ['你接过赤血玉简，青石坊市的血煞暗市从此把你当自己人，灵石袋也沉甸甸的。'],
+            go: { end: 'pact' }
+          },
+          {
+            label: '留下 50 灵石买下谷中情报，转身离去',
+            req: { stones: 50 }, cost: { stones: 50 },
+            eff: { xp: 55, karma: 3, scrolls: 1 },
+            text: ['厉寒渊掂了掂灵石，随手抛给你一卷残卷：「算你聪明，拿去吧。」'],
+            go: { end: 'walked' }
+          }
+        ]
+      }
+    }
+  },
+
+  // ---------- 链 6：残阵迷踪（后山灵谷）：阵法秘闻，不靠锻炼也能智破 ----------
+  zhen_secret: {
+    title: '残阵迷踪', region: 'lingu', realm: 2, npc: 'zhouxuanji', start: 'n1',
+    endings: {
+      solved: '破阵得卷', guarded: '护阵有功', left: '暂且作罢'
+    },
+    scenes: {
+      n1: {
+        title: '灵谷石阵',
+        lines: [
+          '后山灵谷深处的一片青苔下，埋着七根刻满古篆的青石柱，灵气正一丝丝往外漏。',
+          '藏经阁的周玄机老先生蹲在石柱旁直摇头：「这是祖师爷留下的聚灵残阵，年久失修，快散了。」'
+        ],
+        choices: [
+          {
+            label: '用 30 灵石补齐阵眼灵气',
+            req: { stones: 30 }, cost: { stones: 30 },
+            eff: { xp: 30, karma: 4, npc: { rel: 20, mark: 'funded' } },
+            text: ['灵石嵌进凹槽，七根石柱嗡地一声亮起青光。周玄机抚须大喜：「明日随我来推演内阵！」'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '静下心跟着老先生辨认阵纹',
+            eff: { xp: 20, npc: { rel: 15, mark: 'studied' } },
+            text: ['你盘腿坐了一下午，把残缺的坎离二位抄录下来。周玄机点点头：「悟性不错，过两日来收尾。」'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '帮老先生把倒塌的石柱搬回原位',
+            req: { days7: 2 },
+            eff: { xp: 35, karma: 3, npc: { rel: 20, mark: 'lifted' } },
+            text: ['你双臂发力，把几百斤重的石柱稳稳扶正。周玄机笑道：「还是炼体宗的筋骨靠谱！」'],
+            go: { scene: 'n2', gap: 1 }
+          }
+        ]
+      },
+      n2: {
+        title: '古阵重明',
+        lines: [
+          '七星石柱重新连成一片淡金光幕，阵心浮出一卷古旧玉简和两株吸收了灵气的灵草。',
+          '周玄机笑道：「这残阵既是你我修好的，里面的造化分你一份。」'
+        ],
+        choices: [
+          {
+            label: '收下阵心残卷与灵草',
+            eff: { xp: 65, herbs: 2, scrolls: 2, rep: { lianti: 10 }, npc: { rel: 20, mark: 'solved' } },
+            text: ['玉简入手微温，灵草清香扑鼻。你对灵气运转与法术阵理又深了一层理解。'],
+            go: { end: 'solved' }
+          },
+          {
+            label: '只留灵草，将古阵玉简上交藏经阁',
+            eff: { xp: 75, karma: 8, stones: 60, herbs: 1, rep: { lianti: 20 }, npc: { rel: 30, mark: 'guarded' } },
+            text: ['周玄机肃然起敬，当场在藏经阁记了你一笔大功，宗门赏了你六十灵石。'],
+            go: { end: 'guarded' }
+          }
+        ]
+      }
+    }
+  },
+
+  // ---------- 链 7：落霞旧镖（落霞古道）：护镖长线与劫镖之战 ----------
+  luoxia_escort: {
+    title: '落霞旧镖', region: 'luoxia', realm: 1, npc: 'lutieshan', start: 'n1',
+    endings: {
+      delivered: '平安抵关', hero: '斩匪护镖', declined: '婉拒押镖'
+    },
+    scenes: {
+      n1: {
+        title: '古道茶棚',
+        lines: [
+          '落霞古道的茶棚里，白须镖头陆铁山正盯着三辆裹着油布的镖车发愁。',
+          '「前头黑风口聚了一伙劫修，我这几个伙计怕是护不住这批玄铁矿。炼体宗的道友，可愿搭把手？」'
+        ],
+        choices: [
+          {
+            label: '应下护镖，随车队启程',
+            eff: { karma: 3, npc: { rel: 15, mark: 'escort' } },
+            text: ['陆铁山抱拳大喜：「有炼体宗弟子压阵，这一趟稳了一半！明日卯时在黑风口前汇合。」'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '分给他一株灵草应急，自己不便远行',
+            req: { herbs: 1 }, cost: { herbs: 1 },
+            eff: { xp: 25, karma: 4, stones: 25, npc: { rel: 10 } },
+            text: ['陆铁山感激地收下灵草，回赠了你二十五灵石作谢礼。'],
+            go: { end: 'declined' }
+          },
+          {
+            label: '告辞离开',
+            text: ['你拱拱手继续赶路，茶棚里的镖师们叹了口气。'],
+            go: { end: 'declined' }
+          }
+        ]
+      },
+      n2: {
+        title: '黑风口伏击',
+        lines: [
+          '车队刚入黑风口，两侧山崖便滚下乱石。黑风寨主扛着鬼头刀跳到路中：「留下玄铁，饶你们不死！」',
+          '陆铁山低声道：「道友，是硬拼，还是绕山脊小道甩开他们？」'
+        ],
+        choices: [
+          {
+            label: '挺身迎战黑风寨主',
+            fight: {
+              foe: 'jiebiao', mul: 0.95,
+              win: {
+                text: ['几个回合下来，黑风寨主节节败退，丢下兵器带着喽啰逃进深山。', '镖车安然入关，陆铁山重重拍着你的肩膀，捧出百枚灵石和一柄精铁宝剑！'],
+                eff: { xp: 75, stones: 90, karma: 8, rep: { sanxiu: 15 }, npc: { rel: 30, mark: 'hero' }, item: { slot: 'weapon', q: 2, name: '落霞青锋' } },
+                go: { end: 'hero' }
+              },
+              lose: {
+                text: ['劫修人多势众，你护着镖师边打边退，总算把人全带了出来，只是丢了一车矿石。'],
+                eff: { xp: 35, stones: 30, karma: 3 },
+                go: { end: 'delivered' }
+              }
+            }
+          },
+          {
+            label: '趁夜走落霞小道绕行避敌',
+            eff: { xp: 55, stones: 60, karma: 4, rep: { sanxiu: 10 }, npc: { rel: 20, mark: 'delivered' } },
+            text: ['你们熄灭火把沿着绝壁小道急行一夜，天亮时已安然抵达关口。陆铁山大赞你沉稳机敏。'],
+            go: { end: 'delivered' }
+          }
+        ]
+      }
+    }
+  },
+
+  // ---------- 链 8：火脉古炉（炎狱火山）：丹鼎阁与地火秘密 ----------
+  yanyu_fire: {
+    title: '火脉古炉', region: 'yanyu', realm: 3, npc: 'yaogu', start: 'n1',
+    endings: {
+      refined: '借火成丹', calmed: '安抚火脉', retreated: '暂退火山'
+    },
+    scenes: {
+      n1: {
+        title: '熔岩丹室',
+        lines: [
+          '炎狱火山半山腰藏着一座天然石洞，药姑正守在一座裂纹斑驳的紫铜古炉前，额头全是汗。',
+          '「地底火脉忽然暴动，这座丹鼎阁传承三百年的古炉快压不住了。道友来得正好！」'
+        ],
+        choices: [
+          {
+            label: '投入 2 株灵草中和地火燥气',
+            req: { herbs: 2 }, cost: { herbs: 2 },
+            eff: { xp: 40, karma: 4, rep: { danding: 15 }, npc: { rel: 20, mark: 'cooled' } },
+            text: ['灵草入炉化作青烟，狂暴的火柱顿时温顺了三分。药姑松了口气：「再守一日，这炉地火灵丹便可揭盖！」'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '以体修气血硬扛热浪，替药姑稳住炉盖',
+            eff: { xp: 35, karma: 5, rep: { danding: 15 }, npc: { rel: 20, mark: 'held' } },
+            text: ['炙热火气烤得衣袍发焦，你咬牙稳住双臂直到火势回落。药姑赞道：「不愧是炼体宗弟子！」'],
+            go: { scene: 'n2', gap: 1 }
+          },
+          {
+            label: '火势太猛，先退回山脚从长计议',
+            text: ['你提醒药姑小心，先行撤出了灼热的石洞。'],
+            go: { end: 'retreated' }
+          }
+        ]
+      },
+      n2: {
+        title: '紫铜开炉',
+        lines: [
+          '次日清晨，紫铜古炉发出一声清越龙吟，炉盖自启，丹香飘出十里。',
+          '药姑笑盈盈地捧出玉盒：「地火平息了，这一炉既有极品灵草，也有一件借地火淬炼的法宝，你挑一样吧。」'
+        ],
+        choices: [
+          {
+            label: '取地火淬炼的玄品法袍与修为心得',
+            eff: { xp: 80, stones: 60, rep: { danding: 15 }, npc: { rel: 20, mark: 'refined' }, item: { slot: 'body', q: 3, name: '炎阳玄蚕袍' } },
+            text: ['法袍触手微暖，隐隐流转火纹。药姑笑道：「穿它去闯金戈古战场，定能护你周全。」'],
+            go: { end: 'refined' }
+          },
+          {
+            label: '要一捆上等灵草与法术残卷',
+            eff: { xp: 75, herbs: 5, scrolls: 2, stones: 50, rep: { danding: 20 }, npc: { rel: 25, mark: 'calmed' } },
+            text: ['你收下五株灵草和两卷残卷，丹鼎炉与法术的底子一下子厚实了许多。'],
+            go: { end: 'calmed' }
           }
         ]
       }

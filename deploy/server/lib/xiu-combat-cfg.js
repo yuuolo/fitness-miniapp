@@ -70,6 +70,19 @@ const DEFAULT_COMBAT = {
   swordDmg: 1.1,
   swordDur: 8.0,
   swordTickSec: 0.6,
+  // 元婴期四门主动仙术
+  zhenhuoCd: 12,
+  zhenhuoDmg: 1.8,         // 三昧真火每跳伤害倍率（持续 5 秒约 10 跳）
+  zhenhuoDur: 5.0,
+  yishanCd: 14,
+  yishanDmg: 5.2,          // 移山术巨岩砸落倍率
+  yishanStunSec: 1.8,
+  yinleiCd: 11,
+  yinleiDmg: 2.3,          // 引雷诀单道雷倍率（共 3 道）
+  fatianCd: 22,
+  fatianDur: 8.0,
+  fatianAtkPct: 35,        // 法天象地攻击增幅 %
+  fatianDrPct: 30,         // 法天象地减伤 %
   // 普攻、连招与暴击
   comboBonus3: 1.35,
   comboBonus6: 1.9,
@@ -181,6 +194,19 @@ const COMBAT_FIELDS = [
   ['swordDmg', '御剑术·单次伤害倍率', 0.1, 20, 0.1],
   ['swordDur', '御剑术·持续时间(秒)', 1, 30, 0.1],
   ['swordTickSec', '御剑术·追击间隔(秒)', 0.1, 5, 0.05],
+  // 元婴期仙术
+  ['zhenhuoCd', '三昧真火·冷却(秒)', 2, 60, 0.5],
+  ['zhenhuoDmg', '三昧真火·单跳倍率', 0.2, 15, 0.1],
+  ['zhenhuoDur', '三昧真火·持续(秒)', 1, 15, 0.5],
+  ['yishanCd', '移山术·冷却(秒)', 2, 60, 0.5],
+  ['yishanDmg', '移山术·砸落倍率', 0.5, 25, 0.1],
+  ['yishanStunSec', '移山术·眩晕时长(秒)', 0.3, 6, 0.1],
+  ['yinleiCd', '引雷诀·冷却(秒)', 2, 60, 0.5],
+  ['yinleiDmg', '引雷诀·单雷倍率', 0.3, 15, 0.1],
+  ['fatianCd', '法天象地·冷却(秒)', 5, 90, 0.5],
+  ['fatianDur', '法天象地·持续(秒)', 2, 20, 0.5],
+  ['fatianAtkPct', '法天象地·增攻(%)', 5, 100, 1],
+  ['fatianDrPct', '法天象地·减伤(%)', 5, 70, 1],
   // 普攻与连招
   ['comboBonus3', '3连重击伤害倍率', 1, 5, 0.05],
   ['comboBonus6', '6连终结伤害倍率', 1, 6, 0.05],
@@ -239,6 +265,8 @@ const COMBAT_GROUPS = [
     keys: ['healCd', 'healBasePct', 'healDur', 'healDuelPct', 'healInterrupt'] },
   { name: '其余主动法术', hint: '金刚护体 / 戊土锥 / 缚灵藤 / 掌心雷 / 玄水罩 / 御剑术',
     keys: ['guardCd', 'guardDur', 'guardDmgPct', 'spikeCd', 'spikeDmg', 'vineCd', 'vineDmg', 'vineRootSec', 'palmCd', 'palmDmg', 'palmStunSec', 'shieldCd', 'shieldPct', 'shieldDur', 'swordCd', 'swordDmg', 'swordDur', 'swordTickSec'] },
+  { name: '元婴上乘仙术', hint: '三昧真火 / 移山术 / 引雷诀 / 法天象地',
+    keys: ['zhenhuoCd', 'zhenhuoDmg', 'zhenhuoDur', 'yishanCd', 'yishanDmg', 'yishanStunSec', 'yinleiCd', 'yinleiDmg', 'fatianCd', 'fatianDur', 'fatianAtkPct', 'fatianDrPct'] },
   { name: '普攻、连招与流派（剑修 / 阵修）', hint: '三连 / 六连倍率、剑意与剑分三光、阵眼参数、流派入门与转修费用',
     keys: ['comboBonus3', 'comboBonus6', 'burstMul3', 'burstMul6', 'critDmgMul', 'flyDmgK', 'jianMax', 'jianSplitDmg', 'jianSplitWin', 'benmingCrit', 'zhenCd', 'zhenR', 'zhenRegenPct', 'zhenSlowPct', 'zhenHpPct', 'schoolJoin', 'schoolSwitch'] },
   { name: '三期流派（丹修 / 符修）与功法', hint: '丹修战丹疗效/冷却/增幅、符修本命灵符威力/控制/减CD、战斗功法全局倍率',

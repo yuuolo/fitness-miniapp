@@ -1,0 +1,109 @@
+<!-- 炼体宗 · 青石坊市（NPC 善恶商铺 / 同门交易行 / 流派互助） -->
+<view class="page-mk">
+  <view wx:if="{{err}}" class="msg">{{err}}</view>
+  <block wx:elif="{{loaded}}">
+    <view class="head">
+      <view class="h-t">青石坊市</view>
+      <view class="h-s">{{realmName}} · 灵石 {{stones}} · 灵草 {{herbs}} · 善恶 {{karma > 0 ? '+' : ''}}{{karma}}</view>
+      <view class="tabs">
+        <view class="tb {{tab === 'shop' ? 'on' : ''}}" data-t="shop" bindtap="tapTab">坊市商铺</view>
+        <view class="tb {{tab === 'trade' ? 'on' : ''}}" data-t="trade" bindtap="tapTab">同门交易</view>
+        <view class="tb {{tab === 'aid' ? 'on' : ''}}" data-t="aid" bindtap="tapTab">流派互助</view>
+      </view>
+    </view>
+
+    <!-- Tab 1: NPC 善恶商铺 -->
+    <block wx:if="{{tab === 'shop'}}">
+      <view wx:for="{{vendors}}" wx:key="key" class="vcard">
+        <view class="v-top">
+          <text class="v-name">{{item.name}}</text>
+          <text class="v-tag">{{item.tag}}</text>
+        </view>
+        <view class="v-line">{{item.line}}</view>
+        <view wx:for="{{item.goods}}" wx:for-item="g" wx:key="key" class="grow">
+          <view class="g-l">
+            <view class="g-n">{{g.name}}<text class="g-cap">今日剩 {{g.left}}/{{g.dailyCap}}</text></view>
+            <view class="g-d">{{g.desc}}</view>
+          </view>
+          <view class="g-btn {{g.left <= 0 ? 'off' : ''}}" data-key="{{g.key}}" data-name="{{g.name}}" data-price="{{g.price}}" bindtap="buyNpc">
+            {{g.left <= 0 ? '已售罄' : g.price + ' 灵石'}}
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <!-- Tab 2: 同门交易行 -->
+    <block wx:elif="{{tab === 'trade'}}">
+      <view class="tr-bar">
+        <text class="tr-tip">成交扣 5% 坊市摊位税（测试账号不参与交易）</text>
+        <view wx:if="{{!isTest}}" class="tr-sell-btn" bindtap="toggleSell">{{sellOpen ? '收起上架' : '+ 上架寄售'}}</view>
+      </view>
+
+      <view wx:if="{{sellOpen && !isTest}}" class="sell-box">
+        <view class="sk-row">
+          <view class="sk {{sellKind === 'herbs' ? 'on' : ''}}" data-k="herbs" bindtap="pickSellKind">灵草 ({{herbs}})</view>
+          <view class="sk {{sellKind === 'dan' ? 'on' : ''}}" data-k="dan" bindtap="pickSellKind">战丹</view>
+          <view class="sk {{sellKind === 'fu' ? 'on' : ''}}" data-k="fu" bindtap="pickSellKind">灵符</view>
+          <view class="sk {{sellKind === 'item' ? 'on' : ''}}" data-k="item" bindtap="pickSellKind">法宝 ({{bagItems.length}})</view>
+        </view>
+
+        <view wx:if="{{sellKind === 'dan'}}" class="opt-list">
+          <view wx:for="{{danOpts}}" wx:key="key" class="opt {{sellKey === item.key ? 'on' : ''}}" data-key="{{item.key}}" bindtap="pickSellKey">{{item.name}} ×{{item.count}}</view>
+          <view wx:if="{{!danOpts.length}}" class="opt-empty">丹囊里暂无战丹</view>
+        </view>
+        <view wx:elif="{{sellKind === 'fu'}}" class="opt-list">
+          <view wx:for="{{fuOpts}}" wx:key="key" class="opt {{sellKey === item.key ? 'on' : ''}}" data-key="{{item.key}}" bindtap="pickSellKey">{{item.name}} ×{{item.count}}</view>
+          <view wx:if="{{!fuOpts.length}}" class="opt-empty">符囊里暂无灵符</view>
+        </view>
+        <view wx:elif="{{sellKind === 'item'}}" class="opt-list">
+          <view wx:for="{{bagItems}}" wx:key="id" class="opt {{sellKey === item.id ? 'on' : ''}}" data-key="{{item.id}}" bindtap="pickSellKey">{{item.qualityName}}·{{item.name}} ({{item.text}})</view>
+          <view wx:if="{{!bagItems.length}}" class="opt-empty">储物袋里暂无闲置法宝</view>
+        </view>
+
+        <view class="inp-row">
+          <view wx:if="{{sellKind !== 'item'}}" class="inp-g">
+            <text class="inp-l">数量</text>
+            <input class="inp" type="number" value="{{sellQty}}" bindinput="onQtyInput" />
+          </view>
+          <view class="inp-g">
+            <text class="inp-l">总价（灵石）</text>
+            <input class="inp" type="number" value="{{sellPrice}}" bindinput="onPriceInput" />
+          </view>
+        </view>
+        <view class="submit-btn" bindtap="submitSell">{{busy === 'sell' ? '上架中…' : '确认上架'}}</view>
+      </view>
+
+      <view wx:if="{{!listings.length}}" class="empty">交易行里空荡荡的，快挂上第一件宝贝吧</view>
+      <view wx:for="{{listings}}" wx:key="id" class="lcard">
+        <view class="l-l">
+          <view class="l-n">{{item.itemName}}</view>
+          <view wx:if="{{item.meta && item.meta.text}}" class="l-sub">{{item.meta.text}}</view>
+          <view class="l-by">摊主：{{item.sellerName}}{{item.mine ? '（我）' : ''}}</view>
+        </view>
+        <view wx:if="{{item.mine}}" class="l-btn cancel" data-id="{{item.id}}" bindtap="cancelListing">撤回</view>
+        <view wx:else class="l-btn" data-id="{{item.id}}" data-name="{{item.itemName}}" data-price="{{item.price}}" bindtap="buyListing">{{item.price}} 灵石</view>
+      </view>
+    </block>
+
+    <!-- Tab 3: 流派互助 -->
+    <block wx:elif="{{tab === 'aid' && aid}}">
+      <view class="aid-head">
+        <view class="ah-t">我的互助技：{{aid.myAidName}}</view>
+        <view class="ah-d">帮同门获得「{{aid.myAidEffect}}」，自己立得 +{{aid.rewardStones}} 灵石与善恶 +1（今日剩 {{aid.left}}/{{aid.limit}} 次）</view>
+        <view wx:if="{{aid.activeBuff}}" class="ah-buff">✦ 今日已获祝福：{{aid.activeBuff.fromName}} 施展「{{aid.activeBuff.name}}」· {{aid.activeBuff.text}}</view>
+      </view>
+
+      <view wx:if="{{!aid.peers.length}}" class="empty">宗门里暂时没有其他活跃同门</view>
+      <view wx:for="{{aid.peers}}" wx:key="pid" class="prow">
+        <view class="p-l">
+          <view class="p-n">{{item.name}}<text wx:if="{{item.schoolName}}" class="p-sc">{{item.schoolName}}</text></view>
+          <view class="p-r">{{item.realmName}}</view>
+        </view>
+        <view class="p-btn {{item.helped || aid.left <= 0 ? 'off' : ''}}" data-pid="{{item.pid}}" bindtap="aidPeer">
+          {{item.helped ? '今日已助' : aid.myAidName}}
+        </view>
+      </view>
+    </block>
+  </block>
+  <view wx:else class="msg">踏入青石坊市…</view>
+</view>

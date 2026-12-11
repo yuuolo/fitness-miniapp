@@ -18,6 +18,8 @@
       <text wx:elif="{{item.kind === 'trib' && item.trib && item.trib.xpReady}}" class="lbl-s">⚡ 可渡劫</text>
       <text wx:elif="{{item.kind === 'mijing'}}" class="lbl-s">秘境{{item.cleared ? ' · 已通关' : ''}}{{item.school === 'dan' ? ' · 丹鼎阁' : ''}}</text>
       <text wx:elif="{{item.kind === 'school'}}" class="lbl-s">{{item.school === 'fu' ? '画符台 · 符修' : '剑阁 · 剑修'}}</text>
+      <text wx:elif="{{item.kind === 'market'}}" class="lbl-s">坊市 · 交易互助</text>
+      <text wx:elif="{{item.kind === 'legacy'}}" class="lbl-s">道统碑 · 访贤</text>
       <text wx:elif="{{item.key === 'shanmen'}}" class="lbl-s">洞府 · 斗法台<text wx:if="{{item.duelNews}}" class="badge">{{item.duelNews}}</text></text>
     </view>
   </view>
@@ -69,6 +71,14 @@
       <view class="sh-note" wx:if="{{sel.school === 'fu'}}">{{sel.mySchool ? '你正在主修符修，可在画符台制符并装配本命灵符。' : (sel.schoolOpen ? '紫霄峰可修《太乙灵符真解》，入门符修。' : '紫霄峰画符台要到筑基才肯放人进去。')}}</view>
       <view class="sh-note" wx:else>{{sel.mySchool ? '你正在修剑，剑阁里能看本命剑和剑意。' : (sel.schoolOpen ? '剑阁里可修《青莲剑歌》，入门剑修。' : '剑阁要到筑基才肯放人进去。')}}</view>
       <view class="sh-acts"><view class="btn main" bindtap="goSchool">{{sel.school === 'fu' ? '登画符台' : '进剑阁'}}</view></view>
+    </block>
+    <block wx:elif="{{sel.kind === 'market'}}">
+      <view class="sh-note">善恶与声望会影响各摊位折扣，还可与同门寄售交易、每日互助领灵石。</view>
+      <view class="sh-acts"><view class="btn main" bindtap="goMarket">逛青石坊市</view></view>
+    </block>
+    <block wx:elif="{{sel.kind === 'legacy'}}">
+      <view class="sh-note">元婴真君可自创仙术刻碑留道统，后世同门可参悟前辈绝学、拜访宗门五位核心前辈对话。</view>
+      <view class="sh-acts"><view class="btn main" bindtap="goLegacy">登蓬莱遗府</view></view>
     </block>
     <block wx:elif="{{!sel.events || !sel.events.length}}">
       <view class="sh-note">今天这里没有奇遇。到别处走走，或者明天再来。</view>

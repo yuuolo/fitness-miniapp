@@ -168,6 +168,14 @@ const MIJING = {
     hpMul: 1.5, dmgMul: 1.3,
     intro: ['丹鼎阁药姑：丹鼎阁的丹炉，三天没生起火了。炎狱火山的火脉，被什么东西压住了。', '药姑：山腹里热得很，地上的裂缝随时会喷岩浆——看见冒红圈，赶紧挪开。'],
     clear: ['赤焰蟾王翻倒在岩浆边，肚皮底下压着一块刻满符文的石蒲团。它在这儿，一坐就是三百年。', '懒魔、馋鬼，都是从它身上的火毒里生出来的。可石蒲团上的符文，指向问天峰。', '有人在元婴天劫里，等你。']
+  },
+  4: {
+    key: 'jinge', name: '金戈古战场', elem: '金', realm: 4, terrain: 'blade',
+    minions: ['firerat', 'boar', 'lazy'], boss: 'zhanjiang', bossName: '战魂将军',
+    hpMul: 1.8, dmgMul: 1.45,
+    bgArt: '/xiu/duel/bg.png', bossArt: '/xiu/trib/zuowang.png',
+    intro: ['万剑山长老：元婴既成，便有资格踏入上古金戈战场。', '长老：战场里残剑未歇，地上不时降下金戈剑雨——看见金色落点，即刻闪开！'],
+    clear: ['战魂将军单膝跪地，甲胄化作漫天金砂消散。', '古战场深处露出一块无字道碑：凡元婴真君，皆可在此留下一门自创仙术，传于后世。']
   }
 }
 
@@ -203,7 +211,12 @@ const SPELLS = [
   // 掌心雷属木：八卦五行里雷为震卦，震属木
   { key: 'palm', name: '掌心雷', elem: '木', realm: 3, cd: 8, desc: '身边炸开一道雷，眩晕 1 秒' },
   { key: 'shield', name: '玄水罩', elem: '水', realm: 3, cd: 16, desc: '玄水罩护身，吸收 25% 生命的伤害（6 秒）' },
-  { key: 'sword', name: '御剑术', elem: '金', realm: 3, cd: 14, desc: '三柄飞剑环绕 8 秒，自动追击' }
+  { key: 'sword', name: '御剑术', elem: '金', realm: 3, cd: 14, desc: '三柄飞剑环绕 8 秒，自动追击' },
+  // 元婴期上乘仙术（四门）
+  { key: 'zhenhuo', name: '三昧真火', elem: '火', realm: 4, cd: 12, desc: '在目标处燃起 5 秒三昧真火海，持续灼烧范围内全部敌人并引爆高伤' },
+  { key: 'yishan', name: '移山术', elem: '土', realm: 4, cd: 14, desc: '唤来巨岳轰然砸落，大范围高额土系重击并眩晕敌人 1.8 秒' },
+  { key: 'yinlei', name: '引雷诀', elem: '木', realm: 4, cd: 11, desc: '连引三道紫霄神雷劈向附近敌人，造成高额雷伤并麻痹减速' },
+  { key: 'fatian', name: '法天象地', elem: '金', realm: 4, cd: 22, desc: '8 秒内法相显化：攻击 +35%、承伤 -30%，周身金光震慑敌群' }
 ]
 const SPELL_BY_KEY = new Map(SPELLS.map(s => [s.key, s]))
 
@@ -262,8 +275,13 @@ function fuCdRedOf(realm, combat) {
   const base = combat && combat.fuCdRedPct !== undefined ? combat.fuCdRedPct : 8
   return Math.min(35, Math.round(base + (realm - SCHOOL_REALM) * 4))
 }
-// 阵修洞府护山大阵：闭关产出 +10% / +20% / +30%（筑基 / 金丹 / 元婴及以上）
-function idleBonusOf(st, realm) { return schoolOf(st, realm) === 'zhen' ? zhenMaxOf(realm) * 10 : 0 }
+// 阵修洞府护山大阵：闭关产出 +10% / +20% / +30%（筑基 / 金丹 / 元婴及以上）+ 当日同门「替人布阵」互助加成
+function idleBonusOf(st, realm) {
+  let bonus = schoolOf(st, realm) === 'zhen' ? zhenMaxOf(realm) * 10 : 0
+  const ab = st && st.aid_buff && typeof st.aid_buff === 'object' ? st.aid_buff : null
+  if (ab && ab.date === cnDate(Date.now()) && Number(ab.idlePct) > 0) bonus += Number(ab.idlePct)
+  return bonus
+}
 // 流派奇遇旧缘：
 //   沈青崖（shen）：master → 剑修免费入门；jianyi → 剑修开局 1 层剑意
 //   药姑（yaogu）：student → 丹修免费入门；student 或 rel>=20 → 丹修开局 +1 丹火充能
@@ -313,11 +331,19 @@ const STAT_NAME = { atk: '攻击', hp: '生命', cd: '法术冷却', elem: '克�
 const SALVAGE = [5, 10, 20, 40, 80]   // 分解得灵石
 const BAG_CAP = 30
 
+const WEAPON_KINDS = [
+  { type: 'sword',  label: '剑',   names: ['铁剑', '青锋剑', '青霜剑', '紫电剑', '太乙仙剑'] },
+  { type: 'blade',  label: '刀',   names: ['朴刀', '雁翎刀', '断水刀', '裂空刀', '轩辕宝刀'] },
+  { type: 'staff',  label: '长棍', names: ['齐眉棍', '玄铁棍', '盘龙棍', '混元棍', '定海神棍'] },
+  { type: 'fist_w', label: '拳套', names: ['缠布拳套', '精铁指虎', '虎贲拳套', '裂石臂拳', '混元金拳'] }
+]
+const WEAPON_BY_TYPE = new Map(WEAPON_KINDS.map(w => [w.type, w]))
+
 function statText(stats) {
-  return Object.keys(stats || {}).filter(k => stats[k]).map(k => STAT_NAME[k] + (k === 'cd' ? ' -' : ' +') + stats[k] + '%').join('，')
+  return Object.keys(stats || {}).filter(k => STAT_NAME[k] && stats[k]).map(k => STAT_NAME[k] + (k === 'cd' ? ' -' : ' +') + stats[k] + '%').join('，')
 }
 
-function rollItem(slotId, quality, rnd) {
+function rollItem(slotId, quality, rnd, forcedWtype) {
   const r = rnd || Math.random
   const S = SLOT_BY_ID.get(slotId) || ITEM_SLOTS[Math.floor(r() * ITEM_SLOTS.length)]
   const q = Math.max(0, Math.min(4, quality))
@@ -329,7 +355,13 @@ function rollItem(slotId, quality, rnd) {
     const o = others[Math.floor(r() * others.length)]
     stats[o.stat] = Math.max(1, Math.round(jitter(o.vals[q]) / 2))
   }
-  return { slot: S.id, quality: q, name: S.names[q], stats }
+  let name = S.names[q]
+  if (S.id === 'weapon') {
+    const wk = (forcedWtype && WEAPON_BY_TYPE.get(forcedWtype)) || WEAPON_KINDS[Math.floor(r() * WEAPON_KINDS.length)]
+    stats.wtype = wk.type
+    name = wk.names[q]
+  }
+  return { slot: S.id, quality: q, name, stats }
 }
 
 // 秘境掉落品质：章节越深、星数越高，越容易出好东西
@@ -349,10 +381,12 @@ function rollQuality(chapter, stars, rnd) {
 
 function itemView(it) {
   const S = SLOT_BY_ID.get(it.slot) || {}
+  const wt = it.slot === 'weapon' ? ((it.stats && it.stats.wtype && WEAPON_BY_TYPE.has(it.stats.wtype)) ? it.stats.wtype : 'sword') : ''
+  const wLabel = wt ? WEAPON_BY_TYPE.get(wt).label : ''
   return {
-    id: it.id, slot: it.slot, slotName: S.name || it.slot, quality: it.quality,
+    id: it.id, slot: it.slot, slotName: wLabel ? ('兵器·' + wLabel) : (S.name || it.slot), quality: it.quality,
     qualityName: QUALITY[it.quality], color: QUALITY_COLOR[it.quality],
-    name: it.name, stats: it.stats || {}, text: statText(it.stats),
+    name: it.name, stats: it.stats || {}, text: statText(it.stats), wtype: wt,
     equipped: !!it.equipped, salvage: SALVAGE[it.quality] || 5,
     // 每个部位 5 张图，品质越高越华丽（法宝换皮）
     icon: '/xiu/items/' + it.slot + '_' + it.quality + '.png?v=' + ART_VERSION
@@ -381,12 +415,15 @@ async function grantItem(c, openid, item, source, now) {
 // 已穿法宝的属性合计
 async function gearTotals(openid) {
   const rows = (await query('select slot, quality, stats from xiu_items where openid = $1 and equipped', [openid])).rows
-  const t = { atk: 0, hp: 0, cd: 0, elem: 0, spd: 0, crit: 0, best: -1, bodyQ: -1, weaponQ: -1 }
+  const t = { atk: 0, hp: 0, cd: 0, elem: 0, spd: 0, crit: 0, best: -1, bodyQ: -1, weaponQ: -1, weaponType: 'sword' }
   for (const r of rows) {
-    for (const k of Object.keys(t)) if (k !== 'best' && k !== 'bodyQ' && k !== 'weaponQ' && r.stats && r.stats[k]) t[k] += Number(r.stats[k]) || 0
+    for (const k of ['atk', 'hp', 'cd', 'elem', 'spd', 'crit']) if (r.stats && r.stats[k]) t[k] += Number(r.stats[k]) || 0
     t.best = Math.max(t.best, r.quality)
     if (r.slot === 'body') t.bodyQ = r.quality
-    if (r.slot === 'weapon') t.weaponQ = r.quality
+    if (r.slot === 'weapon') {
+      t.weaponQ = r.quality
+      t.weaponType = (r.stats && r.stats.wtype && WEAPON_BY_TYPE.has(r.stats.wtype)) ? r.stats.wtype : 'sword'
+    }
   }
   t.crit = Math.min(40, t.crit)
   t.cd = Math.min(40, t.cd)
@@ -1619,7 +1656,7 @@ async function fighterStats(openid, realm, chances, st, opts) {
   const gfs = gf ? gf.stats : { hpPct: 0, atkPct: 0, drPct: 0, critPct: 0, spdPct: 0, cdPct: 0, elemPct: 0, spellPct: 0, regenPct: 0 }
   // 本命剑：剑修拿着剑才有
   const bmCrit = combat.benmingCrit !== undefined ? combat.benmingCrit : BENMING_CRIT
-  const benming = school === 'jian' && g.weaponQ >= 0 ? bmCrit * (realm - SCHOOL_REALM + 1) : 0
+  const benming = school === 'jian' && g.weaponQ >= 0 && g.weaponType === 'sword' ? bmCrit * (realm - SCHOOL_REALM + 1) : 0
   // 符修被动减冷却
   const fuCdRed = school === 'fu' ? fuCdRedOf(realm, combat) : 0
   // 丹修 / 符修装备的战丹 / 灵符，以及真战消耗 1 份获得整场增幅
@@ -1638,17 +1675,21 @@ async function fighterStats(openid, realm, chances, st, opts) {
   }
   const hp = (combat.baseHp || 300) + (combat.hpPerRealm || 60) * realm
   const atk = (combat.baseAtk || 20) + (combat.atkPerRealm || 5) * realm
-  const totalCdPct = Math.min(55, g.cd + (gfs.cdPct || 0) + fuCdRed)
+  // 当日坊市流派互助祝福（温养剑胚 / 丹香温脉 / 护身赐符 / 同门打气）
+  const ab = st && st.aid_buff && typeof st.aid_buff === 'object' && st.aid_buff.date === cnDate(Date.now()) ? st.aid_buff : {}
+  const totalCdPct = Math.min(55, g.cd + (gfs.cdPct || 0) + fuCdRed + (Number(ab.cdPct) || 0))
   return {
-    maxHp: Math.round(hp * (1 + (g.hp + body.hpPct + body.gradePct + (gfs.hpPct || 0)) / 100)),
-    atk: Math.round(atk * (1 + (g.atk + body.atkPct + body.gradePct + (gfs.atkPct || 0)) / 100)),
+    maxHp: Math.round(hp * (1 + (g.hp + body.hpPct + body.gradePct + (gfs.hpPct || 0) + (Number(ab.hpPct) || 0)) / 100)),
+    atk: Math.round(atk * (1 + (g.atk + body.atkPct + body.gradePct + (gfs.atkPct || 0) + (Number(ab.atkPct) || 0)) / 100)),
     // 法宝 / 功法 / 符修的其它属性交给战斗引擎
     cdMul: Math.round((1 - totalCdPct / 100) * 100) / 100,
     spdMul: Math.round((1 + (g.spd + (gfs.spdPct || 0)) / 100) * 100) / 100,
     elemPlus: Math.round((g.elem + (gfs.elemPct || 0)) * 10) / 1000,
-    // 兵器 + 本命剑 + 功法暴击率
-    critPct: Math.min(75, Math.round(g.crit + benming + (gfs.critPct || 0))),
-    weapon: g.weaponQ >= 0 ? { type: 'sword', q: g.weaponQ } : null,
+    // 兵器 + 本命剑 + 功法暴击率 + 温养剑胚祝福
+    critPct: Math.min(75, Math.round(g.crit + benming + (gfs.critPct || 0) + (Number(ab.critPct) || 0))),
+    weapon: g.weaponQ >= 0 ? { type: g.weaponType || 'sword', q: g.weaponQ } : null,
+    // 第四期：蓬莱遗府参悟/自创的道统仙术
+    customArt: await require('./xiu-legacy').internal.activeCustomArtOf(st),
     // 流派：'' / jian / zhen / dan / fu
     school,
     jianyi: school === 'jian' && marks.jianyi,
@@ -2026,10 +2067,10 @@ const MAP_REGIONS = [
   { key: 'wanjian', name: '万剑山', dir: '西 · 金', realm: 1, kind: 'school', school: 'jian', desc: '古剑插满山岩，剑修由此入门：筑基起可在剑阁修《青莲剑歌》。练力量的日子，这里多半会冒出奇遇。' },
   { key: 'luoxia', name: '落霞古道', dir: '西南', realm: 1, kind: 'soon', desc: '散修往来的古道，常有劫修拦路。跑步、骑车、走路的日子，这里多半会冒出奇遇。' },
   { key: 'zixiao', name: '紫霄峰', dir: '东北', realm: 2, kind: 'school', school: 'fu', desc: '云海之上的静修之地，符修由此入门：筑基起可在紫霄峰修《太乙灵符真解》。静修的日子，这里也会生出心魔奇遇。' },
-  { key: 'fangshi', name: '青石坊市', dir: '南 · 山脚', realm: 1, kind: 'soon', desc: '山脚下的坊市。日后可在这里和商人、同门交易。' },
+  { key: 'fangshi', name: '青石坊市', dir: '南 · 山脚', realm: 1, kind: 'market', desc: '山脚下的热闹坊市。摆摊老者、药姑药铺、血煞暗市按你的善恶与声望论价，更可与同门互通有无、流派互助。' },
   { key: 'yanyu', name: '炎狱火山', dir: '南疆 · 火', realm: MIJING[3].realm, kind: 'mijing', chapter: 3, school: 'dan', desc: '岩浆在山腹里翻滚，丹鼎阁就在火山脚下（筑基起可拜入丹修）。秘境「炎狱火山」：赤焰蟾王。' },
-  { key: 'xuesha', name: '血煞谷', dir: '西北', realm: 4, kind: 'soon', desc: '血煞魔门盘踞之地，恶名在外者的去处。' },
-  { key: 'penglai', name: '蓬莱遗府', dir: '东南 · 海外', realm: 4, kind: 'soon', desc: '海外仙山，前辈留下的洞府。有同门留下道统后才会现世。' }
+  { key: 'xuesha', name: '血煞谷', dir: '西北', realm: 3, kind: 'soon', desc: '血煞魔门盘踞之地，恶名在外者的去处。金丹起可在此触发「血煞暗约」奇遇。' },
+  { key: 'penglai', name: '蓬莱遗府', dir: '东南 · 海外', realm: 1, kind: 'legacy', desc: '海外仙山与宗门道统碑所在。元婴真君可自创仙术留道统，后世弟子可参悟前辈绝学、访贤问道。' }
 ]
 // 地图图片的像素坐标（384x680）：spot 是可点的范围，label 是名字牌的位置。换图时只改这里和 v
 const MAP_ART = {
@@ -2057,9 +2098,11 @@ async function xiuMap({ me }) {
   const rules = await rulesGet()
   const st = await stateOf(me._id)
   const status = realmCapped(st.total, st.realm_cap, rules.thresholds)
-  const [chances, prog, att, news, gear] = await Promise.all([
-    chancesOf(me._id, now, st.cap_at), mijingProgress(me._id), mijingAttempts(me._id, rules, now), duelNews(me._id), gearTotals(me._id)
+  const [chances, prog, att, news, gear, legacyCntRow] = await Promise.all([
+    chancesOf(me._id, now, st.cap_at), mijingProgress(me._id), mijingAttempts(me._id, rules, now), duelNews(me._id), gearTotals(me._id),
+    query('select count(*)::int as n from xiu_custom_arts')
   ])
+  const legacyCount = legacyCntRow.rows[0] ? legacyCntRow.rows[0].n : 0
   const trib = await tribInfo(me._id, st, status, rules, now, chances)
   // 奇遇（模块在调用时再加载，避免和 xiu-qiyu.js 互相 require）
   const qy = await require('./xiu-qiyu').internal.summary(me, now, { st, realm: status.realm })
@@ -2072,8 +2115,9 @@ async function xiuMap({ me }) {
     // 山门场景里走动的小人：和洞府、战斗里同一个纸娃娃
     look: lookOf(figureOf(st, me.gender), { outfitQ: Math.max(0, gear.bodyQ), weapon: gear.weaponQ >= 0 ? { type: 'sword', q: gear.weaponQ } : null }, st),
     regions: MAP_REGIONS.map(r => {
-      const open = status.realm >= r.realm
+      const open = r.key === 'penglai' ? (status.realm >= 4 || legacyCount > 0 || status.realm >= 1) : (status.realm >= r.realm)
       const out = { key: r.key, name: r.name, dir: r.dir, kind: r.kind, desc: r.desc, open, unlockName: REALMS[r.realm] }
+      if (r.key === 'penglai') out.legacyCount = legacyCount
       if (r.kind === 'mijing') {
         const p = prog[r.chapter] || { stars: 0, wins: 0 }
         out.chapter = r.chapter
@@ -2110,12 +2154,11 @@ async function xiuMijing({ me }) {
         n, name: c.name, elem: c.elem, bossName: c.bossName, terrain: c.terrain,
         unlocked: realm >= c.realm, unlockName: REALMS[c.realm],
         stars: p.stars, cleared: p.wins > 0,
-        bg: '/xiu/mj/' + c.key + '_bg.png?v=' + ART_VERSION
+        bg: (c.bgArt || ('/xiu/mj/' + c.key + '_bg.png')) + '?v=' + ART_VERSION
       }
     }),
-    // 后面四章先占位，让会员知道还有什么
+    // 后面两章先占位，让会员知道还有什么
     more: [
-      { n: 4, name: '金戈古战场', elem: '金', unlockName: '元婴' },
       { n: 5, name: '厚土地宫', elem: '土', unlockName: '化神' },
       { n: 6, name: '心魔幻境', elem: '五行', unlockName: '合体' }
     ]
@@ -2150,8 +2193,8 @@ async function xiuMijingStart({ me, data }) {
     first, story: { intro: first ? C.intro : [], clear: first ? C.clear : [] },
     player: applyPractice(Object.assign(stats, { name: memberLabel(me), portrait: artOf(status.realm, figure === 'f' ? 'female' : 'male').portrait, look: lookOf(figure, stats, st) }), pr),
     art: {
-      bg: '/xiu/mj/' + C.key + '_bg.png?v=' + ART_VERSION,
-      boss: '/xiu/mj/' + C.boss + '.png?v=' + ART_VERSION,
+      bg: (C.bgArt || ('/xiu/mj/' + C.key + '_bg.png')) + '?v=' + ART_VERSION,
+      boss: (C.bossArt || ('/xiu/mj/' + C.boss + '.png')) + '?v=' + ART_VERSION,
       minions: C.minions.reduce((o, k) => { o[k] = (k === 'lazy' ? '/xiu/trib/minion.png' : '/xiu/mj/' + k + '.png') + '?v=' + ART_VERSION; return o }, {})
     }
   }

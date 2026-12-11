@@ -266,6 +266,11 @@ Page({
     this.setData({ sheet: null })
     wx.navigateTo({ url: '/pages/xiu/gongfa/gongfa' })
   },
+  goLegacy() {
+    this.tapSound()
+    this.setData({ sheet: null })
+    wx.navigateTo({ url: '/pages/xiu/legacy/legacy' })
+  },
   goTasks() {
     this.tapSound()
     this.setData({ sheet: null })

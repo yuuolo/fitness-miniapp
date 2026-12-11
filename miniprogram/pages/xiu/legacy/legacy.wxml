@@ -1,0 +1,105 @@
+<!-- 炼体宗 · 第四期：蓬莱遗府（道统碑 / 飞升宗门志 / 核心 NPC 访贤对话） -->
+<view class="page-lg">
+  <view wx:if="{{err}}" class="msg">{{err}}</view>
+  <block wx:elif="{{loaded}}">
+    <view class="head">
+      <view class="h-t">蓬莱遗府</view>
+      <view class="h-s">{{realmName}} · 灵石 {{stones}} · 自创仙术留道统 · 宗门访贤</view>
+      <view class="tabs">
+        <view class="tb {{tab === 'stele' ? 'on' : ''}}" data-t="stele" bindtap="tapTab">道统碑</view>
+        <view class="tb {{tab === 'hall' ? 'on' : ''}}" data-t="hall" bindtap="tapTab">飞升录</view>
+        <view class="tb {{tab === 'npc' ? 'on' : ''}}" data-t="npc" bindtap="tapTab">访贤问道</view>
+      </view>
+    </view>
+
+    <!-- Tab 1: 道统碑（元婴自创仙术 + 后世参悟） -->
+    <block wx:if="{{tab === 'stele'}}">
+      <view class="top-card">
+        <view class="tc-t">{{mine ? '我的道统：《' + mine.name + '》' : '元婴留道统 · 传于后世'}}</view>
+        <view class="tc-d" wx:if="{{mine}}">{{mine.elem}}系 · {{mine.formName}} · {{mine.bonusName}} · 已有 {{mine.learners}} 位同门参悟</view>
+        <view class="tc-d" wx:else>修至{{createNeedName}}境即可自创一门专属仙术镌刻石碑（{{createCost}} 灵石），其他同门参悟时你还可获香火灵石。</view>
+        <view wx:if="{{canCreate && !isTest}}" class="tc-btn" bindtap="toggleForm">{{formOpen ? '收起刻碑' : (mine ? '修订我的道统' : '自创仙术留道统')}}</view>
+        <view wx:elif="{{!canCreate}}" class="tc-lock">达到{{createNeedName}}后解锁自创（当前可先参悟前辈道统）</view>
+      </view>
+
+      <view wx:if="{{formOpen && canCreate && !isTest}}" class="form-box">
+        <view class="fl">仙术名号（2~8 字）</view>
+        <input class="inp" maxlength="8" placeholder="如：太虚断岳斩" value="{{fName}}" bindinput="onName" />
+        <view class="fl">五行属性</view>
+        <view class="chips">
+          <view wx:for="{{elems}}" wx:key="*this" class="chip {{fElem === item ? 'on' : ''}}" data-v="{{item}}" bindtap="pickElem">{{item}}</view>
+        </view>
+        <view class="fl">招式形态</view>
+        <view class="chips">
+          <view wx:for="{{forms}}" wx:key="key" class="chip {{fForm === item.key ? 'on' : ''}}" data-v="{{item.key}}" bindtap="pickForm">{{item.name}}</view>
+        </view>
+        <view class="fl">附加道韵</view>
+        <view class="chips">
+          <view wx:for="{{bonuses}}" wx:key="key" class="chip {{fBonus === item.key ? 'on' : ''}}" data-v="{{item.key}}" bindtap="pickBonus">{{item.name}}</view>
+        </view>
+        <view class="fl">前辈寄语（选填，最多 40 字）</view>
+        <input class="inp" maxlength="40" placeholder="留给后来同门的一句话" value="{{fMotto}}" bindinput="onMotto" />
+        <view class="sub-btn" bindtap="submitArt">{{busy === 'create' ? '镌刻中…' : (mine ? '保存修订（免费）' : '镌刻道统碑 · ' + createCost + ' 灵石')}}</view>
+      </view>
+
+      <view wx:if="{{!arts.length}}" class="empty">道统碑上尚无字迹，等待第一位元婴真君开山留名。</view>
+      <view wx:for="{{arts}}" wx:key="id" class="acard {{item.equipped ? 'eq' : ''}}">
+        <view class="a-top">
+          <text class="a-name">《{{item.name}}》</text>
+          <text class="a-el">{{item.elem}} · {{item.formName}} · {{item.bonusName}}</text>
+        </view>
+        <view class="a-by">{{item.creatorName}}（{{item.creatorRealmName}}{{item.ascended ? ' · 飞升录' : ''}}）所创 · {{item.learners}} 人参悟</view>
+        <view wx:if="{{item.motto}}" class="a-motto">「{{item.motto}}」</view>
+        <view class="a-bot">
+          <view wx:if="{{item.equipped}}" class="a-btn off">战斗已装备「道」键</view>
+          <view wx:else class="a-btn" data-id="{{item.id}}" data-name="{{item.name}}" data-mine="{{item.mine ? 1 : 0}}" bindtap="learnArt">
+            {{item.mine ? '装备我的道统' : '参悟并装备 · ' + learnCost + ' 灵石'}}
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <!-- Tab 2: 宗门志 · 飞升录 -->
+    <block wx:elif="{{tab === 'hall'}}">
+      <view class="top-card">
+        <view class="tc-t">炼体宗 · 宗门志 · 飞升录</view>
+        <view class="tc-d">凡肉身淬炼至飞升境的同门，名号与自创道统永载宗门志，为后世弟子瞻仰。</view>
+      </view>
+      <view wx:if="{{!hallOfFame.length}}" class="empty">宗门志虚位以待，首位飞升大能将载入史册。</view>
+      <view wx:for="{{hallOfFame}}" wx:key="rank" class="hrow">
+        <text class="hr-rk">#{{item.rank}}</text>
+        <view class="hr-m">
+          <view class="hr-n">{{item.name}}</view>
+          <view class="hr-s">总修为 {{item.total}}{{item.artName ? ' · 留道统《' + item.artName + '》' : ''}}</view>
+        </view>
+      </view>
+    </block>
+
+    <!-- Tab 3: 核心 NPC 访贤问道 -->
+    <block wx:elif="{{tab === 'npc'}}">
+      <view class="npc-bar">
+        <view wx:for="{{npcs}}" wx:key="id" class="nchip {{selNpc && selNpc.id === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="pickNpc">{{item.name}}</view>
+      </view>
+      <view wx:if="{{selNpc}}" class="chat-card">
+        <view class="ch-head">
+          <view>
+            <view class="ch-n">{{selNpc.name}}<text class="ch-t"> · {{selNpc.title}}</text></view>
+            <view class="ch-s">交情 {{selNpc.rel}} · 今日还可问道 {{chatLeft}}/{{chatLimit}} 次</view>
+          </view>
+        </view>
+        <view class="ch-greet">{{selNpc.greet}}</view>
+        <view class="ch-logs">
+          <view wx:for="{{chatLogs}}" wx:key="index" class="clog {{item.who}}">
+            <text class="cl-who">{{item.who === 'me' ? '我' : item.name}}：</text>
+            <text class="cl-txt">{{item.text}}</text>
+          </view>
+        </view>
+        <view class="ch-inp-row">
+          <input class="ch-inp" maxlength="120" placeholder="向{{selNpc.name}}请教修行、流派或坊市见闻…" value="{{chatInput}}" bindinput="onChatInput" confirm-type="send" bindconfirm="sendChat" />
+          <view class="ch-send" bindtap="sendChat">{{busy === 'chat' ? '…' : '问道'}}</view>
+        </view>
+      </view>
+    </block>
+  </block>
+  <view wx:else class="msg">乘云前往蓬莱遗府…</view>
+</view>

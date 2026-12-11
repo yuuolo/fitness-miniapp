@@ -725,3 +725,75 @@ alter table xiu_state add column if not exists dan_equip    text  not null defau
 alter table xiu_state add column if not exists dan_ny_week  text  not null default '';
 alter table xiu_state add column if not exists fu_pouch     jsonb not null default '{}'::jsonb;
 alter table xiu_state add column if not exists fu_equip     text  not null default 'leihuo';
+
+-- 2026-12 青石坊市（同门交易行 / NPC 善恶商铺限购 / 流派每日互助）
+alter table xiu_state add column if not exists aid_buff jsonb not null default '{}'::jsonb;
+create table if not exists xiu_market_listings (
+  id         text primary key,
+  seller     text not null,
+  kind       text not null,                -- herbs / dan / fu / item
+  item_key   text not null default '',
+  item_name  text not null,
+  item_meta  jsonb not null default '{}'::jsonb,
+  qty        int  not null default 1,
+  price      int  not null,
+  status     text not null default 'open', -- open / sold / cancelled
+  buyer      text not null default '',
+  created_at bigint not null default 0,
+  sold_at    bigint not null default 0
+);
+create index if not exists idx_xiu_market_status on xiu_market_listings (status, created_at desc);
+create index if not exists idx_xiu_market_seller on xiu_market_listings (seller, status);
+
+create table if not exists xiu_npc_shop_log (
+  openid   text not null,
+  date     text not null,
+  good_key text not null,
+  qty      int  not null default 0,
+  primary key (openid, date, good_key)
+);
+
+create table if not exists xiu_aid (
+  id          text primary key,
+  from_openid text not null,
+  to_openid   text not null,
+  school      text not null default '',
+  kind        text not null,
+  note        text not null default '',
+  date        text not null,
+  created_at  bigint not null default 0
+);
+create index if not exists idx_xiu_aid_from_date on xiu_aid (from_openid, date);
+create index if not exists idx_xiu_aid_to_date on xiu_aid (to_openid, date);
+
+-- 2026-12 第四期：元婴自创仙术与蓬莱遗府道统碑 + 核心 NPC 对话日志
+alter table xiu_state add column if not exists custom_art_id text not null default '';
+create table if not exists xiu_custom_arts (
+  id            text primary key,
+  creator       text not null unique,
+  creator_name  text not null,
+  creator_realm int  not null default 4,
+  name          text not null,
+  elem          text not null default '金',
+  form          text not null default 'slash',   -- slash / blast / ward / seal
+  bonus         text not null default 'crit',    -- crit / stun / heal / shield
+  motto         text not null default '',
+  learners      int  not null default 0,
+  ascended      boolean not null default false,
+  created_at    bigint not null default 0,
+  updated_at    bigint not null default 0
+);
+create index if not exists idx_xiu_custom_arts_learners on xiu_custom_arts (learners desc, created_at desc);
+
+create table if not exists xiu_npc_chat_log (
+  id         text primary key,
+  openid     text not null,
+  npc        text not null,
+  user_msg   text not null,
+  reply      text not null,
+  used_llm   boolean not null default false,
+  date       text not null,
+  created_at bigint not null default 0
+);
+create index if not exists idx_xiu_npc_chat_member on xiu_npc_chat_log (openid, npc, created_at desc);
+create index if not exists idx_xiu_npc_chat_day on xiu_npc_chat_log (openid, date);

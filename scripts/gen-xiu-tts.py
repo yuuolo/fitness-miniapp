@@ -36,6 +36,21 @@ LINES = {
     "bengshan": "崩山！",
     "jianxuan": "剑旋！",
     "zhongquan": "重拳！",
+    # 三期流派：丹修 / 符修
+    "dan": "丹火回元！",
+    "dan_kb": "赤焰狂体！",
+    "dan_hx": "玄甲护心！",
+    "fu": "天雷火符！",
+    "fu_jd": "金刚护身！",
+    "fu_zy": "镇妖定身！",
+    # 元婴新法术与四期自创仙术 / 新兵器
+    "zhenhuo": "三昧真火！",
+    "yishan": "移山术！",
+    "yinlei": "引雷诀！",
+    "fatian": "法天象地！",
+    "custom": "道统仙术！",
+    "dao": "断山斩！",
+    "gun": "横扫千军！",
 }
 
 
@@ -43,6 +58,8 @@ async def synth_one(gender: str, key: str, text: str):
     cfg = VOICES[gender]
     raw_mp3 = TMP_DIR / f"raw_{gender}_{key}.mp3"
     out_mp3 = OUT_DIR / f"vox_{gender}_{key}.mp3"
+    if out_mp3.exists() and out_mp3.stat().st_size > 1000 and "--force" not in sys.argv:
+        return out_mp3.name, out_mp3.stat().st_size
 
     comm = edge_tts.Communicate(
         text,

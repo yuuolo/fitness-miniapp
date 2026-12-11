@@ -128,6 +128,18 @@ Page({
     wx.navigateTo({ url: '/pages/xiu/school/school?s=' + g.school })
   },
 
+  goMarket() {
+    this.tapSound()
+    this.setData({ sel: null })
+    wx.navigateTo({ url: '/pages/xiu/market/market' })
+  },
+
+  goLegacy() {
+    this.tapSound()
+    this.setData({ sel: null })
+    wx.navigateTo({ url: '/pages/xiu/legacy/legacy' })
+  },
+
   goMijing() {
     const g = this.data.sel
     if (!g || !g.chapter) return

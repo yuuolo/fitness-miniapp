@@ -48,9 +48,9 @@ const SNAP_TABLES = [
       'loadout', 'legacy_done', 'karma', 'rep',
       'injured_since', 'injured_by', 'heal_ready', 'school', 'schools',
       'enlighten_miss', 'enlighten_last_date',
-      'gongfa', 'gongfa_books', 'dan_pouch', 'dan_equip', 'dan_ny_week', 'fu_pouch', 'fu_equip'
+      'gongfa', 'gongfa_books', 'dan_pouch', 'dan_equip', 'dan_ny_week', 'fu_pouch', 'fu_equip', 'aid_buff', 'custom_art_id'
     ],
-    jsonCols: new Set(['idle_books', 'idle_saved', 'loadout', 'rep', 'schools', 'gongfa_books', 'dan_pouch', 'fu_pouch'])
+    jsonCols: new Set(['idle_books', 'idle_saved', 'loadout', 'rep', 'schools', 'gongfa_books', 'dan_pouch', 'fu_pouch', 'aid_buff'])
   },
   {
     name: 'xiu_ledger',
@@ -478,7 +478,8 @@ async function tuneTestAccount(openid, patch = {}) {
       const q = Math.floor(Number(patch.weaponQuality))
       await c.query("update xiu_items set equipped = false where openid = $1 and slot = 'weapon' and equipped = true", [id])
       if (q >= 0 && q <= 4) {
-        const item = xiu.rollItem('weapon', q)
+        const wtype = ['sword', 'blade', 'staff', 'fist_w'].includes(String(patch.weaponType || '')) ? String(patch.weaponType) : 'sword'
+        const item = xiu.rollItem('weapon', q, null, wtype)
         await c.query(
           `insert into xiu_items (id, openid, slot, quality, name, stats, equipped, source, created_at)
            values ($1, $2, 'weapon', $3, $4, $5::jsonb, true, 'test_tune', $6)`,

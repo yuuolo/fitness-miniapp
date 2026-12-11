@@ -37,7 +37,10 @@
         <view class="bk-row"><text class="bk-k">今日奇遇</text><text class="bk-v">还能遇 {{info.qiyuLeft}} 回</text></view>
         <view class="bk-row"><text class="bk-k">今日秘境</text><text class="bk-v">还能进 {{info.mijingLeft}} 次</text></view>
       </view>
-      <view wx:if="{{sheet.go === 'hall'}}" class="sh-acts"><view class="btn main" bindtap="goTasks">本周宗门任务<text wx:if="{{info.tasks}}">（{{info.tasks}} 项可领）</text></view></view>
+      <view wx:if="{{sheet.go === 'hall'}}" class="sh-acts">
+        <view class="btn main" bindtap="goTasks">本周宗门任务<text wx:if="{{info.tasks}}">（{{info.tasks}} 项可领）</text></view>
+        <view class="btn" bindtap="goLegacy">道统 · 访贤</view>
+      </view>
 
       <!-- 告示栏：各处奇遇 -->
       <block wx:elif="{{sheet.go === 'board'}}">

@@ -12,7 +12,7 @@ const sfxBank = require('./sfxbank')
 
 // ---------- 声音 ----------
 // 音效和背景音乐都在服务器 /xiu/audio/（v=2 升级为 PixelLab 音乐/音效 + 人声配音，见 tools/pixellab/build-audio.py）
-const AUDIO_V = 3
+const AUDIO_V = 4
 const SFX_VOL = { pig: 0.85, boss_jiao: 0.9, boss_chan: 0.9, boss_mo: 0.9, sword_split: 0.9, zhen_cast: 0.85, zhen_break: 0.85, charge_fire: 0.75, charge_ice: 0.75, slice: 1, slice_big: 1, punch: 0.8, punch_big: 0.9, whoosh: 0.45, swing: 0.55, hurt: 0.7, coin: 0.55, thunder: 0.85, boom: 0.8, crit: 0.6, thump: 0.85, kill: 0.9, freeze: 0.7 }
 // 变体：同一个音效有几个版本，每次随机挑一个（不连着重复）
 const SFX_VARIANTS = { punch: ['punch', 'punch_2', 'punch_3'], slice: ['slice', 'slice_2', 'slice_3'], hurt: ['hurt', 'hurt_2', 'hurt_3'], whoosh: ['whoosh', 'whoosh_2'], swing: ['swing', 'swing_2'] }
@@ -22,8 +22,8 @@ const SFX_STEADY = { heal: 1, guard: 1, win: 1, lose: 1, coin: 1, shield: 1, swo
 const SFX_DUCK = { pig: [0.35, 0.5], boss_jiao: [0.35, 0.7], boss_chan: [0.35, 0.7], boss_mo: [0.35, 0.8], sword_split: [0.6, 0.35], kill: [0.3, 0.7], boom: [0.6, 0.2], thunder: [0.5, 0.4], thump: [0.6, 0.15] }
 // 各首背景音乐的音量
 const BGM_VOL = { bgm_hantan: 0.46, bgm_lingu: 0.42 }
-// 普攻键上的字：兵器简称（以后加刀枪在这里补）；空手 / 认不出的兵器都是「拳」
-const WEAPON_ABBR = { sword: '剑' }
+// 普攻键上的字：兵器简称（剑 / 刀 / 棍 / 拳套）；空手为「拳」
+const WEAPON_ABBR = { sword: '剑', blade: '刀', staff: '棍', fist_w: '拳' }
 function atkLabelOf (w) { return (w && WEAPON_ABBR[w.type]) || '拳' }
 const BGM_BASE = 0.4
 // 同一个音效最短间隔（秒），一圈弹幕同时命中时不会叠成噪音
@@ -31,7 +31,7 @@ const SFX_GAP = 0.06
 const SFX_KEYS = ['crit', 'thump', 'kill', 'freeze', 'punch_2', 'punch_3', 'slice_2', 'slice_3', 'hurt_2', 'hurt_3', 'whoosh_2', 'swing_2', 'pig', 'boss_jiao', 'boss_chan', 'boss_mo', 'whoosh', 'swing', 'punch', 'punch_big', 'slice', 'slice_big', 'sword_fly', 'sword_split', 'zhen_cast', 'zhen_break', 'charge_fire', 'charge_ice', 'dash', 'fire_cast', 'boom', 'ice_cast', 'shatter',
   'heal', 'guard', 'shield', 'zap', 'spike', 'vine', 'cast', 'thunder', 'hurt', 'poof', 'coin', 'win', 'lose']
 // 男女修人声：战斗喝声/受击 + 中文喊招（按当前角色性别按需预加载）
-const VOX_SUFFIXES = ['atk1', 'atk2', 'big', 'hurt', 'fireball', 'heal', 'ice', 'guard', 'spike', 'vine', 'palm', 'shield', 'sword', 'zhen', 'split', 'tianjian', 'bengshan', 'jianxuan', 'zhongquan']
+const VOX_SUFFIXES = ['atk1', 'atk2', 'big', 'hurt', 'fireball', 'heal', 'ice', 'guard', 'spike', 'vine', 'palm', 'shield', 'sword', 'zhen', 'split', 'tianjian', 'bengshan', 'jianxuan', 'zhongquan', 'dan', 'dan_kb', 'dan_hx', 'fu', 'fu_jd', 'fu_zy', 'zhenhuo', 'yishan', 'yinlei', 'fatian', 'custom', 'dao', 'gun']
 const VOX_GRUNT = { atk: 1, atk1: 1, atk2: 1, big: 1, hurt: 1 }
 // 离屏 canvas（做影子剪影）；基础库太老没有就返回 null，影子退回椭圆
 function offscreen(w, h) {
@@ -49,9 +49,14 @@ const SPELL_UI = {
   palm: { label: '雷', name: '掌心雷' },
   shield: { label: '罩', name: '玄水罩' },
   sword: { label: '剑', name: '御剑术' },
+  zhenhuo: { label: '焰', name: '三昧真火' },
+  yishan: { label: '岳', name: '移山术' },
+  yinlei: { label: '霄', name: '引雷诀' },
+  fatian: { label: '法', name: '法天象地' },
   zhen: { label: '阵', name: '布阵' },
   dan: { label: '丹', name: '战丹' },
-  fu: { label: '符', name: '灵符' }
+  fu: { label: '符', name: '灵符' },
+  custom: { label: '道', name: '道统' }
 }
 const ELEM_COLOR = { 金: '#ffd66b', 木: '#8fd48a', 水: '#7ec8ff', 火: '#ff9a4d', 土: '#d9a86a' }
 
@@ -536,6 +541,7 @@ Page({
           if (params.player && params.player.school === 'zhen' && params.player.zhenMax > 0) spells.push('zhen')
           if (params.player && params.player.school === 'dan' && params.player.danMax > 0) spells.push('dan')
           if (params.player && params.player.school === 'fu' && params.player.fuMax > 0) spells.push('fu')
+          if (params.player && params.player.customArt) spells.push('custom')
           const danLabelMap = { huichun: '回春丹', kuangbao: '狂体丹', huxin: '护心丹' }
           const fuLabelMap = { leihuo: '雷火符', jindun: '金盾符', zhenyao: '镇妖符' }
           const info = this.data.info || {}
@@ -546,6 +552,7 @@ Page({
             spellBtns: spells.map((k, i) => {
               const def = SPELL_DEF[k] || {}
               let name = (SPELL_UI[k] || {}).name || k
+              let color = ELEM_COLOR[def.elem] || '#5fd3c0'
               let chg = 0
               if (k === 'dan') {
                 name = danLabelMap[(params.player && params.player.danEquip) || 'huichun'] || '战丹'
@@ -553,8 +560,11 @@ Page({
               } else if (k === 'fu') {
                 name = fuLabelMap[(params.player && params.player.fuEquip) || 'leihuo'] || '灵符'
                 chg = (params.player && params.player.fuMax) || 0
+              } else if (k === 'custom' && params.player && params.player.customArt) {
+                name = params.player.customArt.name || '道统'
+                color = ELEM_COLOR[params.player.customArt.elem] || '#ffd66b'
               }
-              return { k, i, label: (SPELL_UI[k] || {}).label || k, name, chg, cd: 0, color: ELEM_COLOR[def.elem] || '#5fd3c0' }
+              return { k, i, label: (SPELL_UI[k] || {}).label || k, name, chg, cd: 0, color }
             })
           })
           this.arena = createArena({

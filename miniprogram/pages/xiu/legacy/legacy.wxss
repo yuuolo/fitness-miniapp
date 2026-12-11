@@ -1,0 +1,57 @@
+page { background: #15110d; }
+.page-lg { min-height: 100vh; padding: 0 28rpx calc(56rpx + env(safe-area-inset-bottom)); color: #f4ead8; box-sizing: border-box; }
+.msg, .empty { padding: 110rpx 40rpx; text-align: center; color: #9c8c74; font-size: 26rpx; }
+.head { padding: 32rpx 8rpx 20rpx; }
+.h-t { font-size: 42rpx; font-weight: bold; letter-spacing: 6rpx; color: #ffcc66; }
+.h-s { margin-top: 6rpx; font-size: 22rpx; color: #a38f6e; }
+.tabs { display: flex; gap: 14rpx; margin-top: 22rpx; }
+.tb { flex: 1; text-align: center; padding: 16rpx 0; border-radius: 10rpx; background: #1d1813; border: 2rpx solid #2f2820; color: #a38f6e; font-size: 26rpx; }
+.tb.on { border-color: #ffcc66; background: rgba(255, 204, 102, 0.14); color: #ffcc66; font-weight: bold; }
+
+.top-card { padding: 24rpx; margin-bottom: 22rpx; border-radius: 12rpx; background: rgba(255, 204, 102, 0.08); border: 1rpx solid rgba(255, 204, 102, 0.35); }
+.tc-t { font-size: 30rpx; font-weight: bold; color: #ffcc66; }
+.tc-d { margin-top: 8rpx; font-size: 23rpx; color: #d8ccb4; line-height: 1.65; }
+.tc-btn { margin-top: 16rpx; padding: 16rpx 0; text-align: center; border-radius: 8rpx; background: #ffcc66; color: #15110d; font-size: 26rpx; font-weight: bold; }
+.tc-lock { margin-top: 12rpx; font-size: 22rpx; color: #a38f6e; }
+
+.form-box { padding: 24rpx; margin-bottom: 24rpx; border-radius: 12rpx; background: #1d1813; border: 2rpx solid #3b3022; }
+.fl { margin-top: 16rpx; margin-bottom: 8rpx; font-size: 22rpx; color: #c9a35a; }
+.fl:first-child { margin-top: 0; }
+.inp { height: 70rpx; padding: 0 18rpx; border-radius: 8rpx; background: #14100c; border: 1rpx solid #3b3022; color: #fff; font-size: 26rpx; }
+.chips { display: flex; gap: 10rpx; flex-wrap: wrap; }
+.chip { padding: 10rpx 20rpx; border-radius: 8rpx; background: #262019; color: #b8a890; font-size: 23rpx; }
+.chip.on { background: #5fd3c0; color: #15110d; font-weight: bold; }
+.sub-btn { margin-top: 22rpx; padding: 18rpx 0; text-align: center; border-radius: 8rpx; background: #ffcc66; color: #15110d; font-size: 27rpx; font-weight: bold; }
+
+.acard { padding: 24rpx; margin-bottom: 18rpx; border-radius: 12rpx; background: #1d1813; border: 2rpx solid #2f2820; }
+.acard.eq { border-color: #ffcc66; background: rgba(255, 204, 102, 0.08); }
+.a-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12rpx; }
+.a-name { font-size: 32rpx; font-weight: bold; color: #ffcc66; }
+.a-el { font-size: 22rpx; color: #5fd3c0; }
+.a-by { margin-top: 8rpx; font-size: 22rpx; color: #a38f6e; }
+.a-motto { margin-top: 12rpx; padding: 12rpx 16rpx; border-left: 4rpx solid #c9a35a; background: rgba(201, 163, 90, 0.08); font-size: 23rpx; color: #e8dcc4; line-height: 1.6; }
+.a-bot { margin-top: 18rpx; }
+.a-btn { padding: 16rpx 0; text-align: center; border-radius: 8rpx; border: 2rpx solid #5fd3c0; color: #5fd3c0; font-size: 25rpx; font-weight: bold; }
+.a-btn.off { border-color: #4a443c; color: #8c8274; font-weight: normal; }
+
+.hrow { display: flex; align-items: center; gap: 20rpx; padding: 22rpx; margin-bottom: 14rpx; border-radius: 10rpx; background: #1d1813; border: 1rpx solid #3b3022; }
+.hr-rk { font-size: 32rpx; font-weight: bold; color: #ffcc66; min-width: 60rpx; }
+.hr-n { font-size: 28rpx; font-weight: bold; color: #f6e7c8; }
+.hr-s { margin-top: 4rpx; font-size: 22rpx; color: #a38f6e; }
+
+.npc-bar { display: flex; gap: 10rpx; flex-wrap: wrap; margin-bottom: 18rpx; }
+.nchip { padding: 10rpx 20rpx; border-radius: 999rpx; background: #1d1813; border: 1rpx solid #2f2820; color: #b8a890; font-size: 23rpx; }
+.nchip.on { border-color: #ffcc66; background: rgba(255, 204, 102, 0.16); color: #ffcc66; font-weight: bold; }
+.chat-card { padding: 24rpx; border-radius: 12rpx; background: #1d1813; border: 2rpx solid #2f2820; }
+.ch-n { font-size: 30rpx; font-weight: bold; color: #ffcc66; }
+.ch-t { font-size: 22rpx; color: #a38f6e; font-weight: normal; }
+.ch-s { margin-top: 4rpx; font-size: 21rpx; color: #5fd3c0; }
+.ch-greet { margin-top: 16rpx; padding: 16rpx; border-radius: 10rpx; background: #15110d; font-size: 24rpx; color: #e8dcc4; line-height: 1.7; }
+.ch-logs { margin-top: 16rpx; display: flex; flex-direction: column; gap: 12rpx; }
+.clog { padding: 14rpx 18rpx; border-radius: 10rpx; font-size: 24rpx; line-height: 1.65; }
+.clog.me { background: rgba(95, 211, 192, 0.12); color: #d8f6ef; }
+.clog.npc { background: rgba(255, 204, 102, 0.1); color: #f6ead4; }
+.cl-who { font-weight: bold; color: #ffcc66; }
+.ch-inp-row { display: flex; gap: 12rpx; margin-top: 20rpx; align-items: center; }
+.ch-inp { flex: 1; height: 72rpx; padding: 0 18rpx; border-radius: 8rpx; background: #14100c; border: 1rpx solid #3b3022; color: #fff; font-size: 25rpx; }
+.ch-send { padding: 18rpx 26rpx; border-radius: 8rpx; background: #ffcc66; color: #15110d; font-size: 25rpx; font-weight: bold; flex-shrink: 0; }

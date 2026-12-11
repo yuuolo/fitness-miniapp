@@ -60,7 +60,7 @@ async function statsOf(openid) {
   return X.fighterStats(openid, realm, null, st)
 }
 async function giveSword(openid) {
-  const it = X.rollItem('weapon', 1)
+  const it = X.rollItem('weapon', 1, null, 'sword')
   const got = await X.grantItem({ query }, openid, it, 'test', NOW)
   await xiu.xiuItemEquip({ me: await me(openid), data: { id: got.id } })
 }
@@ -84,9 +84,9 @@ async function main() {
   const v0 = await sc.xiuSchool({ me: await me(A) })
   assert.strictEqual(v0.open, false)
   assert.strictEqual(v0.needName, '筑基')
-  assert.deepStrictEqual(v0.schools.map(s => s.key), ['jian', 'zhen'])
+  assert.deepStrictEqual(v0.schools.map(s => s.key), ['jian', 'zhen', 'dan', 'fu'])
   await expectReject(async () => sc.xiuSchoolJoin({ me: await me(A), data: { school: 'jian' } }), '到筑基', '练气不能选流派')
-  await expectReject(async () => sc.xiuSchoolJoin({ me: await me(A), data: { school: 'fu' } }), '没有这个流派', '流派要对')
+  await expectReject(async () => sc.xiuSchoolJoin({ me: await me(A), data: { school: 'bogus' } }), '没有这个流派', '流派要对')
   assert.strictEqual((await statsOf(A)).school, '', '没选流派时战斗参数为空')
 
   // ---- 入门、转修、灵石 ----

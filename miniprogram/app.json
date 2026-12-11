@@ -34,6 +34,8 @@
     "pages/xiu/tasks/tasks",
     "pages/xiu/school/school",
     "pages/xiu/gongfa/gongfa",
+    "pages/xiu/market/market",
+    "pages/xiu/legacy/legacy",
     "pages/trib/trib",
     "pages/spells/spells",
     "pages/mijing/mijing",
