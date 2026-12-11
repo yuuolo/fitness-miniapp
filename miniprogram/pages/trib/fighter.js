@@ -23,21 +23,23 @@ const SWINGS = { slash: 1, stab: 1, rising: 1, jab: 1, cross: 1, upper: 1 }
 // 影子：光从左上前方来，影子落在身后右上方 —— 剪影压扁 + 斜切（x 随高度右移）
 const SHADOW = { squash: 0.32, skew: -0.55, alpha: 0.34 }
 
-/** 一张图的纯黑剪影（离屏 canvas），做影子用；不支持离屏 canvas 时返回 null */
-// color：剪影填什么色（默认黑，做影子；天剑坠的三色剑影用剑光色）
-function silhouette (img, mk, color) {
+/** 一张图的纯黑剪影（离屏 canvas），做影子用；支持 scale（如 0.5 半分辨率省 75% 显存），不支持离屏时返回 null */
+// color：剪影填什么色（默认黑，做影子；天剑坠的三色剑影用剑光色，保持 1:1 清晰度）
+function silhouette (img, mk, color, scale) {
   if (!img || !mk) return null
   try {
-    const w = img.width
-    const h = img.height
+    const k = scale || (color ? 1 : 0.5)
+    const w = Math.max(1, Math.round(img.width * k))
+    const h = Math.max(1, Math.round(img.height * k))
     const c = mk(w, h)
     if (!c) return null
     const g = c.getContext('2d')
     g.clearRect(0, 0, w, h)
-    g.drawImage(img, 0, 0)
+    g.drawImage(img, 0, 0, w, h)
     g.globalCompositeOperation = 'source-in'
     g.fillStyle = color || '#000'
     g.fillRect(0, 0, w, h)
+    c._silK = k
     return c
   } catch (e) {
     return null
@@ -224,12 +226,14 @@ function createRig (pack) {
       ctx.transform(1, 0, SHADOW.skew * (flip ? -1 : 1), SHADOW.squash, 0, 0)
       ctx.translate(0, -footY * k)
       try {
-        ctx.drawImage(a.sil, f * cw, row * ch, cw, ch, -B.pivot[0] * k, -B.pivot[1] * k, cw * k, ch * k)
+        const sk = a.sil._silK || 1
+        ctx.drawImage(a.sil, f * cw * sk, row * ch * sk, cw * sk, ch * sk, -B.pivot[0] * k, -B.pivot[1] * k, cw * k, ch * k)
         const H = pack.hair
         const hd = a.head && a.head[row] && a.head[row][f]
         if (H && H.sil && hd) {
+          const hsk = H.sil._silK || 1
           const ha = H.anchor[row]
-          ctx.drawImage(H.sil, row * H.cell[0], 0, H.cell[0], H.cell[1],
+          ctx.drawImage(H.sil, row * H.cell[0] * hsk, 0, H.cell[0] * hsk, H.cell[1] * hsk,
             (-B.pivot[0] + hd[0] - ha[0]) * k, (-B.pivot[1] + hd[1] - ha[1]) * k, H.cell[0] * k, H.cell[1] * k)
         }
       } catch (e) {}

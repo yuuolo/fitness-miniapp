@@ -154,30 +154,35 @@ function evictIfNeeded (incomingBytes) {
   scheduleSaveIndex()
 }
 
-function saveToCacheAsync (url, tempFilePath) {
-  if (!tempFilePath || !ensureDir()) return
+function saveToCachePromised (url, tempFilePath) {
+  if (!tempFilePath || !ensureDir()) return Promise.resolve('')
   const key = cacheKeyOf(url)
   const fname = fileNameOf(key)
   const dest = cacheDir + '/' + fname
-  fs.getFileInfo({
-    filePath: tempFilePath,
-    success: info => {
-      const sz = Number(info && info.size) || 0
-      if (sz <= 0 || sz > 8 * 1024 * 1024) return
-      evictIfNeeded(sz)
-      fs.copyFile({
-        srcPath: tempFilePath,
-        destPath: dest,
-        success: () => {
-          const map = loadIndex()
-          const prev = map[key]
-          if (prev && prev.s) totalBytes = Math.max(0, totalBytes - Number(prev.s))
-          map[key] = { f: fname, s: sz, t: Date.now() }
-          totalBytes += sz
-          scheduleSaveIndex()
-        }
-      })
-    }
+  return new Promise(resolve => {
+    fs.getFileInfo({
+      filePath: tempFilePath,
+      success: info => {
+        const sz = Number(info && info.size) || 0
+        if (sz <= 0 || sz > 8 * 1024 * 1024) return resolve('')
+        evictIfNeeded(sz)
+        fs.copyFile({
+          srcPath: tempFilePath,
+          destPath: dest,
+          success: () => {
+            const map = loadIndex()
+            const prev = map[key]
+            if (prev && prev.s) totalBytes = Math.max(0, totalBytes - Number(prev.s))
+            map[key] = { f: fname, s: sz, t: Date.now() }
+            totalBytes += sz
+            scheduleSaveIndex()
+            resolve(dest)
+          },
+          fail: () => resolve('')
+        })
+      },
+      fail: () => resolve('')
+    })
   })
 }
 
@@ -249,8 +254,10 @@ function fetchFile (url, opts) {
           clearTimeout(timer)
           settled = true
           if (res && res.statusCode === 200 && res.tempFilePath) {
-            saveToCacheAsync(url, res.tempFilePath)
-            resolve({ path: res.tempFilePath, fromCache: false })
+            // 先完成落盘并用持久化路径返回，彻底避免战斗打到第4/5层时 wx 临时文件路径失效导致贴图延迟或丢失
+            saveToCachePromised(url, res.tempFilePath).then(saved => {
+              resolve({ path: saved || res.tempFilePath, fromCache: !!saved })
+            })
           } else {
             reject(new Error('http_' + (res && res.statusCode)))
           }
@@ -416,11 +423,13 @@ function loadAudioBufferFromNet (url) {
         timeout: 15000,
         success: res => {
           if (res && res.statusCode === 200 && res.tempFilePath) {
-            saveToCacheAsync(url, res.tempFilePath)
-            fs.readFile({
-              filePath: res.tempFilePath,
-              success: r => (r && r.data ? resolve(r.data) : reject(new Error('empty'))),
-              fail: reject
+            saveToCachePromised(url, res.tempFilePath).then(saved => {
+              const targetPath = saved || res.tempFilePath
+              fs.readFile({
+                filePath: targetPath,
+                success: r => (r && r.data ? resolve(r.data) : reject(new Error('empty'))),
+                fail: reject
+              })
             })
           } else {
             reject(new Error('http_' + (res && res.statusCode)))
@@ -494,11 +503,38 @@ function warmCommonAssets (baseUrl, look) {
   }).catch(() => {})
 }
 
+/**
+ * 预缓存长音频（如 bgm_boss / bgm_boss2）到本地持久路径，避免打到第 5 层切歌时突然拉取 400KB 网络流抢占渲染。
+ */
+function ensureCachedMedia (url) {
+  if (!url) return Promise.resolve('')
+  const hit = getCachedPath(url)
+  if (hit) return Promise.resolve(hit)
+  return audioQueue(3, () => {
+    const again = getCachedPath(url)
+    if (again) return Promise.resolve(again)
+    return new Promise(resolve => {
+      if (!wx.downloadFile) return resolve('')
+      wx.downloadFile({
+        url,
+        timeout: 20000,
+        success: res => {
+          if (res && res.statusCode === 200 && res.tempFilePath) {
+            saveToCachePromised(url, res.tempFilePath).then(saved => resolve(saved || ''))
+          } else resolve('')
+        },
+        fail: () => resolve('')
+      })
+    })
+  })
+}
+
 module.exports = {
   createQueue,
   loadCanvasImage,
   loadJsonCached,
   loadAudioBuffer,
   getCachedPath,
+  ensureCachedMedia,
   warmCommonAssets
 }

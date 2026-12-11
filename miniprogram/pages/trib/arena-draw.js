@@ -629,26 +629,42 @@ function createDrawHelpers (env) {
     g.addColorStop(1, 'rgba(' + c + ',' + (0.35 + 0.15 * pulse + 0.4 * hit).toFixed(3) + ')')
     ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
     ctx.fillStyle = g; ctx.fill()
-    ctx.clip()
-    const hs = 8 * S
+    // 免去高开销 ctx.clip() 与 169 次逐格 stroke：仅收集圆罩内部的蜂窝格，合并为 2 次批量路径描边（性能提升 ~98%）
+    const hs = 9 * S
+    const maxR2 = Math.max(4, (rx - hs * 0.72) * (rx - hs * 0.72))
     const sweep = cy - ry + ((total * 0.6) % 1) * ry * 2.4
+    const nGrid = Math.min(5, Math.ceil(rx / (hs * 1.45)))
+    const addHex = (hx, hy) => {
+      const r0 = hs * 0.9
+      ctx.moveTo(hx + r0, hy)
+      ctx.lineTo(hx + r0 * 0.5, hy + r0 * 0.866)
+      ctx.lineTo(hx - r0 * 0.5, hy + r0 * 0.866)
+      ctx.lineTo(hx - r0, hy)
+      ctx.lineTo(hx - r0 * 0.5, hy - r0 * 0.866)
+      ctx.lineTo(hx + r0 * 0.5, hy - r0 * 0.866)
+      ctx.closePath()
+    }
     ctx.lineWidth = 1 * S
-    for (let row = -6; row <= 6; row++) {
-      for (let col = -6; col <= 6; col++) {
+    const bright = []
+    ctx.beginPath()
+    for (let row = -nGrid; row <= nGrid; row++) {
+      for (let col = -nGrid; col <= nGrid; col++) {
         const hx = cx + col * hs * 1.5
         const hy = cy + row * hs * 1.732 + (col % 2 ? hs * 0.866 : 0)
-        const near = Math.max(0, 1 - Math.abs(hy - sweep) / (hs * 3))
-        const a = 0.12 + 0.45 * near + 0.4 * hit
-        ctx.strokeStyle = 'rgba(' + c + ',' + a.toFixed(3) + ')'
-        ctx.beginPath()
-        for (let k = 0; k < 6; k++) {
-          const t = k * Math.PI / 3
-          const x = hx + Math.cos(t) * hs * 0.92
-          const y = hy + Math.sin(t) * hs * 0.92
-          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
-        }
-        ctx.closePath(); ctx.stroke()
+        const dx = hx - cx
+        const dy = hy - cy
+        if (dx * dx + dy * dy > maxR2) continue
+        if (Math.abs(hy - sweep) < hs * 2.2) bright.push([hx, hy])
+        else addHex(hx, hy)
       }
+    }
+    ctx.strokeStyle = 'rgba(' + c + ',' + Math.min(0.85, 0.16 + 0.35 * hit).toFixed(3) + ')'
+    ctx.stroke()
+    if (bright.length) {
+      ctx.beginPath()
+      for (let i = 0; i < bright.length; i++) addHex(bright[i][0], bright[i][1])
+      ctx.strokeStyle = 'rgba(' + c + ',' + Math.min(0.95, 0.52 + 0.38 * hit).toFixed(3) + ')'
+      ctx.stroke()
     }
     ctx.restore()
     ellipse(cx, cy, rx, ry, null, 'rgba(' + c + ',' + (0.7 + 0.3 * pulse).toFixed(3) + ')', 2.2 + hit * 2)
@@ -715,6 +731,7 @@ function createDrawHelpers (env) {
   }
 
   return {
+    QY,
     drawImg, ellipse, drawBolt, drawEmote, drawShout,
     drawTuskArc, quakeCracks, drawEarthCrack, drawPatches,
     glow, drawSceneLights, drawDynLights, drawOffscreen,

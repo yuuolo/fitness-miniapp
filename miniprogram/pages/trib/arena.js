@@ -425,6 +425,7 @@ function createArena (opt) {
     getClone: () => clone
   })
   const {
+    QY,
     drawImg, ellipse, drawBolt, drawEmote, drawShout,
     drawTuskArc, quakeCracks, drawPatches,
     glow, drawSceneLights, drawDynLights, drawOffscreen,
@@ -449,7 +450,7 @@ function createArena (opt) {
     setShake: v => { shake = v }
   })
   const {
-    mjBossAi, bossBase, bossStart, bossBrain,
+    mjBossAi, bossBase, bossDodgeDir, bossStart, bossBrain,
     updateFrostSpray, updateMist, drawMist, drawMouthGlow, drawFrostSpray,
     bossHazardLand, updatePatches
   } = bossMod
@@ -2269,8 +2270,18 @@ function createArena (opt) {
     cam.y = Math.max(OY - (CAM.top || 0) * AS + (h - H) * 0.55,
       Math.min(OY + WH - h * 0.45 - H * 0.55, cam.y + (ty - cam.y) * k))
   }
-  // 视差图层：f < 1 画在场地后面（远景 / 中景），f > 1 画在人物前面（近景）
+  // 视差图层：所有后景分层与抠空地面全部到齐才从整张 IMG.bg 切换到视差分层，绝不半途切出缺层黑底
+  function layersReady () {
+    if (!CAM.floor || !IMG[CAM.floor]) return false
+    const ls = CAM.layers || []
+    if (!ls.length) return false
+    for (let i = 0; i < ls.length; i++) {
+      if (ls[i].f <= 1 && !IMG[ls[i].key]) return false
+    }
+    return true
+  }
   function drawLayers (front) {
+    if (!front && !layersReady()) return
     for (const L of CAM.layers || []) {
       if ((L.f > 1) !== front) continue
       const img = IMG[L.key]
@@ -2983,11 +2994,15 @@ function createArena (opt) {
     floor = n
     floorType = ['', 'fight', 'fight', 'event', 'elite', 'boss'][n]
     phaseT = 0
-    // 地上剩的灵石自动收走；敌方弹道清空
+    // 地上剩的灵石自动收走；敌方弹道与上一层地面残留特效清空，避免累积拖慢第 4、5 层渲染
     loot += ORBS.length
     ORBS.length = 0
     B.length = 0
     STK.length = 0
+    PATCH.length = 0
+    FIRE.length = 0
+    WAVES.length = 0
+    MIST.length = 0
     if (ICE) {
       FROST.length = 0
       for (let i = 0; i < 3; i++) { const q = randInArena(30 * S); FROST.push({ x: q.x, y: q.y, r: 28 * S, t: 0, life: 9999 }) }
@@ -3341,8 +3356,8 @@ function createArena (opt) {
     VIEW.cx = Math.round(cam.x); VIEW.cy = Math.round(cam.y)
     ctx.translate(-Math.round(cam.x), -Math.round(cam.y))
     drawLayers(false)
-    // 有分层图：画抠好的地面层（远景 / 中景从天空和浮岛下面透出来）；没有就整张背景
-    const floorImg = (CAM.floor && IMG[CAM.floor] && IMG[CAM.layers[0].key]) ? IMG[CAM.floor] : IMG.bg
+    // 有分层图：后景所有视差层与地面层全部就绪后再切分层，否则稳画整张背景
+    const floorImg = layersReady() ? IMG[CAM.floor] : IMG.bg
     if (!drawImg(floorImg, OX, OY, ART_W * AS, ART_H * AS)) {
       ellipse(A.cx, A.cy, A.rx, A.ry, '#2a3346', 'rgba(120,200,255,0.4)', 2)
     }
@@ -3886,7 +3901,8 @@ function createArena (opt) {
         ctx.save(); ctx.globalAlpha = 0.32 * (e.ghost ? e.fade : 1)
         ctx.translate(e.x + (zp ? zp.dx : 0), e.y + (zp ? zp.dy : 0)); if (fl) ctx.scale(-1, 1)
         ctx.transform(1, 0, -0.55 * (fl ? -1 : 1), 0.32, 0, 0)
-        try { ctx.drawImage(SM.sil, f * SM.w, A.row * SM.h, SM.w, SM.h, -dw / 2, -sz, dw, sz) } catch (er) {}
+        const sk = SM.sil._silK || 1
+        try { ctx.drawImage(SM.sil, f * SM.w * sk, A.row * SM.h * sk, SM.w * sk, SM.h * sk, -dw / 2, -sz, dw, sz) } catch (er) {}
         ctx.restore()
       }
       paint(e.flash > 0 && !(e.white > 0) ? 0.7 : 1)

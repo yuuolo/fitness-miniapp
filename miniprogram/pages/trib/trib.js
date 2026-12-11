@@ -7,7 +7,7 @@
 // 战斗由 arena.js 在 canvas 上跑。中途退出按失败结算。
 const api = require('../../utils/api')
 const { createHubClient } = require('../../utils/xiu-ws')
-const { loadCanvasImage, loadJsonCached } = require('../../utils/xiu-assets')
+const { loadCanvasImage, loadJsonCached, getCachedPath, ensureCachedMedia } = require('../../utils/xiu-assets')
 const { createArena, SPELL_DEF, sceneImages } = require('./arena')
 const { loadPack, silhouette } = require('./fighter')
 const sfxBank = require('./sfxbank')
@@ -35,9 +35,16 @@ const SFX_KEYS = ['crit', 'thump', 'kill', 'freeze', 'punch_2', 'punch_3', 'slic
 // 男女修人声：战斗喝声/受击 + 中文喊招（按当前角色性别按需预加载）
 const VOX_SUFFIXES = ['atk1', 'atk2', 'big', 'hurt', 'fireball', 'heal', 'ice', 'guard', 'spike', 'vine', 'palm', 'shield', 'sword', 'zhen', 'split', 'tianjian', 'bengshan', 'jianxuan', 'zhongquan', 'dan', 'dan_kb', 'dan_hx', 'fu', 'fu_jd', 'fu_zy', 'zhenhuo', 'yishan', 'yinlei', 'fatian', 'custom', 'dao', 'gun']
 const VOX_GRUNT = { atk: 1, atk1: 1, atk2: 1, big: 1, hurt: 1 }
-// 离屏 canvas（做影子剪影）；基础库太老没有就返回 null，影子退回椭圆
+// 离屏 canvas（做半分辨率影子剪影）；单场限制数量上限防止多场累积耗尽移动端 GPU FBO 显存导致第 4/5 层丢贴图
+let offBudget = 0
+function resetOffscreenBudget() { offBudget = 0 }
 function offscreen(w, h) {
-  try { return wx.createOffscreenCanvas ? wx.createOffscreenCanvas({ type: '2d', width: w, height: h }) : null } catch (e) { return null }
+  if (offBudget >= 16) return null
+  try {
+    const c = wx.createOffscreenCanvas ? wx.createOffscreenCanvas({ type: '2d', width: w, height: h }) : null
+    if (c) offBudget++
+    return c
+  } catch (e) { return null }
 }
 
 const SPELL_UI = {
@@ -420,6 +427,11 @@ Page({
     SFX_KEYS.concat(voxKeys).forEach(k => { if (!seen[k]) { seen[k] = 1; ordered.push(k) } })
     sfxBank.preload(ordered.map(k => [k, api.base() + '/xiu/audio/' + k + '.mp3?v=' + AUDIO_V]))
     sfxBank.resume()
+    // 秘境与渡劫提前后台落盘缓存第 5 层首领战 BGM，避免打到第 5 层切歌时突然拉取 400KB 音频流阻塞渲染
+    if (params && params.mode !== 'duel' && params.mode !== 'dummy') {
+      ensureCachedMedia(api.base() + '/xiu/audio/bgm_boss.mp3?v=' + AUDIO_V)
+      ensureCachedMedia(api.base() + '/xiu/audio/bgm_boss2.mp3?v=' + AUDIO_V)
+    }
   },
   playSfx(k) {
     if (k === 'charge_stop') {
@@ -519,7 +531,10 @@ Page({
     this.bgmName = name
     try {
       const a = wx.createInnerAudioContext()
-      a.src = api.base() + '/xiu/audio/' + name + '.mp3?v=' + AUDIO_V
+      const remoteUrl = api.base() + '/xiu/audio/' + name + '.mp3?v=' + AUDIO_V
+      const localBgm = getCachedPath(remoteUrl)
+      a.src = localBgm || remoteUrl
+      if (!localBgm) ensureCachedMedia(remoteUrl)
       a.loop = true
       a.volume = old ? 0 : this.bgmVol(name)
       this.bgm = a
@@ -650,13 +665,47 @@ Page({
     }
     addFighter(params.player)
     addFighter(params.opp)
-    if (params.mode !== 'duel' && params.mode !== 'mijing' && params.mode !== 'dummy') {
+    // 秘境第 4 层精英「猛扑」用到 spike，各章首领与地形用到 ice_hit / fire_hit / slash / thunder，全部纳入开局预加载
+    if (params.mode === 'mijing') {
+      map.spike = 1
+      if (params.boss === 'jiao' || params.key === 'hantan') { map.ice_fly = 1; map.ice_hit = 1 }
+      if (params.boss === 'chanwang' || params.key === 'yanyu' || (params.minionKinds || []).indexOf('firerat') >= 0) { map.fire_fly = 1; map.fire_hit = 1 }
+      if (params.boss === 'zhanjiang' || params.key === 'jinge') map.slash = 1
+    } else if (params.mode !== 'duel' && params.mode !== 'dummy') {
       map.thunder = 1
+      map.spike = 1
       if (params.fire) map.fire_hit = 1
     }
-    if (params.key === 'yanyu' || (params.minionKinds || []).indexOf('firerat') >= 0) map.fire_hit = 1
-    if (params.key === 'jinge') map.slash = 1
     return map
+  },
+
+  // 开局前将全部图片（含第 4 层精英特效、第 5 层首领大图与半分辨率剪影）预先在 GPU 画 1 像素预热显存，
+  // 彻底消除移动端 Canvas 2D 在打到第 4/5 层首次 drawImage 时懒解码大纹理造成的卡顿与贴图延迟
+  warmGpuTextures(ctx, images, rigs, fx, mon) {
+    if (!ctx) return
+    try {
+      ctx.save()
+      ctx.globalAlpha = 0.002
+      const touch = img => { if (img) { try { ctx.drawImage(img, 0, 0, 2, 2) } catch (e) {} } }
+      Object.keys(images || {}).forEach(k => touch(images[k]))
+      Object.keys(fx || {}).forEach(k => touch(fx[k] && fx[k].img))
+      Object.keys(mon || {}).forEach(k => {
+        const m = mon[k]
+        if (m) { touch(m.img); touch(m.sil) }
+      })
+      ;['player', 'opp'].forEach(rk => {
+        const pk = rigs && rigs[rk]
+        if (!pk) return
+        if (pk.hair) { touch(pk.hair.img); touch(pk.hair.sil) }
+        if (pk.weapon) touch(pk.weapon.img)
+        Object.keys(pk.anims || {}).forEach(ak => {
+          const a = pk.anims[ak]
+          if (a) { touch(a.img); touch(a.sil) }
+        })
+      })
+      ctx.restore()
+      ctx.clearRect(0, 0, 4, 4)
+    } catch (e) {}
   },
 
   boot(params) {
@@ -681,7 +730,10 @@ Page({
         canvas.width = r.width * dpr
         canvas.height = r.height * dpr
         const ctx = canvas.getContext('2d')
+        resetOffscreenBudget()
+        this._btnSig = ''
         const art = params.art || {}
+        // 开局前把全章必需贴图（含视差层、第 4 层精英与第 5 层首领序列帧）一次性通过限并发缓存队列加载完再进场，战斗全程 0 贴图下载
         const coreWant = {
           bg: abs(art.bg), boss: abs(art.boss), minion: abs(art.minion),
           player: abs(params.player && params.player.portrait)
@@ -689,21 +741,20 @@ Page({
         if (params.opp && params.opp.portrait) coreWant.opp = abs(params.opp.portrait)
         Object.keys(art.minions || {}).forEach(k => { coreWant['m_' + k] = abs(art.minions[k]) })
         const lay = sceneImages(art.bg)
-        const lazyWant = {}
-        Object.keys(lay).forEach(k => {
-          if (k === 'floor') coreWant[k] = abs(lay[k])
-          else lazyWant[k] = abs(lay[k])
-        })
+        Object.keys(lay).forEach(k => { coreWant[k] = abs(lay[k]) })
 
         let doneSteps = 0
-        const totalSteps = Object.keys(coreWant).filter(k => !!coreWant[k]).length + 6
-        this.setData({ loadPct: 10, loadText: '正在准备场景与贴图…', bootRetry: false })
+        const fxCount = Object.keys(this.neededFxOf(params)).length
+        const animCount = this.neededAnimsOf(params.player).length + (params.opp ? this.neededAnimsOf(params.opp).length : 0) + 2
+        const monCount = params.mode === 'duel' ? 0 : ((params.minionKinds ? params.minionKinds.length : 1) + (params.boss ? 2 : 0))
+        const totalSteps = Object.keys(coreWant).filter(k => !!coreWant[k]).length + fxCount + animCount + monCount
+        this.setData({ loadPct: 8, loadText: '正在准备场景与贴图…', bootRetry: false })
         const tickProgress = label => {
           if (this._dead || this.data.stage !== 'loading') return
           doneSteps++
-          const pct = Math.min(96, Math.round((doneSteps / Math.max(1, totalSteps)) * 88) + 8)
+          const pct = Math.min(98, Math.round((doneSteps / Math.max(1, totalSteps)) * 90) + 8)
           const now = Date.now()
-          if (!this._progAt || now - this._progAt > 90 || pct >= 95) {
+          if (!this._progAt || now - this._progAt > 90 || pct >= 97) {
             this._progAt = now
             this.setData({ loadPct: pct, loadText: label || this.data.loadText })
           }
@@ -711,17 +762,18 @@ Page({
 
         const images = {}
         Promise.all([
-          this.loadImages(canvas, coreWant, images, 1, () => tickProgress('正在加载战场贴图…')),
+          this.loadImages(canvas, coreWant, images, 1, () => tickProgress('正在加载场景贴图…')),
           this.loadRigs(canvas, params, () => tickProgress('正在加载角色动作…')),
           this.loadFx(canvas, params, () => tickProgress('正在加载法术光效…')),
-          this.loadMon(canvas, params, () => tickProgress('正在加载妖兽序列帧…'))
+          this.loadMon(canvas, params, () => tickProgress('正在加载首领与妖兽…'))
         ]).then(([_, rigs, fx, mon]) => {
           // 加载中途已经退出页面：不再开打（以前会在已关掉的页面上起一个停不下来的战斗循环 + 循环背景音乐）
           if (this._dead) return resolve()
           if (!images.bg && !(rigs && rigs.player) && !images.player) {
             return reject(new Error('网络较慢，贴图未就绪，请点按钮重试'))
           }
-          this.loadImages(canvas, lazyWant, images, 2)
+          // 全部贴图（含第 5 层首领）开打前先预热上传至 GPU 显存
+          this.warmGpuTextures(ctx, images, rigs, fx, mon)
           // 保险：同一页再开一场前，把上一场的循环停掉（不留后台循环）
           if (this.arena) { try { this.arena.destroy() } catch (e) {} this.arena = null }
           const spells = ['dash'].concat(((params.player && params.player.spells) || []).map(x => (typeof x === 'string' ? x : x.key)))
@@ -799,69 +851,59 @@ Page({
     return loadCanvasImage(canvas, url, opts)
   },
 
-  // 战斗特效（服务器 /xiu/fx/fx.json + 序列帧图）：缺哪个，引擎就用代码画的替代
+  // 战斗特效：本场所需全部特效（含第 4 层精英与第 5 层首领技能特效）统一在开局前加载就绪
   loadFx(canvas, params, onStep) {
     const base = api.base()
     const wantMap = this.neededFxOf(params || {})
-    const coreFx = { dash: 1, hit: 1, hit_big: 1, poof: 1 }
     return this.getJson('/xiu/fx/fx.json', d => !!d.fx).then(m => {
       if (!m) return {}
       const out = {}
-      const coreJobs = []
+      const jobs = []
       Object.keys(m.fx).forEach(k => {
         if (!wantMap[k]) return
         const F = m.fx[k]
-        const pri = coreFx[k] ? 1 : 2
-        const job = this.oneImage(canvas, base + '/xiu/fx/' + F.src + '?v=' + m.v, { priority: pri }).then(img => {
+        jobs.push(this.oneImage(canvas, base + '/xiu/fx/' + F.src + '?v=' + m.v, { priority: 1 }).then(img => {
           if (img) out[k] = Object.assign({ img }, F)
-          if (coreFx[k] && onStep) onStep()
-        })
-        if (coreFx[k]) coreJobs.push(job)
+          if (onStep) onStep()
+        }))
       })
-      return Promise.all(coreJobs).then(() => out)
+      return Promise.all(jobs).then(() => out)
     }).catch(() => ({}))
   },
 
-  // 怪物动作序列帧（服务器 /xiu/mon）：只加载这一场用得到的；缺了引擎画静态图
+  // 怪物动作序列帧：小怪与第 5 层首领全部在开局前加载并生成半分辨率剪影，杜绝第 4/5 层中途解码大图
   loadMon(canvas, params, onStep) {
     if (params.mode === 'duel') return Promise.resolve({})
     const base = api.base()
-    const coreList = []
-    const bossList = []
-    if (params.mode === 'mijing') (params.minionKinds || []).forEach(k => coreList.push(k === 'lazy' ? 'minion' : k))
-    else coreList.push('minion')
-    if (params.boss) bossList.push(params.boss, params.boss + '_q')
+    const wantList = []
+    if (params.mode === 'mijing') (params.minionKinds || []).forEach(k => wantList.push(k === 'lazy' ? 'minion' : k))
+    else wantList.push('minion')
+    if (params.boss) wantList.push(params.boss, params.boss + '_q')
     return this.getJson('/xiu/mon/mon.json', d => !!d.mon).then(m => {
       if (!m) return {}
       const out = {}
-      const loadKey = (k, pri, countStep) => {
-        if (!k || !m.mon[k]) return Promise.resolve()
-        const M = m.mon[k]
-        return this.oneImage(canvas, base + '/xiu/mon/' + M.src + '?v=' + m.v, { priority: pri }).then(img => {
-          if (img) out[k] = Object.assign({ img, sil: silhouette(img, offscreen) }, M)
-          if (countStep && onStep) onStep()
-        })
-      }
       const seen = {}
-      const coreJobs = []
-      coreList.forEach(k => {
-        if (k && !seen[k]) { seen[k] = 1; coreJobs.push(loadKey(k, 1, true)) }
+      const jobs = []
+      wantList.forEach(k => {
+        if (!k || seen[k] || !m.mon[k]) return
+        seen[k] = 1
+        const M = m.mon[k]
+        jobs.push(this.oneImage(canvas, base + '/xiu/mon/' + M.src + '?v=' + m.v, { priority: 1 }).then(img => {
+          if (img) out[k] = Object.assign({ img, sil: silhouette(img, offscreen) }, M)
+          if (onStep) onStep()
+        }))
       })
-      bossList.forEach(k => {
-        if (k && !seen[k]) { seen[k] = 1; loadKey(k, 2, false) }
-      })
-      return Promise.all(coreJobs).then(() => out)
+      return Promise.all(jobs).then(() => out)
     }).catch(() => ({}))
   },
 
-  // 纸娃娃角色素材（服务器 /xiu/char）：拿不到就返回空，战斗退回静态立绘
+  // 纸娃娃角色素材：按当前兵器裁剪后全部在开局前加载就绪，战斗全程不再动态解码角色大图
   loadRigs(canvas, params, onStep) {
     const base = api.base()
     const io = { image: (url, opts) => this.oneImage(canvas, url, opts), offscreen }
     const meta = this.getJson('/xiu/char/meta.json', d => !!d.bodies)
     const lookOf = p => {
       const lk = Object.assign({ body: 'm' }, p && p.look)
-      // 开发版预览外观：?q=0~4（法袍品质换色）&hair=topknot_silver&body=f（女修）
       if (isDevelop() && (this.query.body === 'f' || this.query.body === 'm')) lk.body = this.query.body
       if (isDevelop() && this.query.q !== undefined) lk.q = Number(this.query.q) || 0
       if (isDevelop() && this.query.hair) lk.hair = String(this.query.hair)
@@ -869,18 +911,20 @@ Page({
     }
     return meta.then(m => {
       if (!m) return {}
+      const pAnims = this.neededAnimsOf(params.player)
       const jobs = [
         loadPack(m, lookOf(params.player), base, io, {
-          onlyAnims: this.neededAnimsOf(params.player),
-          coreAnims: ['idle', 'run'],
+          onlyAnims: pAnims,
+          coreAnims: pAnims,
           priority: 1,
           onStep
         })
       ]
       if (params.opp) {
+        const oAnims = this.neededAnimsOf(params.opp)
         jobs.push(loadPack(m, lookOf(params.opp), base, io, {
-          onlyAnims: this.neededAnimsOf(params.opp),
-          coreAnims: ['idle', 'run'],
+          onlyAnims: oAnims,
+          coreAnims: oAnims,
           priority: 1,
           onStep
         }))
@@ -900,12 +944,27 @@ Page({
       }, 6000)
     }
     if (h.phase !== 'win' && h.phase !== 'lose') this._bgmStopped = false
-    const btns = this.data.spellBtns.map(b => Object.assign({}, b, { cd: (h.cds && h.cds[b.k]) || 0 },
-      b.k === 'dash' ? { chg: h.dashChg !== undefined ? h.dashChg : 2 } : null,
-      b.k === 'zhen' && h.zhenLeft >= 0 ? { name: '布阵 ' + h.zhenLeft } : null,
-      b.k === 'dan' && h.danLeft >= 0 ? { chg: h.danLeft } : null,
-      b.k === 'fu' && h.fuLeft >= 0 ? { chg: h.fuLeft } : null))
-    this.setData({ hud: h, spellBtns: btns })
+    const curBtns = this.data.spellBtns
+    let sig = ''
+    for (let i = 0; i < curBtns.length; i++) {
+      const b = curBtns[i]
+      const cd = (h.cds && h.cds[b.k]) || 0
+      const chg = b.k === 'dash' ? (h.dashChg !== undefined ? h.dashChg : 2)
+        : (b.k === 'dan' && h.danLeft >= 0 ? h.danLeft : (b.k === 'fu' && h.fuLeft >= 0 ? h.fuLeft : b.chg))
+      const nm = b.k === 'zhen' && h.zhenLeft >= 0 ? ('布阵 ' + h.zhenLeft) : b.name
+      sig += cd + ',' + chg + ',' + nm + '|'
+    }
+    if (sig !== this._btnSig) {
+      this._btnSig = sig
+      const btns = curBtns.map(b => Object.assign({}, b, { cd: (h.cds && h.cds[b.k]) || 0 },
+        b.k === 'dash' ? { chg: h.dashChg !== undefined ? h.dashChg : 2 } : null,
+        b.k === 'zhen' && h.zhenLeft >= 0 ? { name: '布阵 ' + h.zhenLeft } : null,
+        b.k === 'dan' && h.danLeft >= 0 ? { chg: h.danLeft } : null,
+        b.k === 'fu' && h.fuLeft >= 0 ? { chg: h.fuLeft } : null))
+      this.setData({ hud: h, spellBtns: btns })
+    } else {
+      this.setData({ hud: h })
+    }
     if (this.SPAR && this._sparWs && this._sparWs.isOpen() && !this.settled) {
       const now = Date.now()
       if (!this._sparHpAt || now - this._sparHpAt >= 400) {
