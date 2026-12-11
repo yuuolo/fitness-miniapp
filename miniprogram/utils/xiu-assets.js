@@ -6,7 +6,7 @@
 // 3. 下载成功的贴图与音效落盘到 wx.env.USER_DATA_PATH/xiu_cache（上限 45MB LRU 自动清理），二次进图 0ms 本地直读，彻底免疫弱网。
 
 const IDX_KEY = 'xiuAssetIdx_v1'
-const JSON_PREFIX = 'xiuJson_v1:'
+const JSON_PREFIX = 'xiuJson_v2:'
 const CACHE_DIR_NAME = 'xiu_cache'
 const MAX_CACHE_BYTES = 45 * 1024 * 1024 // 45 MB，远低于小程序 200MB 本地文件上限
 const IMG_CONCURRENCY = 5
