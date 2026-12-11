@@ -249,13 +249,22 @@ function createRig (pack) {
 }
 
 /**
- * 按外观加载一个角色要用的图。
+ * 按外观加载一个角色要用的图（支持按需动作裁剪 + 核心动作先行开局 + 其余动作后台热挂载）。
  * look: { body: 'm' | 'f', outfit: 0 | 1 | 2, q: 法袍品质 0-4（换色）, hair: 发型 key, weapon: { type: 'sword', q } | null }
- * io: { image(url) → Promise<img|null>, offscreen(w, h) → 离屏 canvas（做影子剪影，可省略） }；base：服务器地址
- * 返回 Promise<pack | null>（meta 拿不到、体型还没做、或者主要动作加载失败时为 null，战斗页退回静态立绘）
+ * io: { image(url, opts) → Promise<img|null>, offscreen(w, h) → 离屏 canvas（做影子剪影，可省略） }；base：服务器地址
+ * opts（可选）:
+ *   - onlyAnims: 仅加载用得到的动作名数组（裁剪无关兵器动作）
+ *   - coreAnims: 开局门禁必须先就绪的动作（如 ['idle', 'run']）；其余动作在返回 pack 后继续后台加载并热挂载进 pack.anims
+ *   - priority: 核心图层优先级（默认 1），次要动作自动降一级
+ *   - onStep: 每完成一张核心图回调一次（用于进度条）
  */
-function loadPack (meta, look, base, io) {
+function loadPack (meta, look, base, io, opts) {
   look = look || {}
+  opts = opts || {}
+  const priCore = opts.priority || 1
+  const priLazy = Math.min(3, priCore + 1)
+  const step = () => { if (opts.onStep) { try { opts.onStep() } catch (e) {} } }
+
   const body = meta && meta.bodies && (meta.bodies[look.body] || null)
   if (!body) return Promise.resolve(null)
   const ofKey = body.outfits[String(look.outfit || 0)] ? String(look.outfit || 0) : '0'
@@ -268,35 +277,65 @@ function loadPack (meta, look, base, io) {
   if (outfit.hairTints && hc && outfit.hairTints.indexOf(hc) >= 0) tint = (tint || ofKey) + '_' + hc
   const v = '?v=' + (meta.v || 1)
   const anims = {}
-  const jobs = Object.keys(outfit.anims).map(name => {
+
+  let allNames = Object.keys(outfit.anims)
+  if (opts.onlyAnims && opts.onlyAnims.length) {
+    const allow = { idle: 1 }
+    opts.onlyAnims.forEach(n => { allow[n] = 1 })
+    allNames = allNames.filter(n => !!allow[n])
+  }
+
+  let coreMap = null
+  if (opts.coreAnims && opts.coreAnims.length) {
+    coreMap = { idle: 1 }
+    opts.coreAnims.forEach(n => { coreMap[n] = 1 })
+  }
+
+  const loadOneAnim = (name, pri, countStep) => {
     const a = outfit.anims[name]
     const src = tint ? a.src.replace('/' + ofKey + '/', '/' + tint + '/') : a.src
-    return io.image(base + '/xiu/char/' + src + v).then(img => {
+    return io.image(base + '/xiu/char/' + src + v, { priority: pri }).then(img => {
       if (img) anims[name] = { img, n: a.n, hit: a.hit, head: a.head, hand: a.hand, feet: a.feet, sil: silhouette(img, io.offscreen) }
+      if (countStep) step()
     })
+  }
+
+  const coreJobs = []
+  const lazyNames = []
+  allNames.forEach(name => {
+    if (!coreMap || coreMap[name]) coreJobs.push(loadOneAnim(name, priCore, true))
+    else lazyNames.push(name)
   })
-  let hair = null
+
+  const pack = { body: { cell: body.cell, pivot: body.pivot, height: body.height }, anims, hair: null, weapon: null }
+
   // 发型图层只贴给同一体型（男修的发髻不能贴到女修头上）；女修头发画在身上，没有默认发型图层
   const same = k => k && meta.hair && meta.hair[k] && (meta.hair[k].body || 'm') === look.body
   const hk = same(look.hair) ? look.hair : (meta.defaultHair && meta.defaultHair[look.body])
   const hm = same(hk) && meta.hair[hk]
   if (hm) {
-    jobs.push(io.image(base + '/xiu/char/' + hm.src + v).then(img => {
-      if (img) hair = { img, cell: hm.cell, anchor: hm.anchor, sil: silhouette(img, io.offscreen) }
+    coreJobs.push(io.image(base + '/xiu/char/' + hm.src + v, { priority: priCore }).then(img => {
+      if (img) pack.hair = { img, cell: hm.cell, anchor: hm.anchor, sil: silhouette(img, io.offscreen) }
+      step()
     }))
   }
   // 兵器图：meta.weapons[type][品质]，握把位置 grip 是图里手握住的那一点
-  let weapon = null
   const wl = look.weapon && meta.weapons && meta.weapons[look.weapon.type]
   const wm = wl && (wl[String(look.weapon.q || 0)] || wl['0'])
   if (wm) {
-    jobs.push(io.image(base + '/xiu/char/' + wm.src + v).then(img => {
-      if (img) weapon = { img, grip: wm.grip, w: wm.w, h: wm.h, scale: wm.scale || 1 }
+    coreJobs.push(io.image(base + '/xiu/char/' + wm.src + v, { priority: priCore }).then(img => {
+      if (img) pack.weapon = { img, grip: wm.grip, w: wm.w, h: wm.h, scale: wm.scale || 1 }
+      step()
     }))
   }
-  return Promise.all(jobs).then(() => {
+
+  return Promise.all(coreJobs).then(() => {
     if (!anims.idle) return null
-    return { body: { cell: body.cell, pivot: body.pivot, height: body.height }, anims, hair, weapon }
+    // 次要动作（招式 / 受击 / 倒地）在后台继续限并发下载，完成即热挂载进 pack.anims
+    if (lazyNames.length) {
+      lazyNames.forEach(name => { loadOneAnim(name, priLazy, false).catch(() => {}) })
+    }
+    return pack
   })
 }
 

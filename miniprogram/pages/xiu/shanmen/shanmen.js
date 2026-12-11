@@ -1,6 +1,7 @@
 // 炼体宗 · 山门（可走动场景 + 在线同屏 + 抱拳打气 + 预设修仙气泡 + 实时邀约擂台切磋）
 const api = require('../../../utils/api')
 const { createHubClient } = require('../../../utils/xiu-ws')
+const { loadCanvasImage, loadJsonCached } = require('../../../utils/xiu-assets')
 const { loadPack } = require('../../trib/fighter')
 const { createScene } = require('./scene')
 
@@ -30,6 +31,8 @@ Page({
   data: {
     ready: false,
     err: '',
+    loadPct: 0,
+    loadText: '山门云雾散开中…',
     near: null,           // 靠近的同门 / NPC / 门口
     sheet: null,          // 打开的面板（npc / spot / peer / peers）
     hint: false,
@@ -103,32 +106,48 @@ Page({
       canvas.height = Math.round(hit.height * dpr)
       const ctx = canvas.getContext('2d')
       this.canvas = canvas
+      this.setData({ err: '', loadPct: 12, loadText: '正在读取山门舆图…' })
       Promise.all([this.loadMap(false), this.getJson('/xiu/map/shanmen.json', d => !!d.walk), this.getJson('/xiu/char/meta.json', d => !!d.bodies)]).then(([map, layout, meta]) => {
         if (this._dead) return
         if (!map) return
-        if (!layout) { this.setData({ err: '山门的图没加载出来，稍后再试' }); return }
+        if (!layout) { this.setData({ err: '山门的图没加载出来，点此重试' }); return }
         this.layout = layout
         this._peerMeta = meta ? slim(meta, ['idle', 'run']) : null
+        const nm = meta ? slim(meta, ['idle', 'breathe']) : null
         const base = api.base()
-        const io = { image: url => this.oneImage(canvas, url) }
+        const io = { image: (url, opts) => this.oneImage(canvas, url, opts) }
         this._io = io
-        const jobs = [this.oneImage(canvas, base + layout.img + '?v=' + (layout.v || 1))]
-        if (meta) {
-          const pm = this._peerMeta
-          const nm = slim(meta, ['idle', 'breathe'])
-          jobs.push(loadPack(pm, Object.assign({ body: 'm' }, map.look), base, io).catch(() => null))
-          ;(layout.npcs || []).forEach(n => jobs.push(loadPack(nm, n.look, base, io).catch(() => null)))
+
+        let doneSteps = 0
+        const totalSteps = 1 + (meta ? 3 : 0)
+        const tick = txt => {
+          if (this._dead || this.data.ready) return
+          doneSteps++
+          const pct = Math.min(96, 25 + Math.round((doneSteps / Math.max(1, totalSteps)) * 70))
+          this.setData({ loadPct: pct, loadText: txt || '正在加载山门画卷…' })
         }
-        return Promise.all(jobs).then(([bg, player, ...npcPacks]) => {
+        this.setData({ loadPct: 28, loadText: '正在绘制山门画卷…' })
+
+        // 第一级只等山门背景与玩家自己（秒进山门），NPC 与在线同门在后台限并发热挂载
+        const jobs = [
+          this.oneImage(canvas, base + layout.img + '?v=' + (layout.v || 1), { priority: 1 }).then(img => { tick('正在凝练本尊法相…'); return img })
+        ]
+        if (meta) {
+          jobs.push(loadPack(this._peerMeta, Object.assign({ body: 'm' }, map.look), base, io, {
+            onlyAnims: ['idle', 'run'],
+            coreAnims: ['idle', 'run'],
+            priority: 1,
+            onStep: () => tick('正在凝练本尊法相…')
+          }).catch(() => null))
+        }
+        return Promise.all(jobs).then(([bg, player]) => {
           if (this._dead) return
-          if (!bg) { this.setData({ err: '山门的图没加载出来，稍后再试' }); return }
+          if (!bg) { this.setData({ err: '网络较慢，山门画卷未加载出来，点此重试' }); return }
           if (player && map.look) this._packCache[lookKey(map.look)] = player
-          const npcs = {}
-          ;(layout.npcs || []).forEach((n, i) => { if (npcPacks[i]) npcs[n.key] = npcPacks[i] })
           const sp = (layout.spawn && layout.spawn[this.from]) || [layout.w / 2, layout.h / 2, 0]
           this.scene = createScene({
             canvas, ctx, dpr, width: hit.width, height: hit.height, layout, bg,
-            rigs: { player, npcs },
+            rigs: { player, npcs: {} },
             spawn: sp,
             badges: this.badges,
             joyView: () => this._joyView || null,
@@ -143,11 +162,23 @@ Page({
             onArrive: tg => this.open(tg)
           })
           this.scene.start()
-          this.setData({ ready: true })
+          this.setData({ ready: true, loadPct: 100 })
+          // 静态 NPC 走优先级 2 后台加载并热挂载进场景
+          if (nm) {
+            ;(layout.npcs || []).forEach(n => {
+              loadPack(nm, n.look, base, io, {
+                onlyAnims: ['idle', 'breathe'],
+                coreAnims: ['idle'],
+                priority: 2
+              }).then(pk => {
+                if (!this._dead && pk && this.scene) this.scene.setNpcRig(n.key, pk)
+              }).catch(() => {})
+            })
+          }
           this.playBgm()
           this.connectHub()
         })
-      }).catch(e => { if (!this._dead) this.setData({ err: (e && e.message) || '山门没加载出来' }) })
+      }).catch(e => { if (!this._dead) this.setData({ err: (e && e.message) || '山门没加载出来，点此重试' }) })
     })
   },
 
@@ -212,15 +243,34 @@ Page({
     }
     if (!this._packInflight) this._packInflight = {}
     if (!this._packInflight[key]) {
-      this._packInflight[key] = loadPack(this._peerMeta, Object.assign({ body: 'm' }, look), api.base(), this._io)
-        .then(pk => { if (pk) this._packCache[key] = pk; return pk })
-        .catch(() => null)
+      // 同门外观走优先级 3 排队加载，不抢主场景；失败时清理 _packInflight 以便后续自动恢复重试
+      this._packInflight[key] = loadPack(this._peerMeta, Object.assign({ body: 'm' }, look), api.base(), this._io, {
+        onlyAnims: ['idle', 'run'],
+        coreAnims: ['idle', 'run'],
+        priority: 3
+      }).then(pk => {
+        delete this._packInflight[key]
+        if (pk) this._packCache[key] = pk
+        return pk
+      }).catch(() => {
+        delete this._packInflight[key]
+        return null
+      })
     }
     this._packInflight[key].then(pk => {
-      if (!this._dead && pk && this.scene && this._peerMap[pid]) {
-        this.scene.setPeerRig(pid, pk)
-      }
+      if (this._dead || !pk || !this.scene) return
+      Object.keys(this._peerMap).forEach(pId => {
+        const peer = this._peerMap[pId]
+        if (peer && lookKey(peer.look) === key) {
+          this.scene.setPeerRig(pId, pk)
+        }
+      })
     })
+  },
+
+  retryInit () {
+    if (this.data.ready) return
+    this.init()
   },
 
   refreshPeerList () {
@@ -433,22 +483,10 @@ Page({
   },
 
   getJson (path, ok) {
-    return new Promise(done => {
-      wx.request({
-        url: api.base() + path + '?t=' + Math.floor(Date.now() / 600000),
-        success: r => done(r.statusCode === 200 && r.data && ok(r.data) ? r.data : null),
-        fail: () => done(null)
-      })
-    })
+    return loadJsonCached(api.base(), path, ok)
   },
-  oneImage (canvas, url) {
-    return new Promise(done => {
-      const img = canvas.createImage()
-      const timer = setTimeout(() => done(null), 10000)
-      img.onload = () => { clearTimeout(timer); done(img) }
-      img.onerror = () => { clearTimeout(timer); done(null) }
-      img.src = url
-    })
+  oneImage (canvas, url, opts) {
+    return loadCanvasImage(canvas, url, opts)
   },
 
   // ---------- 操作：单指拖动是摇杆，轻点是走过去 ----------

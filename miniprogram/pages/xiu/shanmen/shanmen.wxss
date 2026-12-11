@@ -2,6 +2,9 @@ page { background: #15110d; height: 100%; overflow: hidden; }
 .wrap { position: fixed; left: 0; top: 0; right: 0; bottom: 0; }
 .scene { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .msg { position: absolute; z-index: 5; left: 0; right: 0; top: 40%; text-align: center; color: #b5a58c; font-size: 28rpx; }
+.sm-load-track { width: 360rpx; height: 10rpx; margin: 18rpx auto 0; border-radius: 10rpx; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.sm-load-fill { height: 100%; border-radius: 10rpx; background: linear-gradient(90deg, #5fd3c0, #f2cf7a); transition: width 0.18s ease-out; }
+.err-retry { color: #f2cf7a; padding: 20rpx 40rpx; }
 .hint { position: absolute; z-index: 5; left: 50%; top: 96rpx; transform: translateX(-50%); padding: 10rpx 26rpx; border-radius: 30rpx;
   background: rgba(21, 17, 13, 0.78); color: #f4ead8; font-size: 24rpx; white-space: nowrap; pointer-events: none; }
 

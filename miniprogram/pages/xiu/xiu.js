@@ -2,6 +2,7 @@
 // 洞府场景（像素风立绘 + 竖版背景，图片都放服务器）+ 境界进度 + 宗门周榜 / 修为明细 / 境界墙
 // 修为全部由服务端从训练和友圈打卡推导（lib/xiu.js），这里只展示。
 const api = require('../../utils/api')
+const { warmCommonAssets } = require('../../utils/xiu-assets')
 // 洞府声音：环境声与界面音都在 /xiu/audio/（v=4 升级为 PixelLab 音频，见 tools/pixellab/build-audio.py）
 const AMB_V = 4
 const UI_VOL = { ui_tap: 0.35, gain: 0.6, levelup: 0.7, look_pick: 0.4, look_save: 0.55, eyes: 0.28, mote: 0.12, crane: 0.42, dragon_roar: 0.45 }
@@ -312,6 +313,7 @@ Page({
   },
   wakeSceneBtns() {
     if (!this.data.sceneBtnsOn) this.setData({ sceneBtnsOn: true })
+    if (this._warmTimer) { clearTimeout(this._warmTimer); this._warmTimer = null }
     this.clearSceneBtnsTimer()
     this._sceneBtnsTimer = setTimeout(() => {
       this._sceneBtnsTimer = null
@@ -364,6 +366,7 @@ Page({
     this.visit++
     this.setData({ accessReady: false })
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
+    if (this._warmTimer) { clearTimeout(this._warmTimer); this._warmTimer = null }
     this.clearSceneBtnsTimer()
     this.stopAmb(false)
     this.stopSeatLife()
@@ -373,6 +376,7 @@ Page({
     clearTimeout(this.sceneClock)
     this.visit++
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
+    if (this._warmTimer) { clearTimeout(this._warmTimer); this._warmTimer = null }
     this.clearSceneBtnsTimer()
     this.stopAmb(true)
     this.stopSeatLife()
@@ -504,6 +508,12 @@ Page({
       })
       this.seatLook = r.seat || null
       this.applyScene()
+      if (!this._warmTimer) {
+        this._warmTimer = setTimeout(() => {
+          this._warmTimer = null
+          warmCommonAssets(api.base(), r.look)
+        }, 2200)
+      }
       if (r.levelUp) this.showLevelUp(r.levelUp, st)
       else this.checkBodyChange()
     }, () => this.setData({ loaded: true }))

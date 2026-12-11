@@ -1,8 +1,10 @@
-// 战斗音效库：整个小程序共用一个 WebAudioContext，每个音效下载、解码一次后常驻，之后每一仗都复用。
+// 战斗音效库：整个小程序共用一个 WebAudioContext，每个音效下载（落盘缓存）、解码一次后常驻，之后每一仗都复用。
 //
-// 为什么：以前每进一次战斗页就新建约 50 个 useWebAudioImplement 的 InnerAudioContext、离开时全部销毁。
-// 苹果手机上反复建 / 毁这么多音频对象会越用越卡，打完几仗退出时整个小程序卡死（模拟器用的是电脑的音频，看不出来）。
-// 现在：同一个音频环境、每个音效一份解码好的数据，播放时只建一个很轻的 BufferSource（播完自动回收）。
+// 为什么：
+// 1. 以前每进一次战斗页就新建约 50 个 InnerAudioContext，或一次性无节流发 ~80 个 wx.request 和贴图抢带宽；
+// 2. 现在走 xiu-assets 的本地磁盘缓存 + 独立低并发队列（并发上限 2），二次进入直接读本地闪存，绝不阻塞贴图加载。
+const { loadAudioBuffer } = require('../../utils/xiu-assets')
+
 let ctx = null
 const bufs = {}      // key -> AudioBuffer（解码好）| 'loading'
 const failed = {}
@@ -13,22 +15,29 @@ function audioCtx() {
   return ctx
 }
 
-// 预加载：[[key, url], ...]；已经有的不重复下
+// 预加载：[[key, url], ...]；按传入优先级顺序入队，已解码或正在加载的不重复下
 function preload(list) {
   const c = audioCtx()
-  if (!c) return
-  list.forEach(([key, url]) => {
-    if (bufs[key] || failed[key] > 2) return
+  if (!c || !list || !list.length) return
+  list.forEach(pair => {
+    const key = pair[0]
+    const url = pair[1]
+    if (!key || !url || bufs[key] || (failed[key] || 0) > 2) return
     bufs[key] = 'loading'
-    wx.request({
-      url, responseType: 'arraybuffer',
-      success: r => {
-        if (r.statusCode !== 200 || !r.data) { delete bufs[key]; failed[key] = (failed[key] || 0) + 1; return }
-        try {
-          c.decodeAudioData(r.data, buf => { bufs[key] = buf }, () => { delete bufs[key]; failed[key] = (failed[key] || 0) + 1 })
-        } catch (e) { delete bufs[key]; failed[key] = (failed[key] || 0) + 1 }
-      },
-      fail: () => { delete bufs[key]; failed[key] = (failed[key] || 0) + 1 }
+    loadAudioBuffer(url).then(ab => {
+      try {
+        c.decodeAudioData(
+          ab,
+          buf => { bufs[key] = buf; delete failed[key] },
+          () => { delete bufs[key]; failed[key] = (failed[key] || 0) + 1 }
+        )
+      } catch (e) {
+        delete bufs[key]
+        failed[key] = (failed[key] || 0) + 1
+      }
+    }).catch(() => {
+      delete bufs[key]
+      failed[key] = (failed[key] || 0) + 1
     })
   })
 }

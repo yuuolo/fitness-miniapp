@@ -407,9 +407,19 @@ function createScene (o) {
       ctx.imageSmoothingEnabled = true
       r.draw(ctx, sx, sy, charH * s / bh, { alpha })
     } else {
-      ctx.fillStyle = '#e8dcc0'
-      ctx.beginPath(); ctx.arc(sx, sy - charH * s * 0.85, 4 * s, 0, Math.PI * 2); ctx.fill()
-      ctx.fillRect(sx - 4 * s, sy - charH * s * 0.72, 8 * s, charH * s * 0.7)
+      // 弱网贴图流式加载中的修仙剪影（加载完成后立即热切换为完整纸娃娃）
+      ctx.save()
+      ctx.globalAlpha = (alpha !== undefined ? alpha : 1) * 0.55
+      ctx.fillStyle = '#c8bca2'
+      ctx.beginPath(); ctx.arc(sx, sy - charH * s * 0.82, 3.6 * s, 0, Math.PI * 2); ctx.fill()
+      ctx.beginPath()
+      ctx.moveTo(sx - 3.2 * s, sy - charH * s * 0.68)
+      ctx.lineTo(sx + 3.2 * s, sy - charH * s * 0.68)
+      ctx.lineTo(sx + 5.2 * s, sy - 1.5 * s)
+      ctx.lineTo(sx - 5.2 * s, sy - 1.5 * s)
+      ctx.closePath()
+      ctx.fill()
+      ctx.restore()
     }
   }
 
@@ -648,6 +658,15 @@ function createScene (o) {
       if (dir !== undefined) pr.dir = dir
       pr.moving = !!moving
       pr.path = null
+    },
+    setNpcRig (key, pack) {
+      const n = npcs.find(x => x.key === key)
+      if (!n || !pack) return
+      n.rig = createRig(pack)
+      n.bh = (pack.body && pack.body.height) || 77
+      n.rig.dir = n.dir
+      n.rig.play('breathe', { rate: 5 })
+      n.rig.t = Math.random() * 3
     },
     setPeerRig (pid, pack) {
       const pr = peers.get(pid)

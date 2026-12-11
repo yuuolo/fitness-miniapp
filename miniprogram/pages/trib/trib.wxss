@@ -233,3 +233,15 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
 .spar-res-k { font-size: 22rpx; color: #9fc9eb; }
 .spar-res-v { margin-top: 6rpx; font-size: 26rpx; font-weight: 700; color: #f2c14e; }
 .spar-res-v.live { color: #8fe0c8; }
+
+/* 贴图加载进度条（弱网进度透明可见） */
+.load-box {
+  width: 620rpx; margin-bottom: 18rpx; padding: 20rpx 26rpx; border-radius: 20rpx;
+  background: rgba(24, 18, 32, 0.92); border: 2rpx solid rgba(242, 193, 78, 0.45);
+  box-shadow: 0 10rpx 30rpx rgba(0, 0, 0, 0.45);
+}
+.load-row { display: flex; justify-content: space-between; align-items: center; font-size: 24rpx; color: #f4ead8; }
+.load-txt { color: #e6d7bc; }
+.load-pct { color: #f2c14e; font-weight: 800; font-variant-numeric: tabular-nums; }
+.load-track { margin-top: 12rpx; height: 12rpx; border-radius: 10rpx; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.load-fill { height: 100%; border-radius: 10rpx; background: linear-gradient(90deg, #5fd3c0, #f2c14e); transition: width 0.16s ease-out; }

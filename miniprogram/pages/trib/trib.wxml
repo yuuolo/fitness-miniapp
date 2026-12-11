@@ -93,8 +93,15 @@
     </view>
   </view>
 
-  <!-- 开始前：渡劫条件 / 秘境章节 -->
+  <!-- 开始前：渡劫条件 / 秘境章节 / 贴图加载进度 -->
   <view wx:if="{{stage === 'intro' || stage === 'loading'}}" class="panel col" catchtouchmove="noop">
+    <view wx:if="{{stage === 'loading'}}" class="load-box">
+      <view class="load-row">
+        <text class="load-txt">{{loadText || '正在准备战场…'}}</text>
+        <text class="load-pct">{{loadPct}}%</text>
+      </view>
+      <view class="load-track"><view class="load-fill" style="width:{{loadPct}}%"></view></view>
+    </view>
     <view wx:if="{{info && info.qiyu}}" class="card">
       <view class="c-k">奇遇 · {{info.title}}</view>
       <view class="c-t">{{info.oppName}}</view>
@@ -164,7 +171,11 @@
       </view>
       <view class="go {{info.ready ? '' : 'off'}}" catchtap="tapStart">{{stage === 'loading' ? '天劫将至…' : (info.ready ? '开始渡劫' : '条件未满')}}</view>
     </view>
-    <view wx:else class="card"><view class="c-sub">{{err || (mode === 'spar' ? '登台切磋中…' : '读取中…')}}</view><view class="go" catchtap="goHome">{{mode === 'spar' ? '返回山门' : '返回洞府'}}</view></view>
+    <view wx:else class="card">
+      <view class="c-sub">{{err || (mode === 'spar' ? '登台切磋中…' : '读取中…')}}</view>
+      <view wx:if="{{bootRetry}}" class="go" catchtap="retryBoot">重试加载贴图</view>
+      <view class="go {{bootRetry ? 'ghost' : ''}}" catchtap="goHome">{{mode === 'spar' ? '返回山门' : '返回洞府'}}</view>
+    </view>
 
     <!-- 试炼（渡劫页只给管理员；秘境 / 斗法人人可用）：不扣次数、不结算；会员只能选基础款 -->
     <view wx:if="{{canPractice && stage === 'intro' && mode !== 'dummy'}}" class="card practice">

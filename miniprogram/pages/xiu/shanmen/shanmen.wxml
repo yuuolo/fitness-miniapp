@@ -3,8 +3,11 @@
   <canvas type="2d" id="scene" class="scene"
     bindtouchstart="onTouchStart" bindtouchmove="onTouchMove" bindtouchend="onTouchEnd" bindtouchcancel="onTouchEnd"></canvas>
 
-  <view wx:if="{{!ready && !err}}" class="msg">山门云雾散开中…</view>
-  <view wx:if="{{err}}" class="msg">{{err}}</view>
+  <view wx:if="{{!ready && !err}}" class="msg">
+    <view>{{loadText || '山门云雾散开中…'}} {{loadPct ? loadPct + '%' : ''}}</view>
+    <view class="sm-load-track"><view class="sm-load-fill" style="width:{{loadPct}}%"></view></view>
+  </view>
+  <view wx:if="{{err}}" class="msg err-retry" catchtap="retryInit">{{err}}</view>
 
   <!-- 左上：山门在线同门状态胶囊（点击看同门名单并一键寻路找 TA） -->
   <view wx:if="{{ready}}" class="hub-pill" catchtap="openPeerList">

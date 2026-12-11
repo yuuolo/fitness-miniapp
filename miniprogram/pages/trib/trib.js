@@ -7,6 +7,7 @@
 // 战斗由 arena.js 在 canvas 上跑。中途退出按失败结算。
 const api = require('../../utils/api')
 const { createHubClient } = require('../../utils/xiu-ws')
+const { loadCanvasImage, loadJsonCached } = require('../../utils/xiu-assets')
 const { createArena, SPELL_DEF, sceneImages } = require('./arena')
 const { loadPack, silhouette } = require('./fighter')
 const sfxBank = require('./sfxbank')
@@ -86,6 +87,9 @@ Page({
     joy: null,          // { x, y, kx, ky } 摇杆位置（px）
     result: null,
     sparPeer: null,
+    loadPct: 0,
+    loadText: '',
+    bootRetry: false,
     err: '',
     mode: 'trib',       // trib / mijing / duel / spar / dummy（木人桩）
     dummyN: 1,          // 木人桩：几个桩（1 / 3）
@@ -251,7 +255,7 @@ Page({
 
   // 山门切磋（真人实时切磋 / 巡游分身切磋）：点进即开打，不扣斗法次数、不改排名
   startSpar() {
-    this.setData({ stage: 'loading', err: '' })
+    this.setData({ stage: 'loading', loadPct: 6, loadText: '正在登台切磋…', bootRetry: false, err: '' })
     return api.call('xiuSparStart', { targetPid: this.target, sparId: this.sparId }, { silent: true }).then(params => {
       if (this._dead) return
       this.ticket = params
@@ -264,7 +268,7 @@ Page({
       this.connectSparWs(params)
       return this.boot(params)
     }).catch(err => {
-      this.setData({ stage: 'intro', err: err.message || '切磋开局失败' })
+      this.setData({ stage: 'intro', bootRetry: !!this.ticket, err: err.message || '切磋开局失败' })
     })
   },
 
@@ -363,6 +367,7 @@ Page({
     this._dead = true
     clearTimeout(this._endWatch)
     clearTimeout(this._resultDelayTimer)
+    clearTimeout(this._audioDelayTimer)
     if (this.SPAR && !this.settled && this.ticket && this.ticket.live && this._sparWs && this._sparWs.isOpen()) {
       const h = this.data.hud || {}
       this._sparWs.send({
@@ -403,9 +408,17 @@ Page({
     this._voxAt = 0
     const g = (params && params.player && params.player.look && params.player.look.body === 'f') ? 'f' : 'm'
     this._voxG = g
+    const wType = (params && params.player && params.player.weapon && params.player.weapon.type) || 'fist'
+    const prioSfx = (wType === 'sword' || wType === 'blade' || wType === 'staff')
+      ? ['slice', 'slice_2', 'slice_3', 'slice_big', 'swing', 'swing_2', 'hurt', 'hurt_2', 'dash', 'crit', 'kill', 'coin', 'win', 'lose']
+      : ['punch', 'punch_2', 'punch_3', 'punch_big', 'whoosh', 'whoosh_2', 'hurt', 'hurt_2', 'dash', 'crit', 'kill', 'coin', 'win', 'lose']
+    const prioVox = ['vox_' + g + '_atk1', 'vox_' + g + '_atk2', 'vox_' + g + '_big', 'vox_' + g + '_hurt']
+    const seen = {}
+    const ordered = []
+    prioSfx.concat(prioVox).forEach(k => { seen[k] = 1; ordered.push(k) })
     const voxKeys = VOX_SUFFIXES.map(s => 'vox_' + g + '_' + s)
-    // 音效走全局音效库（sfxbank.js）：每个音效整个小程序只下载、解码一次，之后每一仗复用
-    sfxBank.preload(SFX_KEYS.concat(voxKeys).map(k => [k, api.base() + '/xiu/audio/' + k + '.mp3?v=' + AUDIO_V]))
+    SFX_KEYS.concat(voxKeys).forEach(k => { if (!seen[k]) { seen[k] = 1; ordered.push(k) } })
+    sfxBank.preload(ordered.map(k => [k, api.base() + '/xiu/audio/' + k + '.mp3?v=' + AUDIO_V]))
     sfxBank.resume()
   },
   playSfx(k) {
@@ -554,7 +567,11 @@ Page({
   tapStart() {
     const info = this.data.info
     if (!info || !info.ready || this.data.stage !== 'intro') return
-    this.setData({ stage: 'loading' })
+    if (this.data.bootRetry && this.ticket) {
+      this.retryBoot()
+      return
+    }
+    this.setData({ stage: 'loading', loadPct: 5, loadText: '正在准备战场…', bootRetry: false })
     const demo = isDevelop() && (this.MJ || this.DUEL ? !!this.query.demo : Number(this.query.demo))
     let ticket
     if (this.DUMMY) {
@@ -578,9 +595,68 @@ Page({
       }
       return this.boot(params)
     }).catch(err => {
-      this.setData({ stage: 'intro' })
+      this.setData({ stage: 'intro', bootRetry: !!this.ticket })
       wx.showToast({ title: err.message || '开始失败', icon: 'none', duration: 2500 })
     })
+  },
+
+  retryBoot() {
+    if (!this.ticket) {
+      if (this.SPAR) this.startSpar()
+      return
+    }
+    this.setData({ stage: 'loading', loadPct: 8, loadText: '正在重新加载贴图…', bootRetry: false, err: '' })
+    this.boot(this.ticket).catch(err => {
+      this.setData({ stage: 'intro', bootRetry: true, err: err.message || '贴图加载超时，请点重试' })
+      wx.showToast({ title: err.message || '加载失败，请再试一次', icon: 'none', duration: 2500 })
+    })
+  },
+
+  neededAnimsOf(fighter) {
+    const w = (fighter && fighter.weapon && fighter.weapon.type) || 'fist'
+    const base = ['idle', 'run', 'cast', 'hurt', 'die']
+    let atk = ['jab', 'cross', 'upper']
+    if (w === 'sword') atk = ['slash', 'stab', 'rising']
+    else if (w === 'blade') atk = ['slash', 'cross', 'rising']
+    else if (w === 'staff') atk = ['slash', 'stab', 'upper']
+    const sp = ((fighter && fighter.spells) || []).map(x => (typeof x === 'string' ? x : x.key))
+    if (sp.indexOf('fireball') >= 0 || sp.indexOf('ice') >= 0) {
+      base.push('charge', 'release', 'breathe')
+    }
+    return base.concat(atk)
+  },
+
+  neededFxOf(params) {
+    const map = { dash: 1, hit: 1, hit_big: 1, poof: 1 }
+    const addFighter = f => {
+      if (!f) return
+      const sp = (f.spells || []).map(x => (typeof x === 'string' ? x : x.key))
+      sp.forEach(k => {
+        if (k === 'fireball' || k === 'zhenhuo') { map.fire_fly = 1; map.fire_hit = 1 }
+        else if (k === 'ice') { map.ice_fly = 1; map.ice_hit = 1 }
+        else if (k === 'heal') map.heal = 1
+        else if (k === 'guard') map.guard = 1
+        else if (k === 'shield') map.shield = 1
+        else if (k === 'spike' || k === 'yishan') map.spike = 1
+        else if (k === 'vine') map.vine = 1
+        else if (k === 'palm' || k === 'yinlei') { map.zap = 1; map.thunder = 1 }
+        else if (k === 'sword') map.slash = 1
+      })
+      if (f.school === 'dan') map.heal = 1
+      if (f.school === 'fu') { map.fire_hit = 1; map.shield = 1; map.thunder = 1 }
+      if (f.customArt) { map.fire_hit = 1; map.thunder = 1; map.slash = 1 }
+      const wt = f.weapon && f.weapon.type
+      if (wt === 'sword' || wt === 'blade' || wt === 'staff') map.slash = 1
+    }
+    addFighter(params.player)
+    addFighter(params.opp)
+    if (params.mode !== 'duel' && params.mode !== 'mijing' && params.mode !== 'dummy') {
+      map.thunder = 1
+      if (params.fire) map.fire_hit = 1
+    }
+    if (params.key === 'yanyu' || (params.minionKinds || []).indexOf('firerat') >= 0) map.fire_hit = 1
+    if (params.key === 'jinge') map.slash = 1
+    return map
   },
 
   boot(params) {
@@ -606,19 +682,46 @@ Page({
         canvas.height = r.height * dpr
         const ctx = canvas.getContext('2d')
         const art = params.art || {}
-        const want = {
+        const coreWant = {
           bg: abs(art.bg), boss: abs(art.boss), minion: abs(art.minion),
           player: abs(params.player && params.player.portrait)
         }
-        if (params.opp && params.opp.portrait) want.opp = abs(params.opp.portrait)
-        // 视差分层图（远景 / 中景 / 地面 / 近景），和背景同目录
+        if (params.opp && params.opp.portrait) coreWant.opp = abs(params.opp.portrait)
+        Object.keys(art.minions || {}).forEach(k => { coreWant['m_' + k] = abs(art.minions[k]) })
         const lay = sceneImages(art.bg)
-        Object.keys(lay).forEach(k => { want[k] = abs(lay[k]) })
-        // 秘境各种小怪：m_<种类>
-        Object.keys(art.minions || {}).forEach(k => { want['m_' + k] = abs(art.minions[k]) })
-        Promise.all([this.loadImages(canvas, want), this.loadRigs(canvas, params), this.loadFx(canvas), this.loadMon(canvas, params)]).then(([images, rigs, fx, mon]) => {
+        const lazyWant = {}
+        Object.keys(lay).forEach(k => {
+          if (k === 'floor') coreWant[k] = abs(lay[k])
+          else lazyWant[k] = abs(lay[k])
+        })
+
+        let doneSteps = 0
+        const totalSteps = Object.keys(coreWant).filter(k => !!coreWant[k]).length + 6
+        this.setData({ loadPct: 10, loadText: '正在准备场景与贴图…', bootRetry: false })
+        const tickProgress = label => {
+          if (this._dead || this.data.stage !== 'loading') return
+          doneSteps++
+          const pct = Math.min(96, Math.round((doneSteps / Math.max(1, totalSteps)) * 88) + 8)
+          const now = Date.now()
+          if (!this._progAt || now - this._progAt > 90 || pct >= 95) {
+            this._progAt = now
+            this.setData({ loadPct: pct, loadText: label || this.data.loadText })
+          }
+        }
+
+        const images = {}
+        Promise.all([
+          this.loadImages(canvas, coreWant, images, 1, () => tickProgress('正在加载战场贴图…')),
+          this.loadRigs(canvas, params, () => tickProgress('正在加载角色动作…')),
+          this.loadFx(canvas, params, () => tickProgress('正在加载法术光效…')),
+          this.loadMon(canvas, params, () => tickProgress('正在加载妖兽序列帧…'))
+        ]).then(([_, rigs, fx, mon]) => {
           // 加载中途已经退出页面：不再开打（以前会在已关掉的页面上起一个停不下来的战斗循环 + 循环背景音乐）
           if (this._dead) return resolve()
+          if (!images.bg && !(rigs && rigs.player) && !images.player) {
+            return reject(new Error('网络较慢，贴图未就绪，请点按钮重试'))
+          }
+          this.loadImages(canvas, lazyWant, images, 2)
           // 保险：同一页再开一场前，把上一场的循环停掉（不留后台循环）
           if (this.arena) { try { this.arena.destroy() } catch (e) {} this.arena = null }
           const spells = ['dash'].concat(((params.player && params.player.spells) || []).map(x => (typeof x === 'string' ? x : x.key)))
@@ -664,91 +767,97 @@ Page({
           // 开发版：留一份素材，自动化测试能在别的尺寸的离屏画布上重建战场
           if (isDevelop()) this._devAssets = { params, images, rigs, fx, mon }
           this.arena.start()
-          this.initAudio(params)
-          // 斗法一开场就是一对一，直接用紧张的那首
-          // 秘境各章有自己的曲子（灵谷竹笛、寒潭冷调、炎狱战鼓、金戈战号）；渡劫用原来那首
           const chapterBgm = { lingu: 'bgm_lingu', hantan: 'bgm_hantan', yanyu: 'bgm_yanyu', jinge: 'bgm_jinge' }[params.key]
-          // 木人桩：练功用灵谷那首竹笛，不紧张
           this.playBgm(params.mode === 'duel' ? 'bgm_boss' : (params.mode === 'dummy' ? 'bgm_lingu' : (params.mode === 'mijing' && chapterBgm) || 'bgm_battle'))
+          clearTimeout(this._audioDelayTimer)
+          this._audioDelayTimer = setTimeout(() => { this.initAudio(params) }, 450)
           resolve()
-        })
+        }).catch(reject)
       })
     })
   },
 
   // 图片用 canvas.createImage 加载；单张失败不挡开局（引擎有兜底画法），最多等 8 秒
-  loadImages(canvas, urls) {
-    const out = {}
-    const jobs = Object.keys(urls).filter(k => urls[k]).map(k => new Promise(done => {
-      const img = canvas.createImage()
-      const timer = setTimeout(done, 8000)
-      img.onload = () => { clearTimeout(timer); out[k] = img; done() }
-      img.onerror = () => { clearTimeout(timer); done() }
-      img.src = urls[k]
-    }))
+  loadImages(canvas, urls, target, priority, onStep) {
+    const out = target || {}
+    const pri = priority || 1
+    const jobs = Object.keys(urls).filter(k => urls[k]).map(k =>
+      this.oneImage(canvas, urls[k], { priority: pri }).then(img => {
+        if (img) out[k] = img
+        if (onStep) onStep()
+      })
+    )
     return Promise.all(jobs).then(() => out)
   },
 
   // 服务器上的小 JSON（角色 / 特效的切图说明）：每 10 分钟换一次缓存参数，素材更新后很快生效
   getJson(path, ok) {
-    return new Promise(done => {
-      wx.request({
-        url: api.base() + path + '?t=' + Math.floor(Date.now() / 600000),
-        success: r => done(r.statusCode === 200 && r.data && ok(r.data) ? r.data : null),
-        fail: () => done(null)
-      })
-    })
+    return loadJsonCached(api.base(), path, ok)
   },
-  // 单张图：失败或 8 秒没回来就当没有
-  oneImage(canvas, url) {
-    return new Promise(done => {
-      const img = canvas.createImage()
-      const timer = setTimeout(() => done(null), 8000)
-      img.onload = () => { clearTimeout(timer); done(img) }
-      img.onerror = () => { clearTimeout(timer); done(null) }
-      img.src = url
-    })
+  // 单张图：统一进优先级队列 + 本地磁盘缓存 + 超时退避重试
+  oneImage(canvas, url, opts) {
+    return loadCanvasImage(canvas, url, opts)
   },
 
   // 战斗特效（服务器 /xiu/fx/fx.json + 序列帧图）：缺哪个，引擎就用代码画的替代
-  loadFx(canvas) {
+  loadFx(canvas, params, onStep) {
     const base = api.base()
+    const wantMap = this.neededFxOf(params || {})
+    const coreFx = { dash: 1, hit: 1, hit_big: 1, poof: 1 }
     return this.getJson('/xiu/fx/fx.json', d => !!d.fx).then(m => {
       if (!m) return {}
       const out = {}
-      return Promise.all(Object.keys(m.fx).map(k => {
+      const coreJobs = []
+      Object.keys(m.fx).forEach(k => {
+        if (!wantMap[k]) return
         const F = m.fx[k]
-        return this.oneImage(canvas, base + '/xiu/fx/' + F.src + '?v=' + m.v).then(img => {
+        const pri = coreFx[k] ? 1 : 2
+        const job = this.oneImage(canvas, base + '/xiu/fx/' + F.src + '?v=' + m.v, { priority: pri }).then(img => {
           if (img) out[k] = Object.assign({ img }, F)
+          if (coreFx[k] && onStep) onStep()
         })
-      })).then(() => out)
+        if (coreFx[k]) coreJobs.push(job)
+      })
+      return Promise.all(coreJobs).then(() => out)
     }).catch(() => ({}))
   },
 
   // 怪物动作序列帧（服务器 /xiu/mon）：只加载这一场用得到的；缺了引擎画静态图
-  loadMon(canvas, params) {
+  loadMon(canvas, params, onStep) {
     if (params.mode === 'duel') return Promise.resolve({})
     const base = api.base()
-    // <首领>_q：首领的另一套姿势图（赤鬃猪王四蹄着地的蓄力 / 冲锋），帧比站姿宽，单独一张
-    const want = [params.boss, params.boss && params.boss + '_q']
-    if (params.mode === 'mijing') (params.minionKinds || []).forEach(k => want.push(k === 'lazy' ? 'minion' : k))
-    else want.push('minion')
+    const coreList = []
+    const bossList = []
+    if (params.mode === 'mijing') (params.minionKinds || []).forEach(k => coreList.push(k === 'lazy' ? 'minion' : k))
+    else coreList.push('minion')
+    if (params.boss) bossList.push(params.boss, params.boss + '_q')
     return this.getJson('/xiu/mon/mon.json', d => !!d.mon).then(m => {
       if (!m) return {}
       const out = {}
-      return Promise.all(want.filter((k, i) => k && m.mon[k] && want.indexOf(k) === i).map(k => {
+      const loadKey = (k, pri, countStep) => {
+        if (!k || !m.mon[k]) return Promise.resolve()
         const M = m.mon[k]
-        return this.oneImage(canvas, base + '/xiu/mon/' + M.src + '?v=' + m.v).then(img => {
+        return this.oneImage(canvas, base + '/xiu/mon/' + M.src + '?v=' + m.v, { priority: pri }).then(img => {
           if (img) out[k] = Object.assign({ img, sil: silhouette(img, offscreen) }, M)
+          if (countStep && onStep) onStep()
         })
-      })).then(() => out)
+      }
+      const seen = {}
+      const coreJobs = []
+      coreList.forEach(k => {
+        if (k && !seen[k]) { seen[k] = 1; coreJobs.push(loadKey(k, 1, true)) }
+      })
+      bossList.forEach(k => {
+        if (k && !seen[k]) { seen[k] = 1; loadKey(k, 2, false) }
+      })
+      return Promise.all(coreJobs).then(() => out)
     }).catch(() => ({}))
   },
 
   // 纸娃娃角色素材（服务器 /xiu/char）：拿不到就返回空，战斗退回静态立绘
-  loadRigs(canvas, params) {
+  loadRigs(canvas, params, onStep) {
     const base = api.base()
-    const io = { image: url => this.oneImage(canvas, url), offscreen }
+    const io = { image: (url, opts) => this.oneImage(canvas, url, opts), offscreen }
     const meta = this.getJson('/xiu/char/meta.json', d => !!d.bodies)
     const lookOf = p => {
       const lk = Object.assign({ body: 'm' }, p && p.look)
@@ -760,8 +869,22 @@ Page({
     }
     return meta.then(m => {
       if (!m) return {}
-      const jobs = [loadPack(m, lookOf(params.player), base, io)]
-      if (params.opp) jobs.push(loadPack(m, lookOf(params.opp), base, io))
+      const jobs = [
+        loadPack(m, lookOf(params.player), base, io, {
+          onlyAnims: this.neededAnimsOf(params.player),
+          coreAnims: ['idle', 'run'],
+          priority: 1,
+          onStep
+        })
+      ]
+      if (params.opp) {
+        jobs.push(loadPack(m, lookOf(params.opp), base, io, {
+          onlyAnims: this.neededAnimsOf(params.opp),
+          coreAnims: ['idle', 'run'],
+          priority: 1,
+          onStep
+        }))
+      }
       return Promise.all(jobs).then(([player, opp]) => ({ player, opp }))
     }).catch(() => ({}))
   },
