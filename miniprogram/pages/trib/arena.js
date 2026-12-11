@@ -1811,7 +1811,7 @@ function createArena (opt) {
       } else if (WTYPE === 'blade') {
         B.push({ x: fx, y: fy, vx: ux * 290 * S, vy: uy * 290 * S, r: 12 * S, dmg: P.atk * H.qi, mine: true, life: 0.38, elem: elem || '金', wave: true, qi: true, big: true, ang, kb: 20, pierce: true, hit: [] })
         FX.push({ k: 'swoosh', x: fx, y: fy, ang, big: true, t: 0, life: 0.26 })
-        shout('断山斩！', '#ffb86b'); sfx('slice_big'); sfx('vox:dao')
+        sfx('slice_big')
       } else if (WTYPE === 'staff') {
         FX.push({ k: 'ring', x: P.x, y: P.y, r: 82 * S, c: 'rgba(255,214,120,', t: 0, life: 0.4 })
         for (const t2 of E) {
@@ -1821,7 +1821,7 @@ function createArena (opt) {
             if (!t2.boss) { const a2 = Math.atan2(t2.y - P.y, t2.x - P.x); t2.x += Math.cos(a2) * 32 * S; t2.y += Math.sin(a2) * 24 * S }
           }
         }
-        shout('横扫千军！', '#ffe08a'); sfx('thump'); sfx('vox:gun')
+        sfx('thump')
       }
     }
     // 近身：扇形里的都打到
@@ -1858,7 +1858,10 @@ function createArena (opt) {
     if (n) {
       hitStop = Math.max(hitStop, H.stop)
       if (act.i === 2) shake = Math.max(shake, 0.14)
-      sfx(WTYPE === 'fist' ? (act.i === 2 ? 'punch_big' : 'punch') : (act.i === 2 ? 'slice_big' : 'slice'))
+      const hitSfx = (WTYPE === 'fist' || WTYPE === 'fist_w')
+        ? (act.i === 2 ? 'punch_big' : 'punch')
+        : (WTYPE === 'staff' ? (act.i === 2 ? 'thump' : 'punch_big') : (act.i === 2 ? 'slice_big' : 'slice'))
+      sfx(hitSfx)
     }
     // 够不着就是打空（普攻只打身前，不再放远程拳劲）
   }
@@ -2361,8 +2364,14 @@ function createArena (opt) {
   function comboCall (n) {
     // 同一下刚喊过「剑分三光」：不顶掉它
     if (P.shout && P.shout.split && P.shout.t < 0.5) return
-    shout(n === 6 ? (WTYPE === 'sword' ? '天剑坠！' : '崩山！') : (WTYPE === 'sword' ? '剑旋！' : '重拳！'), n === 6 ? '#ffb347' : '#ffe08a', n === 6)
-    sfx('vox:' + (n === 6 ? (WTYPE === 'sword' ? 'tianjian' : 'bengshan') : (WTYPE === 'sword' ? 'jianxuan' : 'zhongquan')))
+    const label = n === 6
+      ? (WTYPE === 'sword' ? '天剑坠！' : (WTYPE === 'blade' ? '断山斩！' : '崩山！'))
+      : (WTYPE === 'sword' ? '剑旋！' : (WTYPE === 'blade' ? '断山斩！' : (WTYPE === 'staff' ? '横扫千军！' : '重拳！')))
+    const vox = n === 6
+      ? (WTYPE === 'sword' ? 'tianjian' : (WTYPE === 'blade' ? 'dao' : 'bengshan'))
+      : (WTYPE === 'sword' ? 'jianxuan' : (WTYPE === 'blade' ? 'dao' : (WTYPE === 'staff' ? 'gun' : 'zhongquan')))
+    shout(label, n === 6 ? '#ffb347' : '#ffe08a', n === 6)
+    sfx('vox:' + vox)
   }
   // 人物喊招：头顶冒出招式名（先放大再落定，停 0.9 秒淡出），新喊的顶掉旧的
   // 世界 x ↔ 屏幕 x（按 render 记下的这一帧换算）
