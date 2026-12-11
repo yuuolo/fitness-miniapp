@@ -79,7 +79,8 @@ const SCENE_LIGHTS = {
   trib: [[39, 266, 54, '120,220,255', 0.22], [247, 177, 46, '120,220,255', 0.2], [150, 252, 86, '110,200,255', 0.1]],
   lingu: [[47, 276, 50, '170,255,220', 0.2], [241, 181, 44, '170,255,220', 0.18], [144, 30, 180, '255,245,210', 0.1]],
   hantan: [[40, 282, 52, '170,240,255', 0.22], [247, 189, 46, '170,240,255', 0.2], [144, 250, 84, '150,230,255', 0.12], [110, 10, 180, '200,240,255', 0.12]],
-  duel: [[31, 278, 52, '255,200,130', 0.24], [242, 167, 46, '255,200,130', 0.22], [142, 247, 74, '255,170,80', 0.1]]
+  duel: [[31, 278, 52, '255,200,130', 0.24], [242, 167, 46, '255,200,130', 0.22], [142, 247, 74, '255,170,80', 0.1]],
+  jinge: [[42, 270, 56, '255,214,107', 0.24], [244, 178, 52, '255,190,90', 0.22], [144, 248, 86, '255,200,110', 0.12]]
 }
 // 秘境精英的招：dmg = 占你生命上限的比例（再乘章节伤害系数）；蓄力时间按伤害算（eliteWind）
 //   near = 只在贴近时用；range = 多远以内会出这一招（背景美术像素）；r = 判定半径；color = 蓄力妖气颜色
@@ -189,6 +190,7 @@ const SCENE_CAM = {
   trib: { zoom: 1.25, lv: 1, top: 40, files: ['low', 'mid', 'floor'], floor: 'L_floor', layers: THREE() },
   hantan: { zoom: 1.25, lv: 1, top: 40, files: ['low', 'mid', 'floor'], floor: 'L_floor', layers: THREE() },
   yanyu: { zoom: 1.25, lv: 1, top: 40, files: ['low', 'mid', 'floor'], floor: 'L_floor', layers: THREE() },
+  jinge: { zoom: 1.0, lv: 1, top: 0, files: [], layers: [] },
   duel: { zoom: 1.25, lv: 1, top: 40, files: ['low', 'mid', 'floor'], floor: 'L_floor', layers: THREE() }
 }
 function THREE () {
@@ -199,7 +201,7 @@ function THREE () {
 }
 function sceneOf (bg) {
   bg = String(bg || '')
-  return /lingu/.test(bg) ? 'lingu' : (/hantan/.test(bg) ? 'hantan' : (/duel/.test(bg) ? 'duel' : 'trib'))
+  return /lingu/.test(bg) ? 'lingu' : (/hantan/.test(bg) ? 'hantan' : (/yanyu/.test(bg) ? 'yanyu' : (/jinge/.test(bg) ? 'jinge' : (/duel/.test(bg) ? 'duel' : 'trib'))))
 }
 // 页面加载用：这个背景要额外加载哪些分层图 { L_far: url, ... }
 function sceneImages (bg) {
@@ -457,7 +459,7 @@ function createArena (opt) {
   function music (name) { if (opt.onMusic) { try { opt.onMusic(name) } catch (e) {} } }
   // 场景灯光用哪一套：按背景图判断
   const ARTBG = String((P0.art && P0.art.bg) || '')
-  const SCENE = /lingu/.test(ARTBG) ? 'lingu' : (/hantan/.test(ARTBG) ? 'hantan' : (/duel/.test(ARTBG) || P0.mode === 'duel' ? 'duel' : 'trib'))
+  const SCENE = /lingu/.test(ARTBG) ? 'lingu' : (/hantan/.test(ARTBG) ? 'hantan' : (/jinge/.test(ARTBG) ? 'jinge' : (/duel/.test(ARTBG) || P0.mode === 'duel' ? 'duel' : 'trib')))
   // 后山灵谷首领赤鬃猪王：獠牙挑 / 蛮牛冲 / 撼山跺 有自己的动作和画面（zwPose、quakeCracks），其它首领不受影响
   const ZW = P0.boss === 'zhuwang'
   // ---- 怪物动作 ----
@@ -1795,14 +1797,33 @@ function createArena (opt) {
     const fx = P.x + ux * 16 * S
     const fy = P.y - 24 * S + uy * 10 * S
     // 挥拳的风 / 剑光：每一下都有，第三段更大更亮
-    // 拿兵器时剑身残影就是挥砍的轨迹，不再画白色弧光
-    if (WTYPE === 'fist' && !(H.fx && playFx(H.fx, P.x + ux * 22 * S, P.y - 24 * S + uy * 12 * S, { ang: ang, scale: act.i === 2 ? 1.3 : 1 }))) {
+    // 拿剑/刀/棍时由兵器残影勾勒轨迹；空手与拳套画拳风弧光
+    if ((WTYPE === 'fist' || WTYPE === 'fist_w') && !(H.fx && playFx(H.fx, P.x + ux * 22 * S, P.y - 24 * S + uy * 12 * S, { ang: ang, scale: act.i === 2 ? 1.3 : 1 }))) {
       FX.push({ k: 'swoosh', x: fx, y: fy, ang, big: act.i === 2, t: 0, life: act.i === 2 ? 0.22 : 0.14 })
     }
-    sfx(WTYPE === 'fist' ? 'whoosh' : 'swing')
+    sfx((WTYPE === 'fist' || WTYPE === 'fist_w') ? 'whoosh' : 'swing')
     if (act.i < 2 && rnd() < 0.35) sfx('vox:atk')
-    // 剑的第三段：真剑脱手飞出（同一把剑的样子），穿透沿途的敌人
-    if (H.qi && !act.hand) { B.push({ x: fx, y: fy, vx: ux * 330 * S, vy: uy * 330 * S, r: 8 * S, dmg: P.atk * H.qi, mine: true, life: 0.4, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: true, hit: [] }); sfx('sword_fly') }
+    // 第三段兵器特色派生：剑放飞剑、刀劈刀罡波、棍扫震撼波、拳套重拳
+    if (H.qi && !act.hand) {
+      if (WTYPE === 'sword') {
+        B.push({ x: fx, y: fy, vx: ux * 330 * S, vy: uy * 330 * S, r: 8 * S, dmg: P.atk * H.qi, mine: true, life: 0.4, elem, wave: true, qi: true, flysword: true, big: true, ang, kb: 10, pierce: true, hit: [] })
+        sfx('sword_fly')
+      } else if (WTYPE === 'blade') {
+        B.push({ x: fx, y: fy, vx: ux * 290 * S, vy: uy * 290 * S, r: 12 * S, dmg: P.atk * H.qi, mine: true, life: 0.38, elem: elem || '金', wave: true, qi: true, big: true, ang, kb: 20, pierce: true, hit: [] })
+        FX.push({ k: 'swoosh', x: fx, y: fy, ang, big: true, t: 0, life: 0.26 })
+        shout('断山斩！', '#ffb86b'); sfx('slice_big'); sfx('vox:dao')
+      } else if (WTYPE === 'staff') {
+        FX.push({ k: 'ring', x: P.x, y: P.y, r: 82 * S, c: 'rgba(255,214,120,', t: 0, life: 0.4 })
+        for (const t2 of E) {
+          if (t2.dead || t2.kind === 'node') continue
+          if (dist(P, t2) <= 84 * S + t2.r) {
+            hurtEnemy(t2, P.atk * H.qi, '#ffe08a', elem || '金', true)
+            if (!t2.boss) { const a2 = Math.atan2(t2.y - P.y, t2.x - P.x); t2.x += Math.cos(a2) * 32 * S; t2.y += Math.sin(a2) * 24 * S }
+          }
+        }
+        shout('横扫千军！', '#ffe08a'); sfx('thump'); sfx('vox:gun')
+      }
+    }
     // 近身：扇形里的都打到
     let n = 0
     for (const o of E) {
@@ -4204,6 +4225,13 @@ function createArena (opt) {
       }
       PATCH.push({ kind: 'vine', x: s.x, y: s.y, r: s.r, t: 0, life: 3.5, tick: 0 })
       sfx('vine')
+    } else if (s.kind === 'blade') {
+      // 金戈古战场：金色剑雨劈落
+      if (!playFx('slash', s.x, s.y - 10 * S, { scale: 1.3 })) FX.push({ k: 'ring', x: s.x, y: s.y, r: s.r * 1.2, c: 'rgba(255,214,107,', t: 0, life: 0.45 })
+      FX.push({ k: 'ring', x: s.x, y: s.y, r: s.r * 1.15, c: 'rgba(255,214,107,', t: 0, life: 0.4 })
+      shake = Math.max(shake, 0.16)
+      if (Math.hypot((P.x - s.x) / s.r, (P.y - s.y) / (s.r * 0.7)) < 1.05) hurtPlayer(s.dmg, 'boss', '金')
+      sfx('slice_big')
     } else if (s.kind === 'fire' || s.kind === 'lava') {
       // 火雨 / 岩浆喷发：砸中烧一下，落点留火
       const big = s.kind === 'lava'

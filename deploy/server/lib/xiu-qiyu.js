@@ -348,7 +348,8 @@ async function applyEff(c, ctx, eff, cost, npcId, note, ref) {
   }
   // 法宝
   if (e.item) {
-    const it = X.rollItem(e.item.slot || null, Number(e.item.q) || 0)
+    const wt = e.item.wtype || (e.item.slot === 'weapon' && e.item.name && /剑|锋/.test(e.item.name) ? 'sword' : undefined)
+    const it = X.rollItem(e.item.slot || null, Number(e.item.q) || 0, null, wt)
     if (e.item.name) it.name = e.item.name
     const got = await X.grantItem(c, me._id, it, 'qiyu', ctx.now)
     gains.push(got.salvaged ? '法宝「' + it.name + '」（储物袋满，自动分解：灵石 +' + got.stones + '）' : '法宝：' + got.qualityName + '「' + it.name + '」')

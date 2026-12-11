@@ -29,13 +29,17 @@ Page({
 
   onShow() { this.load() },
 
+  applyView(d, extra) {
+    const danNames = { huichun: '回春丹', kuangbao: '赤焰狂体丹', huxin: '玄甲护心丹' }
+    const fuNames = { leihuo: '天雷火符', jindun: '金刚护身符', zhenyao: '镇妖定身符' }
+    const danOpts = Object.keys(d.danPouch || {}).map(k => ({ key: k, name: danNames[k] || k, count: d.danPouch[k] }))
+    const fuOpts = Object.keys(d.fuPouch || {}).map(k => ({ key: k, name: fuNames[k] || k, count: d.fuPouch[k] }))
+    this.setData(Object.assign({ loaded: true, err: '', danOpts, fuOpts }, d, extra || {}))
+  },
+
   load() {
     api.call('xiuMarket').then(d => {
-      const danNames = { huichun: '回春丹', kuangbao: '赤焰狂体丹', huxin: '玄甲护心丹' }
-      const fuNames = { leihuo: '天雷火符', jindun: '金刚护身符', zhenyao: '镇妖定身符' }
-      const danOpts = Object.keys(d.danPouch || {}).map(k => ({ key: k, name: danNames[k] || k, count: d.danPouch[k] }))
-      const fuOpts = Object.keys(d.fuPouch || {}).map(k => ({ key: k, name: fuNames[k] || k, count: d.fuPouch[k] }))
-      this.setData(Object.assign({ loaded: true, err: '', danOpts, fuOpts }, d))
+      this.applyView(d)
     }).catch(e => {
       this.setData({ loaded: true, err: (e && e.message) || '青石坊市暂未开放' })
     })
@@ -58,7 +62,7 @@ Page({
         if (!r.confirm) return
         this.setData({ busy: 'npc:' + key })
         api.call('xiuMarketNpcBuy', { key }).then(d => {
-          this.setData(Object.assign({ busy: '' }, d))
+          this.applyView(d, { busy: '' })
           const extra = d.gotItem ? '（获得 ' + d.gotItem.qualityName + '·' + d.gotItem.name + '）' : ''
           wx.showToast({ title: '已购入' + extra, icon: 'success' })
         }).catch(err => {
@@ -97,7 +101,7 @@ Page({
     const qty = sellKind === 'item' ? 1 : (parseInt(sellQty, 10) || 1)
     this.setData({ busy: 'sell' })
     api.call('xiuMarketList', { kind: sellKind, itemKey: sellKey, qty, price }).then(d => {
-      this.setData(Object.assign({ busy: '', sellOpen: false }, d))
+      this.applyView(d, { busy: '', sellOpen: false })
       wx.showToast({ title: '已上架寄售', icon: 'success' })
     }).catch(err => {
       this.setData({ busy: '' })
@@ -110,7 +114,7 @@ Page({
     if (!id || this.data.busy) return
     this.setData({ busy: 'c:' + id })
     api.call('xiuMarketCancel', { id }).then(d => {
-      this.setData(Object.assign({ busy: '' }, d))
+      this.applyView(d, { busy: '' })
       wx.showToast({ title: '已撤回并退回物品', icon: 'success' })
     }).catch(err => {
       this.setData({ busy: '' })
@@ -131,7 +135,7 @@ Page({
         if (!r.confirm) return
         this.setData({ busy: 'b:' + id })
         api.call('xiuMarketBuy', { id }).then(d => {
-          this.setData(Object.assign({ busy: '' }, d))
+          this.applyView(d, { busy: '' })
           wx.showToast({ title: '成交！已入囊中', icon: 'success' })
         }).catch(err => {
           this.setData({ busy: '' })
@@ -146,7 +150,7 @@ Page({
     if (!pid || this.data.busy) return
     this.setData({ busy: 'a:' + pid })
     api.call('xiuSchoolAid', { target: pid }).then(d => {
-      this.setData(Object.assign({ busy: '' }, d))
+      this.applyView(d, { busy: '' })
       const msg = d.rewardStones > 0 ? (d.aidName + '成功！灵石 +' + d.rewardStones + ' · 善恶 +1') : (d.aidName + '成功！')
       wx.showToast({ title: msg, icon: 'none', duration: 2200 })
     }).catch(err => {

@@ -97,7 +97,7 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
 .joy { position: absolute; z-index: 3; width: 100px; height: 100px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); pointer-events: none; }
 .joy-k { position: absolute; z-index: 3; width: 40px; height: 40px; border-radius: 50%; background: rgba(242, 193, 78, 0.55); pointer-events: none; }
 
-.spells { position: absolute; z-index: 6; right: 24rpx; bottom: 70rpx; width: 460rpx; height: 330rpx; }
+.spells { position: absolute; z-index: 6; right: 24rpx; bottom: 70rpx; width: 460rpx; height: 440rpx; }
 .atk {
   position: absolute; right: 0; bottom: 0; width: 168rpx; height: 168rpx; border-radius: 50%;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -129,8 +129,9 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
 .sp-2 { right: 164rpx; bottom: 140rpx; }
 .sp-3 { right: 324rpx; bottom: 0; }
 .sp-4 { right: 300rpx; bottom: 128rpx; }
-/* 阵修的「布阵」键：带满 4 个法术时排在第 6 个，放在最上面 */
+/* 第 6 个（流派专属键）与第 7 个（蓬莱道统仙术键）排在扇形外圈，绝不重叠 */
 .sp-5 { right: 28rpx; bottom: 316rpx; }
+.sp-6 { right: 164rpx; bottom: 268rpx; }
 .hint-move { position: absolute; z-index: 2; left: 24rpx; bottom: 30rpx; font-size: 20rpx; color: rgba(244, 234, 216, 0.45); pointer-events: none; }
 
 .panel { position: absolute; z-index: 10; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: rgba(10, 8, 16, 0.72); }

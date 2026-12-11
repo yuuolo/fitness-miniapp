@@ -173,7 +173,7 @@ const MIJING = {
     key: 'jinge', name: '金戈古战场', elem: '金', realm: 4, terrain: 'blade',
     minions: ['firerat', 'boar', 'lazy'], boss: 'zhanjiang', bossName: '战魂将军',
     hpMul: 1.8, dmgMul: 1.45,
-    bgArt: '/xiu/duel/bg.png', bossArt: '/xiu/trib/zuowang.png',
+    bgArt: '/xiu/mj/jinge_bg.png', bossArt: '/xiu/mj/zhanjiang.png',
     intro: ['万剑山长老：元婴既成，便有资格踏入上古金戈战场。', '长老：战场里残剑未歇，地上不时降下金戈剑雨——看见金色落点，即刻闪开！'],
     clear: ['战魂将军单膝跪地，甲胄化作漫天金砂消散。', '古战场深处露出一块无字道碑：凡元婴真君，皆可在此留下一门自创仙术，传于后世。']
   }
@@ -379,17 +379,31 @@ function rollQuality(chapter, stars, rnd) {
   return 0
 }
 
+function inferWeaponType(it) {
+  if (!it || it.slot !== 'weapon') return ''
+  const st = it.stats && it.stats.wtype
+  if (st && WEAPON_BY_TYPE.has(st)) return st
+  const nm = String(it.name || '')
+  if (/拳|指虎/.test(nm)) return 'fist_w'
+  if (/棍/.test(nm)) return 'staff'
+  if (/刀/.test(nm)) return 'blade'
+  return 'sword'
+}
+
 function itemView(it) {
   const S = SLOT_BY_ID.get(it.slot) || {}
-  const wt = it.slot === 'weapon' ? ((it.stats && it.stats.wtype && WEAPON_BY_TYPE.has(it.stats.wtype)) ? it.stats.wtype : 'sword') : ''
-  const wLabel = wt ? WEAPON_BY_TYPE.get(wt).label : ''
+  const wt = inferWeaponType(it)
+  const wLabel = wt && WEAPON_BY_TYPE.has(wt) ? WEAPON_BY_TYPE.get(wt).label : ''
+  const iconFile = it.slot === 'weapon' && wt && wt !== 'sword'
+    ? ('weapon_' + wt + '_' + it.quality + '.png')
+    : (it.slot + '_' + it.quality + '.png')
   return {
     id: it.id, slot: it.slot, slotName: wLabel ? ('兵器·' + wLabel) : (S.name || it.slot), quality: it.quality,
     qualityName: QUALITY[it.quality], color: QUALITY_COLOR[it.quality],
     name: it.name, stats: it.stats || {}, text: statText(it.stats), wtype: wt,
     equipped: !!it.equipped, salvage: SALVAGE[it.quality] || 5,
-    // 每个部位 5 张图，品质越高越华丽（法宝换皮）
-    icon: '/xiu/items/' + it.slot + '_' + it.quality + '.png?v=' + ART_VERSION
+    // 每个部位 5 张图，品质越高越华丽（兵器按剑/刀/棍/拳套分别对应 PixelLab 独立图标）
+    icon: '/xiu/items/' + iconFile + '?v=' + ART_VERSION
   }
 }
 
@@ -457,7 +471,7 @@ async function migrateLegacy(openid) {
 }
 
 // 境界立绘与光效：图片放在服务器 public/xiu/ 下，小程序用「接口根地址 + 路径」加载（不进小程序包）
-const ART_VERSION = '1'
+const ART_VERSION = '2'
 const AURA = ['', '#7fd8e6', '#f2c14e', '#ffb347', '#8fb8ff', '#ffd46b', '#b48cff', '#ffe08a', '#ffffff']
 
 // ---------- 规则 ----------
@@ -1782,7 +1796,8 @@ function practiceOf(me, data) {
   const pr = {}
   if (data.weapon !== undefined) {
     const w = data.weapon
-    pr.weapon = w && w.type === 'sword' ? { type: 'sword', q: Math.max(0, Math.min(4, Math.floor(Number(w.q) || 0))) } : null
+    const wt = w && WEAPON_BY_TYPE.has(w.type) ? w.type : ''
+    pr.weapon = wt ? { type: wt, q: Math.max(0, Math.min(4, Math.floor(Number(w.q) || 0))) } : null
   }
   if (data.q !== undefined) pr.q = Math.max(0, Math.min(4, Math.floor(Number(data.q) || 0)))
   if (data.hair !== undefined) pr.hair = /^[a-z_]{1,32}$/.test(String(data.hair)) ? String(data.hair) : ''
@@ -2113,7 +2128,7 @@ async function xiuMap({ me }) {
     tasksUnclaimed: await require('./xiu-task').internal.unclaimedCount(me, now),
     art: Object.assign({}, MAP_ART, { url: MAP_ART.url + '?v=' + MAP_ART.v }),
     // 山门场景里走动的小人：和洞府、战斗里同一个纸娃娃
-    look: lookOf(figureOf(st, me.gender), { outfitQ: Math.max(0, gear.bodyQ), weapon: gear.weaponQ >= 0 ? { type: 'sword', q: gear.weaponQ } : null }, st),
+    look: lookOf(figureOf(st, me.gender), { outfitQ: Math.max(0, gear.bodyQ), weapon: gear.weaponQ >= 0 ? { type: gear.weaponType || 'sword', q: gear.weaponQ } : null }, st),
     regions: MAP_REGIONS.map(r => {
       const open = r.key === 'penglai' ? (status.realm >= 4 || legacyCount > 0 || status.realm >= 1) : (status.realm >= r.realm)
       const out = { key: r.key, name: r.name, dir: r.dir, kind: r.kind, desc: r.desc, open, unlockName: REALMS[r.realm] }
@@ -2716,7 +2731,7 @@ async function xiuMe({ me, data }) {
     look: lookView(st, me.gender, combat),
     // 洞府里打坐的小人：和战斗里同一个纸娃娃（体型 / 法袍品质换色 / 发色）
     // 装备了兵器的话，洞府剑架上摆着那一把
-    seat: lookOf(figure, { outfitQ: Math.max(0, gear.bodyQ), weapon: gear.weaponQ >= 0 ? { type: 'sword', q: gear.weaponQ } : null }, st),
+    seat: lookOf(figure, { outfitQ: Math.max(0, gear.bodyQ), weapon: gear.weaponQ >= 0 ? { type: gear.weaponType || 'sword', q: gear.weaponQ } : null }, st),
     status,
     week: { start: week, gain: wk.gain, rank: wk.rank, players: wk.players },
     cultivationRules: rules,
