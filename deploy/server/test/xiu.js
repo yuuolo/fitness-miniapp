@@ -274,7 +274,7 @@ async function main() {
   const rulesNow = await X.rulesGet()
   const meIdle0 = await xiu.xiuMe({ me: memberD, data: { lite: true } })
   assert.ok(meIdle0.idle && meIdle0.idle.since > 0 && meIdle0.idle.xp === 0, '第一次打开开始计时，不补之前的离线时间')
-  assert.deepStrictEqual(meIdle0.wallet, { stones: 0, herbs: 0, scrolls: 0 })
+  assert.deepStrictEqual(meIdle0.wallet, { stones: 0, herbs: 0, scrolls: 0, pills: 0 })
   await expectReject(() => xiu.xiuIdleClaim({ me: memberD }), '刚收过', '刚开始闭关不能收')
   await query('update xiu_state set idle_from = $2 where openid = $1', [D, Date.now() - 5 * 3600e3])
   const realmD = meIdle0.status.realm
@@ -284,15 +284,16 @@ async function main() {
   const totalBefore = meIdle5.status.total
   const got = await xiu.xiuIdleClaim({ me: memberD })
   assert.ok(got.xp >= expXp - 1 && got.stones === 10 && got.herbs === 1, JSON.stringify(got))
-  assert.deepStrictEqual(got.wallet, { stones: 10, herbs: 1, scrolls: 0 })
-  assert.strictEqual(await totalOf(D), totalBefore + got.xp, '闭关修为入账')
+  assert.deepStrictEqual(got.wallet, { stones: 10, herbs: 1, scrolls: 0, pills: 0 })
+  const enlightenXp = (got.enlighten && got.enlighten.triggered) ? got.enlighten.xp : 0
+  assert.strictEqual(await totalOf(D), totalBefore + got.xp + enlightenXp, '闭关修为入账')
   assert.strictEqual((await sumBy(D)).idle, got.xp)
   await expectReject(() => xiu.xiuIdleClaim({ me: memberD }), '刚收过', '收完立刻再收被拒')
   await query('update xiu_state set idle_from = $2 where openid = $1', [D, Date.now() - 30 * 3600e3])
   const meFull = await xiu.xiuMe({ me: memberD, data: { lite: true } })
   assert.ok(meFull.idle.full && meFull.idle.hours === rulesNow.idleCapHours && meFull.idle.stones === rulesNow.idleCapHours * 2, JSON.stringify(meFull.idle))
   await xiu.xiuIdleClaim({ me: memberD })
-  assert.deepStrictEqual(await X.walletOf(D), { stones: 10 + 24, herbs: 1 + 3, scrolls: 0 })
+  assert.deepStrictEqual(await X.walletOf(D), { stones: 10 + 24, herbs: 1 + 3, scrolls: 0, pills: 0 })
   await X.syncAll(true)
   assert.ok((await sumBy(D)).idle > got.xp, '整店重算不会丢掉闭关修为')
   ok('洞府闭关：首次打开开始计时、按小时与境界涨修为 / 灵石 / 灵草、最多攒 12 小时、不能重复收、修为并入账本')
@@ -445,7 +446,7 @@ async function main() {
 
   // ---------- 第二步 · 秘境 ----------
   const mjA = await xiu.xiuMijing({ me: memberA })
-  assert.deepStrictEqual(mjA.chapters.map(c => c.unlocked), [true, true, false], '筑基：前两章开了，第三章炎狱火山要金丹')
+  assert.deepStrictEqual(mjA.chapters.map(c => c.unlocked), [true, true, false, false], '筑基：前两章开了，第三章炎狱火山要金丹、第四章金戈古战场要元婴')
   assert.ok(mjA.chapters[2].name === '炎狱火山' && mjA.chapters[2].unlockName === '金丹' && mjA.chapters[2].terrain === 'lava')
   // 元婴天劫：金丹（cap 3）修为够了元婴，也要先渡天魔劫
   const capped = X.realmCapped(20000, 3, X.DEFAULT_RULES.thresholds)
@@ -454,9 +455,9 @@ async function main() {
   assert.strictEqual(X.realmCapped(200000, 4, X.DEFAULT_RULES.thresholds).realm, 8, '元婴往上还是自动突破')
   assert.ok(X.TRIBS[4].boss === 'zuowang' && X.MIJING[3].boss === 'chanwang')
   assert.ok(mjA.attempts.checkedIn && mjA.attempts.total === 2 && mjA.attempts.left === 2, JSON.stringify(mjA.attempts))
-  assert.strictEqual(mjA.more.length, 3)
+  assert.strictEqual(mjA.more.length, 2)
   const mjD = await xiu.xiuMijing({ me: memberD })
-  assert.deepStrictEqual(mjD.chapters.map(c => c.unlocked), [true, false, false], '练气：只开第一章')
+  assert.deepStrictEqual(mjD.chapters.map(c => c.unlocked), [true, false, false, false], '练气：只开第一章')
   await expectReject(() => xiu.xiuMijingStart({ me: memberD, data: { chapter: 2 } }), '筑基', '没到境界进不了第二章')
   await expectReject(() => xiu.xiuMijingStart({ me: memberA, data: { chapter: 9 } }), '没有这一章', '不存在的章节')
   const mj1 = await xiu.xiuMijingStart({ me: memberA, data: { chapter: 1 } })
@@ -471,7 +472,7 @@ async function main() {
   const mw0 = (await X.walletOf(A))
   const mr2 = await xiu.xiuMijingFinish({ me: memberA, data: { id: mj2.id, win: true, ms: 150000, hpPct: 70, floor: 5, loot: 8, doubled: true } })
   assert.ok(mr2.win && mr2.stars === 3 && mr2.firstClear && mr2.firstThree, JSON.stringify(mr2))
-  assert.deepStrictEqual(mr2.rewards, { stones: (40 + 8) * 2, herbs: 2, scrolls: 2 })
+  assert.deepStrictEqual(mr2.rewards, { stones: (40 + 8) * 2, herbs: 2, scrolls: 2, xp: 120 })
   assert.ok(mr2.story.length >= 2, '首通剧情')
   const mw1 = await X.walletOf(A)
   assert.deepStrictEqual([mw1.stones - mw0.stones, mw1.herbs - mw0.herbs, mw1.scrolls - mw0.scrolls], [96, 2, 2])
@@ -716,12 +717,12 @@ async function main() {
 
   // 世界地图：11 个区域，按境界开放；山门、问天峰淬体就能去；没体测的进不来
   const mapD = await xiu.xiuMap({ me: memberD })
-  assert.strictEqual(mapD.regions.length, 11)
+  assert.strictEqual(mapD.regions.length, 12)
   assert.ok(mapD.art.url.indexOf('/xiu/map/world.png?v=') === 0 && mapD.art.spots.shanmen, JSON.stringify(mapD.art).slice(0, 200))
   const reg = k => mapD.regions.find(r => r.key === k)
   assert.ok(reg('shanmen').open && reg('wentian').open && reg('wentian').kind === 'trib')
   assert.strictEqual(reg('lingu').open, mapD.realm >= 1)
-  assert.ok(!reg('xuesha').open && reg('xuesha').unlockName === '元婴', '元婴才开放血煞谷')
+  assert.ok(!reg('xuesha').open && reg('xuesha').unlockName === '金丹', '金丹才开放血煞谷')
   assert.ok(reg('lingu').chapter === 1 && reg('beiming').chapter === 2)
   assert.ok(mapD.regions.every(r => mapD.art.spots[r.key]), '每个区域都有可点范围')
   const E2 = 'xiu-f-nobody'
