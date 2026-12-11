@@ -13,7 +13,7 @@ const PX = 750 / 288
 // 换形象预览小图的缓存版本（public/xiu/char/preview 换图时 +1）
 const PREVIEW_V = 1
 // 动态洞府（tools/scene/dongfu_layers.py 拆的层）和打坐小人（tools/pixellab/build-seat.py）的缓存版本
-const DF_V = 2
+const DF_V = 3
 const SEAT_V = 15
 // 打坐小人：放大 2 倍，悬在洞口前的石径上方（美术像素坐标；再往下会被底部按钮挡住）
 const SEAT_SCALE = 2
@@ -30,6 +30,25 @@ function isNight(force) {
 
 function getJson(url) {
   return new Promise(resolve => wx.request({ url, success: r => resolve(r.statusCode === 200 ? r.data : null), fail: () => resolve(null) }))
+}
+
+function rackView(m, night, weapon) {
+  if (!m || !m.rack) return null
+  const dir = abs('/xiu/bg/dongfu/')
+  const suf = (night ? '_night' : '') + '.png?v=' + DF_V
+  let name = 'rack_none'
+  if (weapon && weapon.q >= 0) {
+    const q = Math.max(0, Math.min(4, Math.floor(Number(weapon.q) || 0)))
+    const wt = weapon.type || 'sword'
+    name = (wt === 'blade' || wt === 'staff' || wt === 'fist_w') ? ('rack_' + wt + '_' + q) : ('rack_' + q)
+  }
+  return {
+    url: dir + name + suf,
+    left: R(m.rack.x),
+    top: R(m.rack.y),
+    w: R(m.rack.w),
+    h: R(m.rack.h)
+  }
 }
 
 // 洞府各层摆放（都换算成 rpx）
@@ -110,6 +129,7 @@ Page({
     bgUrl: '',
     heroUrl: '',
     df: null,           // 动态洞府各层（dfView）
+    rack: null,         // 洞府兵器架（按当前穿戴兵器种类与品质昼夜切换）
     seat: null,         // 打坐小人（seatView）
     fxUrl: '',
     aura: '',
@@ -160,6 +180,8 @@ Page({
     if (this.dfMeta) {
       const night = isNight(this.forceNight)
       if (!this.data.df || this.data.df.night !== night) up.df = dfView(this.dfMeta, night)
+      const rk = rackView(this.dfMeta, night, this.seatLook && this.seatLook.weapon)
+      if (rk && (!this.data.rack || this.data.rack.url !== rk.url)) up.rack = rk
     }
     const st = seatView(this.seatMeta, this.seatLook)
     if (st) {

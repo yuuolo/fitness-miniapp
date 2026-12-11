@@ -49,6 +49,11 @@ Page({
     this.setData({ tab: e.currentTarget.dataset.t })
   },
 
+  talkVendor(e) {
+    const npc = e.currentTarget.dataset.npc || 'laozhe'
+    wx.navigateTo({ url: '/pages/xiu/legacy/legacy?tab=npc&npc=' + npc })
+  },
+
   buyNpc(e) {
     const key = e.currentTarget.dataset.key
     const name = e.currentTarget.dataset.name

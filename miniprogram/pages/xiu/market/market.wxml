@@ -18,6 +18,7 @@
         <view class="v-top">
           <text class="v-name">{{item.name}}</text>
           <text class="v-tag">{{item.tag}}</text>
+          <text wx:if="{{item.key === 'laozhe' || item.key === 'yaogu'}}" class="v-chat" data-npc="{{item.key}}" bindtap="talkVendor">闲谈 ›</text>
         </view>
         <view class="v-line">{{item.line}}</view>
         <view wx:for="{{item.goods}}" wx:for-item="g" wx:key="key" class="grow">

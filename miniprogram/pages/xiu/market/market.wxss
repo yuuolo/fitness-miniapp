@@ -58,3 +58,4 @@ page { background: #15110d; }
 .p-btn.off { background: #2f2820; color: #7d7468; font-weight: normal; }
 .ah-rec { margin-top: 10rpx; padding-top: 10rpx; border-top: 1rpx dashed rgba(242, 193, 78, 0.22); }
 .ah-rec-item { font-size: 21rpx; color: #b5a58c; line-height: 1.5; }
+.v-chat { margin-left: auto; font-size: 22rpx; color: #f2c14e; padding: 4rpx 14rpx; border-radius: 999rpx; border: 1rpx solid rgba(242, 193, 78, 0.4); }

@@ -46,3 +46,4 @@ page { background: #15110d; }
 .sc-btn.main { background: #5fd3c0; color: #15110d; font-weight: bold; }
 .sc-btn.off { border-color: #4a443c; color: #7d7468; }
 .sc-btn.busy { opacity: 0.5; }
+.sc-npc { padding: 20rpx 24rpx; border: 2rpx solid rgba(242, 193, 78, 0.35); border-radius: 8rpx; color: #f2c14e; font-size: 26rpx; flex-shrink: 0; }

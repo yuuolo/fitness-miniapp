@@ -293,6 +293,7 @@ page {
 
 /* 换形象 */
 .hero-hit { position: absolute; z-index: 4; }
+.rack { position: absolute; z-index: 3; }
 .snd-btn {
   position: absolute; z-index: 5; left: 28rpx; top: 372rpx; width: 56rpx; height: 56rpx; line-height: 56rpx; text-align: center;
   border-radius: 50%; font-size: 26rpx; background: rgba(24, 18, 12, 0.72); border: 1rpx solid var(--line-x);

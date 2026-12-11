@@ -159,5 +159,12 @@ Page({
 
   goGongfa() {
     wx.navigateTo({ url: '/pages/xiu/gongfa/gongfa' })
+  },
+
+  visitMaster(e) {
+    const s = e.currentTarget.dataset.s
+    const map = { jian: 'shen', zhen: 'zhouxuanji', dan: 'yaogu', fu: 'xuanwei' }
+    const npc = map[s] || 'zhouxuanji'
+    wx.navigateTo({ url: '/pages/xiu/legacy/legacy?tab=npc&npc=' + npc })
   }
 })

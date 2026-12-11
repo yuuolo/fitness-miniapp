@@ -91,6 +91,7 @@
       <view wx:if="{{item.note}}" class="c-note">{{item.note}}</view>
 
       <view class="c-bot">
+        <view class="sc-npc" data-s="{{item.key}}" bindtap="visitMaster">拜访前辈 ›</view>
         <view wx:if="{{!open}}" class="sc-btn off">到{{needName}}后可拜入</view>
         <view wx:elif="{{item.mine}}" class="sc-btn off">正在修这门</view>
         <view wx:else class="sc-btn {{item.cost === 0 ? 'main' : ''}} {{busy === item.key ? 'busy' : ''}}" data-k="{{item.key}}" bindtap="choose">

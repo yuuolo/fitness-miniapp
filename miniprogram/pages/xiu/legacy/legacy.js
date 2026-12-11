@@ -44,6 +44,7 @@ Page({
     if (q && (q.tab === 'stele' || q.tab === 'hall' || q.tab === 'npc')) {
       this.setData({ tab: q.tab })
     }
+    this.initNpcId = q && q.npc ? String(q.npc) : ''
   },
 
   onShow() {
@@ -64,7 +65,10 @@ Page({
 
   loadNpcs() {
     api.call('xiuNpcChatList', {}, { silent: true }).then(d => {
-      const sel = this.data.selNpc ? (d.npcs || []).find(x => x.id === this.data.selNpc.id) : (d.npcs && d.npcs[0])
+      const list = d.npcs || []
+      const wanted = this.initNpcId || (this.data.selNpc && this.data.selNpc.id) || ''
+      const sel = (wanted && list.find(x => x.id === wanted)) || list[0]
+      if (this.initNpcId && sel && sel.id === this.initNpcId) this.initNpcId = ''
       const chatByNpc = Object.assign({}, this.data.chatByNpc || {}, d.history || {})
       const chatLogs = sel ? (chatByNpc[sel.id] || []) : []
       this.setData({
@@ -72,7 +76,7 @@ Page({
         llmEnabled: !!d.llmEnabled,
         chatLeft: d.left,
         chatLimit: d.limit,
-        npcs: d.npcs || [],
+        npcs: list,
         selNpc: sel || null,
         chatByNpc,
         chatLogs
