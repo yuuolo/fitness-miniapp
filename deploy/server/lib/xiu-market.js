@@ -161,7 +161,7 @@ async function xiuMarket({ me }) {
   const listings = listRows.map(r => ({
     id: r.id,
     mine: r.seller === me._id,
-    sellerName: memberLabel({ nick_name: r.nick_name, phone: r.phone }),
+    sellerName: memberLabel({ nickName: r.nick_name, phone: r.phone }),
     kind: r.kind,
     itemKey: r.item_key,
     itemName: r.item_name,
@@ -189,17 +189,23 @@ async function xiuMarket({ me }) {
     [me._id, today]
   )).rows
   const peers = (await query(
-    `select s.openid, s.total, s.realm_cap, s.school, m.nick_name, m.phone, m.avatar
-       from xiu_state s join members m on m.openid = s.openid
-      where s.openid <> $1 and coalesce(m.is_test, false) = false
+    `select s.openid, s.total, s.realm_cap, s.school, m.nick_name, m.phone, m.avatar, l.daohao
+       from xiu_state s
+       join members m on m.openid = s.openid
+       left join xiu_ladder l on l.openid = s.openid
+      where s.openid <> $1
+        and coalesce(m.is_test, false) = false
+        and (coalesce(trim(m.nick_name), '') <> '' or coalesce(trim(m.phone), '') <> '')
       order by s.synced_at desc, s.total desc limit 20`,
     [me._id]
   )).rows.map(r => {
     const rs = X.realmCapped(r.total, r.realm_cap, rules.thresholds)
     const sc = X.schoolOf(r, rs.realm)
+    const label = memberLabel({ nickName: r.nick_name, phone: r.phone })
+    const daohao = (r.daohao || '').trim()
     return {
       pid: X.pidOf(r.openid),
-      name: memberLabel({ nick_name: r.nick_name, phone: r.phone }),
+      name: daohao && daohao !== label ? (label + '（' + daohao + '）') : label,
       avatar: r.avatar || '',
       realmName: rs.fullName,
       schoolName: sc && X.SCHOOLS[sc] ? X.SCHOOLS[sc].name : '',
@@ -230,7 +236,7 @@ async function xiuMarket({ me }) {
       rewardStones: AID_REWARD_STONES,
       activeBuff: activeAidBuffOf(st, today),
       received: receivedRows.map(r => ({
-        fromName: memberLabel({ nick_name: r.nick_name, phone: r.phone }),
+        fromName: memberLabel({ nickName: r.nick_name, phone: r.phone }),
         note: r.note,
         at: Number(r.created_at) || 0
       })),

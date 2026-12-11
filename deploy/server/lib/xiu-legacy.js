@@ -116,7 +116,7 @@ async function xiuLegacy({ me }) {
     })),
     hallOfFame: ascRows.map((r, i) => ({
       rank: i + 1,
-      name: memberLabel({ nick_name: r.nick_name, phone: r.phone }),
+      name: memberLabel({ nickName: r.nick_name, phone: r.phone }),
       total: r.total,
       artName: r.art_name || ''
     }))

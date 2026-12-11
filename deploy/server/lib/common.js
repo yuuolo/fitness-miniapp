@@ -65,7 +65,8 @@ function newId() {
 
 function memberLabel(m) {
   if (!m) return '未知会员'
-  return m.nickName || (m.phone ? '会员' + String(m.phone).slice(-4) : '未命名会员')
+  const nick = (m.nickName || m.nick_name || '').trim()
+  return nick || (m.phone ? '会员' + String(m.phone).slice(-4) : '未命名会员')
 }
 
 
