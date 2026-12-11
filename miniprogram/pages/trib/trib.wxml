@@ -26,7 +26,7 @@
         </view>
         <text class="hp-n {{hud.hpLow ? 'low' : ''}}">{{hud.hp}}</text>
       </view>
-      <view class="wave">{{hud.waveText}}<text wx:if="{{mode === 'mijing'}}" class="buff loot">灵石 {{hud.loot}}</text><text wx:if="{{hud.doubled}}" class="buff">奖励×2</text><text wx:if="{{hud.guard}}" class="buff">金刚</text><text wx:if="{{hud.heal}}" class="buff green">回春</text></view>
+      <view class="wave">{{hud.waveText}}<text wx:if="{{mode === 'mijing'}}" class="buff loot">灵石 {{hud.loot}}</text><text wx:if="{{hud.doubled}}" class="buff">奖励×2</text><text wx:if="{{hud.fatian}}" class="buff gold">法天</text><text wx:if="{{hud.danAtk}}" class="buff red">狂体</text><text wx:if="{{hud.danDr}}" class="buff blue">护心</text><text wx:if="{{hud.guard}}" class="buff">金刚</text><text wx:if="{{hud.shield}}" class="buff blue">护盾</text><text wx:if="{{hud.swords}}" class="buff blue">御剑</text><text wx:if="{{hud.heal}}" class="buff green">回春</text></view>
       <!-- 木人桩：实时伤害 -->
       <view wx:if="{{hud.dummy}}" class="dm">
         <view class="dm-main"><text class="dm-k">秒伤</text><text class="dm-v">{{hud.dummy.dps}}</text><text class="dm-k">总伤害</text><text class="dm-v">{{hud.dummy.total}}</text></view>
@@ -66,10 +66,11 @@
       <text class="atk-l">{{atkLabel}}</text>
       <text class="sp-n">连按三段</text>
     </view>
-    <view wx:for="{{spellBtns}}" wx:key="k" class="sp sp-{{item.i}} {{item.cd > 0 ? 'cd' : ''}} {{chargingKey === item.k ? 'chg' : ''}}" style="border-color:{{item.color}}" data-k="{{item.k}}" catchtouchstart="spellDown" catchtouchmove="spellMove" catchtouchend="spellUp" catchtouchcancel="spellUp">
+    <view wx:for="{{spellBtns}}" wx:key="k" class="sp sp-{{item.i}} {{item.cd > 0 ? 'cd' : ''}} {{(item.k === 'dan' || item.k === 'fu') && item.chg === 0 ? 'out' : ''}} {{chargingKey === item.k ? 'chg' : ''}}" style="border-color:{{item.color}}" data-k="{{item.k}}" catchtouchstart="spellDown" catchtouchmove="spellMove" catchtouchend="spellUp" catchtouchcancel="spellUp">
       <text class="sp-l">{{item.label}}</text>
       <text wx:if="{{item.cd > 0}}" class="sp-cd">{{item.cd}}</text>
-      <text wx:if="{{(item.k === 'dash' || item.k === 'dan' || item.k === 'fu') && item.chg > 0}}" class="sp-chg {{item.chg >= 2 ? 'full' : ''}}">{{item.chg}}</text>
+      <text wx:if="{{item.k === 'dash' && item.chg > 0}}" class="sp-chg {{item.chg >= 2 ? 'full' : ''}}">{{item.chg}}</text>
+      <text wx:elif="{{item.k === 'dan' || item.k === 'fu'}}" class="sp-chg {{item.chg >= 2 ? 'full' : ''}} {{item.chg === 0 ? 'zero' : ''}}">{{item.chg}}</text>
       <text class="sp-n">{{item.name}}</text>
     </view>
   </view>
@@ -132,6 +133,7 @@
       </view>
       <view wx:if="{{info.terrain === 'ice'}}" class="cond"><text class="dot">!</text>冰面会打滑；寒气池里站太久会被冻住</view>
       <view wx:if="{{info.terrain === 'lava'}}" class="cond"><text class="dot">!</text>地上冒红圈就要喷岩浆了，赶紧挪开；火鼠死了会留一团火</view>
+      <view wx:if="{{info.terrain === 'blade'}}" class="cond"><text class="dot">!</text>古战剑意：地上冒金圈便有剑雨劈落，及时走位或缩地成寸避开</view>
       <view wx:if="{{info.elemHint}}" class="elem">{{info.elemHint}}<text class="link" catchtap="goSpells">调整携带的法术 ›</text></view>
       <view class="tips">
         <view>· 今日次数：{{info.left}} / {{info.attempts.total}}（每天免费 1 次，当天打过卡再送 1 次）</view>

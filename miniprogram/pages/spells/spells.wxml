@@ -6,8 +6,8 @@
         <view class="h-v">{{book.loadout.length}} / {{book.slots}}</view>
       </view>
       <view class="h-r">
-        <view class="h-k">灵石</view>
-        <view class="h-v gold">{{book.wallet.stones}}</view>
+        <view class="h-k">灵石 / 残卷</view>
+        <view class="h-v gold">{{book.wallet.stones}}<text class="h-sc"> · 卷 {{book.wallet.scrolls || 0}}</text></view>
       </view>
     </view>
     <view class="h-tip">身法「缩地成寸」人人都有、不占槽。法术槽：练气 2 个、筑基 3 个、金丹 4 个。</view>
@@ -45,11 +45,12 @@
       </view>
       <view wx:if="{{item.unlocked}}" class="sp-acts">
         <view class="btn {{item.equipped ? 'ghost' : ''}}" data-key="{{item.key}}" bindtap="toggle">{{item.equipped ? '卸下' : '携带'}}</view>
+        <view wx:if="{{item.level < book.maxLv && book.wallet.scrolls > 0}}" class="btn scroll" data-key="{{item.key}}" bindtap="upgradeScroll">残卷升级</view>
         <view wx:if="{{item.level < book.maxLv}}" class="btn up" data-key="{{item.key}}" bindtap="upgrade">升级 · {{item.cost}} 灵石</view>
         <view wx:else class="btn max">已满级</view>
       </view>
       <view wx:else class="sp-lock">{{item.unlockName}}解锁</view>
     </view>
   </view>
-  <view class="foot">以后秘境会掉落法术残卷，解锁更多法术。</view>
+  <view class="foot">秘境首通与三星、青石坊市均可获得法术残卷，可直接抵扣灵石免费升级法术。</view>
 </view>

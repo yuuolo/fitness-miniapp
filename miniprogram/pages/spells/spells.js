@@ -49,19 +49,31 @@ Page({
   },
 
   upgrade(e) {
-    const key = e.currentTarget.dataset.key
+    this._doUpgrade(e.currentTarget.dataset.key, false)
+  },
+
+  upgradeScroll(e) {
+    this._doUpgrade(e.currentTarget.dataset.key, true)
+  },
+
+  _doUpgrade(key, useScroll) {
     const b = this.data.book
     const s = b && b.spells.find(x => x.key === key)
     if (!s || this.data.busy) return
     if (s.level >= b.maxLv) return
-    if (b.wallet.stones < s.cost) { wx.showToast({ title: '灵石不够：还差 ' + (s.cost - b.wallet.stones) + '。闭关、渡劫都能得灵石', icon: 'none', duration: 2500 }); return }
+    const stepPct = b.stepPct || 15
+    if (useScroll) {
+      if ((b.wallet.scrolls || 0) < 1) { wx.showToast({ title: '没有法术残卷了', icon: 'none' }); return }
+    } else if (b.wallet.stones < s.cost) {
+      wx.showToast({ title: '灵石不够：还差 ' + (s.cost - b.wallet.stones) + '。闭关、渡劫都能得灵石', icon: 'none', duration: 2500 }); return
+    }
     wx.showModal({
       title: '升级' + s.name,
-      content: '花 ' + s.cost + ' 灵石，升到 ' + (s.level + 1) + ' 级（效果 +15%）',
+      content: (useScroll ? '消耗 1 卷法术残卷（免灵石）' : '花 ' + s.cost + ' 灵石') + '，升到 ' + (s.level + 1) + ' 级（效果 +' + stepPct + '%）',
       success: r => {
         if (!r.confirm) return
         this.setData({ busy: true })
-        api.call('xiuSpellUpgrade', { key }, { silent: true }).then(res => {
+        api.call('xiuSpellUpgrade', { key, useScroll }, { silent: true }).then(res => {
           this.setData({ busy: false })
           this.apply(res.book)
           wx.showToast({ title: s.name + ' 升到 ' + res.level + ' 级' })

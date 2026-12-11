@@ -371,6 +371,14 @@ page {
 .news { margin-left: 8rpx; padding: 0 10rpx; border-radius: 999rpx; background: #e05a4e; color: #fff; font-size: 20rpx; }
 .bag-btn { top: 552rpx; color: #9ff0ff; }
 .school-btn { top: 612rpx; color: #8ff0c8; }
+.left-btn {
+  position: absolute; z-index: 5; left: 28rpx;
+  padding: 10rpx 22rpx; border-radius: 999rpx; font-size: 22rpx;
+  background: rgba(24, 18, 12, 0.72); color: var(--paper); border: 1rpx solid var(--line-x);
+}
+.mijing-btn { top: 438rpx; color: #ffb580; }
+.market-btn { top: 498rpx; color: #f2c14e; }
+.legacy-btn { top: 558rpx; color: #d6b6ff; }
 
 /* 换形象面板 */
 .lk-mask { position: fixed; z-index: 60; left: 0; top: 0; right: 0; bottom: 0; background: rgba(8, 6, 4, 0.72); display: flex; align-items: center; justify-content: center; }

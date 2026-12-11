@@ -85,6 +85,16 @@ SCENES = {
                     'no platform, no characters, detailed pixel art', True),
         }
     },
+    'jinge': {
+        'bg': 'deploy/server/public/xiu/mj/jinge_bg.png',
+        'floor': 'the round ancient stone battlefield arena platform with cracked flagstones, golden sword runes, broken stone pillars, rusted swords stuck around the edge, and rocky cliff underside',
+        'layers': {
+            'low': ('Full background for the farthest parallax layer of a vertical mobile game: a dramatic golden-amber dusk sky with swirling battle clouds and distant mountain ridges in the upper part, '
+                    'an endless dusty desert canyon with faint silhouettes of ruined fortress walls and ancient war banners in the lower half, no platform, no characters, epic Chinese xianxia pixel art', False),
+            'mid': ('Middle parallax layer of a vertical mobile game: jagged bronze-tinted cliffs, giant broken ancient swords, tattered golden war banners, and drifting dust crowding '
+                    'the LEFT and RIGHT edges, the whole middle of the image completely empty and transparent, no platform, no characters, detailed pixel art', True),
+        }
+    },
     'duel': {
         'bg': 'deploy/server/public/xiu/duel/bg.png',
         'floor': 'the round stone dueling arena platform with its red railings, red pillars, flags, weapon racks, incense burners, lanterns and front stairs',

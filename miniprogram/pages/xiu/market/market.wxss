@@ -56,3 +56,5 @@ page { background: #15110d; }
 .p-r { margin-top: 4rpx; font-size: 22rpx; color: #9c8c74; }
 .p-btn { padding: 12rpx 22rpx; border-radius: 8rpx; background: #ffcc66; color: #15110d; font-size: 24rpx; font-weight: bold; }
 .p-btn.off { background: #2f2820; color: #7d7468; font-weight: normal; }
+.ah-rec { margin-top: 10rpx; padding-top: 10rpx; border-top: 1rpx dashed rgba(242, 193, 78, 0.22); }
+.ah-rec-item { font-size: 21rpx; color: #b5a58c; line-height: 1.5; }

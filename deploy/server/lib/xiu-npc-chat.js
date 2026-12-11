@@ -94,6 +94,7 @@ function fallbackReply(npc, msg, ctx) {
   const marks = ctx.marks || []
   const scName = ctx.schoolName || '散修体修'
   const rName = ctx.realmName || '淬体'
+  const gfName = ctx.gongfaName || ''
 
   if (npc.id === 'shen') {
     if (marks.includes('master')) {
@@ -121,7 +122,7 @@ function fallbackReply(npc, msg, ctx) {
     return '「坊市最近听说元婴真君们在蓬莱遗府刻了道统碑，道友若有空，定要去参悟一门前辈绝学！」'
   }
   // zhouxuanji
-  if (/功法|心法|阵/.test(m)) return '「藏经阁有两类书：洞府闭关心法只管离线修为；功法阁里五门战斗功法则直接加血攻减伤回血！你现在境至' + rName + '，可挑一门契合' + scName + '的精进到五级。」'
+  if (/功法|心法|阵/.test(m)) return '「藏经阁有两类书：洞府闭关心法只管离线修为；功法阁里五门战斗功法则直接加血攻减伤回血！' + (gfName ? '你当下主修' + gfName + '，' : '') + '境至' + rName + '，可精进至五级以配' + scName + '。」'
   if (/渡劫|元婴|道统|仙术/.test(m)) return '「元婴起藏经阁新开了三昧真火、移山术、引雷诀、法天象地四门上乘仙术；更能去蓬莱遗府自创绝学，传给后来同门！」'
   return '「小友既至' + rName + '，不妨多来藏经阁翻翻阵图与功法典籍，打法搭配得当，跨境也能一战。」'
 }
@@ -129,19 +130,32 @@ function fallbackReply(npc, msg, ctx) {
 async function xiuNpcChatList({ me }) {
   need(me, 'member')
   await X.needBody(me)
-  const today = X.cnDate(Date.now())
-  const [npcRows, usedRow] = await Promise.all([
+  const now = Date.now()
+  await X.syncMembers([me._id], now)
+  const today = X.cnDate(now)
+  const [npcRows, usedRow, histRows] = await Promise.all([
     query('select npc, rel, marks from xiu_npc where openid = $1', [me._id]),
-    query('select count(*)::int as n from xiu_npc_chat_log where openid = $1 and date = $2', [me._id, today])
+    query('select count(*)::int as n from xiu_npc_chat_log where openid = $1 and date = $2', [me._id, today]),
+    query('select npc, user_msg, reply, created_at from xiu_npc_chat_log where openid = $1 order by created_at desc limit 50', [me._id])
   ])
   const relMap = {}
   npcRows.rows.forEach(r => { relMap[r.npc] = { rel: Number(r.rel) || 0, marks: Array.isArray(r.marks) ? r.marks : [] } })
+  const history = {}
+  for (const r of histRows.rows.slice().reverse()) {
+    const arr = history[r.npc] || (history[r.npc] = [])
+    arr.push({ who: 'me', text: r.user_msg })
+    arr.push({ who: 'npc', name: (CORE_NPCS[r.npc] && CORE_NPCS[r.npc].name) || r.npc, text: r.reply })
+  }
+  for (const k of Object.keys(history)) {
+    if (history[k].length > 20) history[k] = history[k].slice(-20)
+  }
   const used = usedRow.rows[0] ? usedRow.rows[0].n : 0
   return {
     llmEnabled: !!(process.env.NPC_LLM_API_URL && process.env.NPC_LLM_API_KEY),
     used,
     limit: DAILY_CHAT_LIMIT,
     left: Math.max(0, DAILY_CHAT_LIMIT - used),
+    history,
     npcs: Object.keys(CORE_NPCS).map(k => {
       const n = CORE_NPCS[k]
       const mem = relMap[k] || { rel: 0, marks: [] }
@@ -160,6 +174,7 @@ async function xiuNpcTalk({ me, data }) {
   if (!msg) fail('请先写下想问前辈的话')
 
   const now = Date.now()
+  await X.syncMembers([me._id], now)
   const today = X.cnDate(now)
   const used = (await query('select count(*)::int as n from xiu_npc_chat_log where openid = $1 and date = $2', [me._id, today])).rows[0].n
   if (used >= DAILY_CHAT_LIMIT) fail('今日访贤问道的次数已用完（每日最多 ' + DAILY_CHAT_LIMIT + ' 次），明日再来')
@@ -173,12 +188,14 @@ async function xiuNpcTalk({ me, data }) {
   const status = X.realmCapped(st.total, st.realm_cap, rules.thresholds)
   const scKey = X.schoolOf(st, status.realm)
   const scName = scKey && X.SCHOOLS[scKey] ? X.SCHOOLS[scKey].name : '未定流派'
+  const gfDef = st.gongfa ? require('./xiu-gongfa').internal.GONGFAS.find(g => g.key === st.gongfa) : null
+  const gfName = gfDef ? gfDef.name : ''
   const mem = npcRow.rows[0] ? { rel: Number(npcRow.rows[0].rel) || 0, marks: Array.isArray(npcRow.rows[0].marks) ? npcRow.rows[0].marks : [] } : { rel: 0, marks: [] }
 
   const sysPrompt = [
     '你是炼体宗修仙世界中的人物「' + npc.name + '」（' + npc.title + '，居于' + npc.where + '）。',
     '人物性格：' + npc.persona,
-    '来访弟子信息：名号「' + memberLabel(me) + '」，境界「' + status.fullName + '」，流派「' + scName + '」，善恶值 ' + (Number(st.karma) || 0) + '，与你交情值 ' + mem.rel + '，历史往事标记：' + (mem.marks.join('、') || '初识') + '。',
+    '来访弟子信息：名号「' + memberLabel(me) + '」，境界「' + status.fullName + '」，流派「' + scName + '」，主修功法「' + (gfName || '未修') + '」，善恶值 ' + (Number(st.karma) || 0) + '，与你交情值 ' + mem.rel + '，历史往事标记：' + (mem.marks.join('、') || '初识') + '。',
     '请以古风修仙口吻回复（80~140字，自然贴合角色人设与对方真实经历，不跳戏、不提AI/模型字样）。'
   ].join('\n')
 
@@ -190,7 +207,7 @@ async function xiuNpcTalk({ me, data }) {
   messages.push({ role: 'user', content: msg })
 
   const llmReply = await callLlmApi(messages)
-  const reply = llmReply || fallbackReply(npc, msg, { realmName: status.fullName, schoolName: scName, karma: Number(st.karma) || 0, marks: mem.marks })
+  const reply = llmReply || fallbackReply(npc, msg, { realmName: status.fullName, schoolName: scName, gongfaName: gfName, karma: Number(st.karma) || 0, marks: mem.marks })
   const usedLlm = !!llmReply
 
   await query(

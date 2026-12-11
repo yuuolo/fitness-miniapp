@@ -768,6 +768,7 @@ create index if not exists idx_xiu_aid_to_date on xiu_aid (to_openid, date);
 
 -- 2026-12 第四期：元婴自创仙术与蓬莱遗府道统碑 + 核心 NPC 对话日志
 alter table xiu_state add column if not exists custom_art_id text not null default '';
+alter table xiu_state add column if not exists custom_arts_learned jsonb not null default '[]'::jsonb;
 create table if not exists xiu_custom_arts (
   id            text primary key,
   creator       text not null unique,

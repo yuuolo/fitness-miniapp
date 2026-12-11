@@ -28,6 +28,14 @@ const TABLES = [
   // 游戏：云存档进度 + 角色档案 + 成就与排行榜（race_results/race_runs 为已下线周赛的历史成绩，一并备份）
   'game_saves', 'race_results', 'race_runs', 'member_wardrobe',
   'member_achievements', 'game_stats', 'game_runs',
+  // 炼体宗：全量修为、境界、装备、法术、秘境、斗法、奇遇、任务、坊市、遗府、礼包与测试号快照
+  'xiu_state', 'xiu_ledger', 'xiu_claims', 'xiu_trib', 'xiu_spells',
+  'xiu_mijing', 'xiu_ladder', 'xiu_duel', 'xiu_items', 'xiu_void',
+  'xiu_event_runs', 'xiu_event_log', 'xiu_npc', 'xiu_calm', 'xiu_cheer',
+  'xiu_task_elder', 'xiu_migrations', 'xiu_gifts',
+  'xiu_market_listings', 'xiu_npc_shop_log', 'xiu_aid',
+  'xiu_custom_arts', 'xiu_npc_chat_log',
+  'test_account_snapshots', 'media_prints', 'client_logs',
   'config'
 ]
 

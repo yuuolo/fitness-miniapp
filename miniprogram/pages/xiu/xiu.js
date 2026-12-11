@@ -737,6 +737,14 @@ Page({
     this.ui('ui_tap')
     wx.navigateTo({ url: '/pages/mijing/mijing' })
   },
+  goMarket() {
+    this.ui('ui_tap')
+    wx.navigateTo({ url: '/pages/xiu/market/market' })
+  },
+  goLegacy() {
+    this.ui('ui_tap')
+    wx.navigateTo({ url: '/pages/xiu/legacy/legacy' })
+  },
 
   goSpells() {
     this.ui('ui_tap')

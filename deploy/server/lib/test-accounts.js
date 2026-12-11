@@ -48,9 +48,9 @@ const SNAP_TABLES = [
       'loadout', 'legacy_done', 'karma', 'rep',
       'injured_since', 'injured_by', 'heal_ready', 'school', 'schools',
       'enlighten_miss', 'enlighten_last_date',
-      'gongfa', 'gongfa_books', 'dan_pouch', 'dan_equip', 'dan_ny_week', 'fu_pouch', 'fu_equip', 'aid_buff', 'custom_art_id'
+      'gongfa', 'gongfa_books', 'dan_pouch', 'dan_equip', 'dan_ny_week', 'fu_pouch', 'fu_equip', 'aid_buff', 'custom_art_id', 'custom_arts_learned'
     ],
-    jsonCols: new Set(['idle_books', 'idle_saved', 'loadout', 'rep', 'schools', 'gongfa_books', 'dan_pouch', 'fu_pouch', 'aid_buff'])
+    jsonCols: new Set(['idle_books', 'idle_saved', 'loadout', 'rep', 'schools', 'gongfa_books', 'dan_pouch', 'fu_pouch', 'aid_buff', 'custom_arts_learned'])
   },
   {
     name: 'xiu_ledger',
@@ -111,6 +111,34 @@ const SNAP_TABLES = [
     name: 'xiu_cheer',
     cols: ['openid', 'date', 'ref', 'kind', 'created_at'],
     jsonCols: new Set()
+  },
+  {
+    name: 'xiu_market_listings',
+    keyCol: 'seller',
+    cols: ['id', 'seller', 'kind', 'item_key', 'item_name', 'item_meta', 'qty', 'price', 'status', 'buyer', 'created_at', 'sold_at'],
+    jsonCols: new Set(['item_meta'])
+  },
+  {
+    name: 'xiu_npc_shop_log',
+    cols: ['openid', 'date', 'good_key', 'qty'],
+    jsonCols: new Set()
+  },
+  {
+    name: 'xiu_aid',
+    keyCol: 'from_openid',
+    cols: ['id', 'from_openid', 'to_openid', 'school', 'kind', 'note', 'date', 'created_at'],
+    jsonCols: new Set()
+  },
+  {
+    name: 'xiu_custom_arts',
+    keyCol: 'creator',
+    cols: ['id', 'creator', 'creator_name', 'creator_realm', 'name', 'elem', 'form', 'bonus', 'motto', 'learners', 'ascended', 'created_at', 'updated_at'],
+    jsonCols: new Set()
+  },
+  {
+    name: 'xiu_npc_chat_log',
+    cols: ['id', 'openid', 'npc', 'user_msg', 'reply', 'used_llm', 'date', 'created_at'],
+    jsonCols: new Set()
   }
 ]
 
@@ -147,7 +175,8 @@ async function captureSnapshot(c, openid, memberRowRaw) {
     xiu_ladder: null
   }
   for (const t of SNAP_TABLES) {
-    const rows = (await c.query(`select ${t.cols.join(', ')} from ${t.name} where openid = $1`, [openid])).rows
+    const keyCol = t.keyCol || 'openid'
+    const rows = (await c.query(`select ${t.cols.join(', ')} from ${t.name} where ${keyCol} = $1`, [openid])).rows
     snap.tables[t.name] = rows.map(r => pickCols(r, t.cols))
   }
   const ladder = (await c.query(`select ${LADDER_COLS.join(', ')} from xiu_ladder where openid = $1`, [openid])).rows[0]
@@ -246,7 +275,8 @@ async function moveOut(openid) {
     // 2. 清空并按快照完整还原全部修仙数据表
     if (snap && snap.tables) {
       for (const t of SNAP_TABLES) {
-        await c.query(`delete from ${t.name} where openid = $1`, [id])
+        const keyCol = t.keyCol || 'openid'
+        await c.query(`delete from ${t.name} where ${keyCol} = $1`, [id])
         const rows = Array.isArray(snap.tables[t.name]) ? snap.tables[t.name] : []
         await insertRows(c, t.name, t.cols, t.jsonCols, rows)
       }
@@ -284,11 +314,12 @@ function summarizeSnapshot(snap) {
   const tables = snap.tables || {}
   const st = (tables.xiu_state && tables.xiu_state[0]) || null
   const claims = tables.xiu_claims || []
-  let stones = 0, herbs = 0, scrolls = 0
+  let stones = 0, herbs = 0, scrolls = 0, pills = 0
   for (const r of claims) {
     stones += Number(r.stones) || 0
     herbs += Number(r.herbs) || 0
     scrolls += Number(r.scrolls) || 0
+    pills += Number(r.pills) || 0
   }
   return {
     total: st ? Number(st.total) || 0 : 0,
@@ -297,6 +328,7 @@ function summarizeSnapshot(snap) {
     stones,
     herbs,
     scrolls,
+    pills,
     spells: (tables.xiu_spells || []).length,
     items: (tables.xiu_items || []).length,
     ladderRank: snap.xiu_ladder ? Number(snap.xiu_ladder.rank) || 0 : 0
@@ -313,7 +345,8 @@ async function listTestAccounts() {
             s.total, s.realm_cap, s.school, s.loadout, s.figure, s.hair,
             coalesce((select sum(c.stones) from xiu_claims c where c.openid = m.openid), 0)::int as stones,
             coalesce((select sum(c.herbs) from xiu_claims c where c.openid = m.openid), 0)::int as herbs,
-            coalesce((select sum(c.scrolls) from xiu_claims c where c.openid = m.openid), 0)::int as scrolls
+            coalesce((select sum(c.scrolls) from xiu_claims c where c.openid = m.openid), 0)::int as scrolls,
+            coalesce((select sum(c.pills) from xiu_claims c where c.openid = m.openid), 0)::int as pills
        from members m
        left join test_account_snapshots snap on snap.openid = m.openid
        left join xiu_state s on s.openid = m.openid
@@ -361,6 +394,7 @@ async function listTestAccounts() {
         stones: r.stones,
         herbs: r.herbs,
         scrolls: r.scrolls,
+        pills: r.pills,
         spells: spellsBy[r.openid] || {},
         loadout: Array.isArray(r.loadout) ? r.loadout : [],
         weaponQuality: weaponBy[r.openid] !== undefined ? weaponBy[r.openid] : -1
@@ -488,20 +522,21 @@ async function tuneTestAccount(openid, patch = {}) {
       }
     }
 
-    // 灵石 / 灵草 / 残卷 目标余额
+    // 灵石 / 灵草 / 残卷 / 凝元丹 目标余额
     const curBal = (await c.query(
-      'select coalesce(sum(stones), 0)::int as stones, coalesce(sum(herbs), 0)::int as herbs, coalesce(sum(scrolls), 0)::int as scrolls from xiu_claims where openid = $1',
+      'select coalesce(sum(stones), 0)::int as stones, coalesce(sum(herbs), 0)::int as herbs, coalesce(sum(scrolls), 0)::int as scrolls, coalesce(sum(pills), 0)::int as pills from xiu_claims where openid = $1',
       [id]
     )).rows[0]
-    let dStones = 0, dHerbs = 0, dScrolls = 0
+    let dStones = 0, dHerbs = 0, dScrolls = 0, dPills = 0
     if (patch.stones !== undefined && patch.stones !== '' && patch.stones !== null) dStones = Math.max(0, Math.round(Number(patch.stones) || 0)) - curBal.stones
     if (patch.herbs !== undefined && patch.herbs !== '' && patch.herbs !== null) dHerbs = Math.max(0, Math.round(Number(patch.herbs) || 0)) - curBal.herbs
     if (patch.scrolls !== undefined && patch.scrolls !== '' && patch.scrolls !== null) dScrolls = Math.max(0, Math.round(Number(patch.scrolls) || 0)) - curBal.scrolls
-    if (dStones || dHerbs || dScrolls) {
+    if (patch.pills !== undefined && patch.pills !== '' && patch.pills !== null) dPills = Math.max(0, Math.round(Number(patch.pills) || 0)) - curBal.pills
+    if (dStones || dHerbs || dScrolls || dPills) {
       await c.query(
-        `insert into xiu_claims (id, openid, kind, xp, stones, herbs, scrolls, note, ref, created_at)
-         values ($1, $2, 'test_tune', 0, $3, $4, $5, '测试账号调参', '', $6)`,
-        [newId(), id, dStones, dHerbs, dScrolls, now]
+        `insert into xiu_claims (id, openid, kind, xp, stones, herbs, scrolls, pills, note, ref, created_at)
+         values ($1, $2, 'test_tune', 0, $3, $4, $5, $6, '测试账号调参', '', $7)`,
+        [newId(), id, dStones, dHerbs, dScrolls, dPills, now]
       )
     }
   })

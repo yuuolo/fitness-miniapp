@@ -100,7 +100,7 @@ async function viewOf(me) {
       }
       if (k === 'jian') {
         out.benming = open ? (combat.benmingCrit !== undefined ? combat.benmingCrit : X.BENMING_CRIT) * (realm - X.SCHOOL_REALM + 1) : 0
-        out.hasSword = gear.weaponQ >= 0
+        out.hasSword = gear.weaponQ >= 0 && gear.weaponType === 'sword'
         out.note = marks.master ? '你拜过沈青崖为师，他传的《青莲剑歌》不收灵石。' : ''
         if (marks.jianyi) out.note += '你在北山坟前悟过一缕剑意：每场开局自带 1 层剑意。'
       } else if (k === 'zhen') {

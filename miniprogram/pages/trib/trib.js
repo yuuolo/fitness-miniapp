@@ -12,14 +12,14 @@ const sfxBank = require('./sfxbank')
 
 // ---------- 声音 ----------
 // 音效和背景音乐都在服务器 /xiu/audio/（v=2 升级为 PixelLab 音乐/音效 + 人声配音，见 tools/pixellab/build-audio.py）
-const AUDIO_V = 4
-const SFX_VOL = { pig: 0.85, boss_jiao: 0.9, boss_chan: 0.9, boss_mo: 0.9, sword_split: 0.9, zhen_cast: 0.85, zhen_break: 0.85, charge_fire: 0.75, charge_ice: 0.75, slice: 1, slice_big: 1, punch: 0.8, punch_big: 0.9, whoosh: 0.45, swing: 0.55, hurt: 0.7, coin: 0.55, thunder: 0.85, boom: 0.8, crit: 0.6, thump: 0.85, kill: 0.9, freeze: 0.7 }
+const AUDIO_V = 5
+const SFX_VOL = { pig: 0.85, boss_jiao: 0.9, boss_chan: 0.9, boss_zhanjiang: 0.9, boss_mo: 0.9, sword_split: 0.9, zhen_cast: 0.85, zhen_break: 0.85, charge_fire: 0.75, charge_ice: 0.75, slice: 1, slice_big: 1, punch: 0.8, punch_big: 0.9, whoosh: 0.45, swing: 0.55, hurt: 0.7, coin: 0.55, thunder: 0.85, boom: 0.8, crit: 0.6, thump: 0.85, kill: 0.9, freeze: 0.7 }
 // 变体：同一个音效有几个版本，每次随机挑一个（不连着重复）
 const SFX_VARIANTS = { punch: ['punch', 'punch_2', 'punch_3'], slice: ['slice', 'slice_2', 'slice_3'], hurt: ['hurt', 'hurt_2', 'hurt_3'], whoosh: ['whoosh', 'whoosh_2'], swing: ['swing', 'swing_2'] }
 // 每次播放音高 ±6%、音量 ±10% 随机抖一下（乐音类不抖：回春、胜负、钟声、剑吟、阵法、蓄力）
 const SFX_STEADY = { heal: 1, guard: 1, win: 1, lose: 1, coin: 1, shield: 1, sword_split: 1, zhen_cast: 1, zhen_break: 1, charge_fire: 1, charge_ice: 1 }
 // 这些声音响时背景音乐让一让（音量压到 duck 倍，hold 秒后 0.6 秒回来）
-const SFX_DUCK = { pig: [0.35, 0.5], boss_jiao: [0.35, 0.7], boss_chan: [0.35, 0.7], boss_mo: [0.35, 0.8], sword_split: [0.6, 0.35], kill: [0.3, 0.7], boom: [0.6, 0.2], thunder: [0.5, 0.4], thump: [0.6, 0.15] }
+const SFX_DUCK = { pig: [0.35, 0.5], boss_jiao: [0.35, 0.7], boss_chan: [0.35, 0.7], boss_zhanjiang: [0.35, 0.8], boss_mo: [0.35, 0.8], sword_split: [0.6, 0.35], kill: [0.3, 0.7], boom: [0.6, 0.2], thunder: [0.5, 0.4], thump: [0.6, 0.15] }
 // 各首背景音乐的音量
 const BGM_VOL = { bgm_hantan: 0.46, bgm_lingu: 0.42 }
 // 普攻键上的字：兵器简称（剑 / 刀 / 棍 / 拳套）；空手为「拳」
@@ -28,7 +28,7 @@ function atkLabelOf (w) { return (w && WEAPON_ABBR[w.type]) || '拳' }
 const BGM_BASE = 0.4
 // 同一个音效最短间隔（秒），一圈弹幕同时命中时不会叠成噪音
 const SFX_GAP = 0.06
-const SFX_KEYS = ['crit', 'thump', 'kill', 'freeze', 'punch_2', 'punch_3', 'slice_2', 'slice_3', 'hurt_2', 'hurt_3', 'whoosh_2', 'swing_2', 'pig', 'boss_jiao', 'boss_chan', 'boss_mo', 'whoosh', 'swing', 'punch', 'punch_big', 'slice', 'slice_big', 'sword_fly', 'sword_split', 'zhen_cast', 'zhen_break', 'charge_fire', 'charge_ice', 'dash', 'fire_cast', 'boom', 'ice_cast', 'shatter',
+const SFX_KEYS = ['crit', 'thump', 'kill', 'freeze', 'punch_2', 'punch_3', 'slice_2', 'slice_3', 'hurt_2', 'hurt_3', 'whoosh_2', 'swing_2', 'pig', 'boss_jiao', 'boss_chan', 'boss_zhanjiang', 'boss_mo', 'whoosh', 'swing', 'punch', 'punch_big', 'slice', 'slice_big', 'sword_fly', 'sword_split', 'zhen_cast', 'zhen_break', 'charge_fire', 'charge_ice', 'dash', 'fire_cast', 'boom', 'ice_cast', 'shatter',
   'heal', 'guard', 'shield', 'zap', 'spike', 'vine', 'cast', 'thunder', 'hurt', 'poof', 'coin', 'win', 'lose']
 // 男女修人声：战斗喝声/受击 + 中文喊招（按当前角色性别按需预加载）
 const VOX_SUFFIXES = ['atk1', 'atk2', 'big', 'hurt', 'fireball', 'heal', 'ice', 'guard', 'spike', 'vine', 'palm', 'shield', 'sword', 'zhen', 'split', 'tianjian', 'bengshan', 'jianxuan', 'zhongquan', 'dan', 'dan_kb', 'dan_hx', 'fu', 'fu_jd', 'fu_zy', 'zhenhuo', 'yishan', 'yinlei', 'fatian', 'custom', 'dao', 'gun']
@@ -96,8 +96,15 @@ Page({
     practiceFull: false,
     pr: { weapon: 'mine', q: 'mine', hair: 'mine', tier: 2 },
     prOpts: {
-      // staff: true = 只有教练 / 管理员能选（会员看得到、选不了）
-      weapon: [{ v: 'mine', n: '身上的' }, { v: 'none', n: '空手' }, { v: '0', n: '铁剑' }, { v: '1', n: '青锋剑', staff: true }, { v: '2', n: '青霜剑', staff: true }, { v: '3', n: '紫电剑', staff: true }, { v: '4', n: '太乙仙剑', staff: true }],
+      // staff: true = 只有教练 / 管理员能选（会员看得到、选不了）；支持剑/刀/长棍/拳套四类兵器
+      weapon: [
+        { v: 'mine', n: '身上的' }, { v: 'none', n: '空手' },
+        { v: 'sword:0', n: '铁剑' }, { v: 'blade:0', n: '铁刀' }, { v: 'staff:0', n: '齐眉棍' }, { v: 'fist_w:0', n: '铁指虎' },
+        { v: 'sword:2', n: '青霜剑', staff: true }, { v: 'sword:4', n: '太乙仙剑', staff: true },
+        { v: 'blade:2', n: '玄金刀', staff: true }, { v: 'blade:4', n: '赤霄仙刀', staff: true },
+        { v: 'staff:2', n: '玄铁棍', staff: true }, { v: 'staff:4', n: '混元金箍棒', staff: true },
+        { v: 'fist_w:2', n: '裂石臂拳', staff: true }, { v: 'fist_w:4', n: '霸王龙拳', staff: true }
+      ],
       q: [{ v: 'mine', n: '身上的' }, { v: '0', n: '凡' }, { v: '1', n: '灵' }, { v: '2', n: '玄', staff: true }, { v: '3', n: '地', staff: true }, { v: '4', n: '天', staff: true }],
       hair: [{ v: 'mine', n: '身上的' }, { v: 'topknot', n: '黑' }, { v: 'topknot_brown', n: '棕' }, { v: 'topknot_silver', n: '银', staff: true }, { v: 'topknot_navy', n: '藏青', staff: true }],
       tier: [{ v: 2, n: '三九小天劫' }, { v: 3, n: '雷火劫' }, { v: 4, n: '天魔劫' }]
@@ -166,7 +173,9 @@ Page({
   mjDemoParams(n) {
     const realm = n
     const atk = 20 + 5 * realm
-    const C = n === 3
+    const C = n === 4
+      ? { name: '金戈古战场', key: 'jinge', elem: '金', terrain: 'blade', boss: 'zhanjiang', bossName: '战魂将军', minionKinds: ['boar', 'firerat', 'glutton'], hpMul: 1.8, dmgMul: 1.45 }
+      : n === 3
       ? { name: '炎狱火山', key: 'yanyu', elem: '火', terrain: 'lava', boss: 'chanwang', bossName: '赤焰蟾王', minionKinds: ['firerat', 'glutton', 'lazy'], hpMul: 1.5, dmgMul: 1.3 }
       : n === 2
       ? { name: '寒潭水府', key: 'hantan', elem: '水', terrain: 'ice', boss: 'jiao', bossName: '玄冰蛟', minionKinds: ['centipede', 'glutton', 'lazy'], hpMul: 1.25, dmgMul: 1.15 }
@@ -476,7 +485,7 @@ Page({
       // 木人桩：兵器可以像试炼一样临时换
       const pr = this.data.pr
       const data = { dummies: this.data.dummyN }
-      if (pr.weapon !== 'mine') data.weapon = pr.weapon === 'none' ? null : { type: 'sword', q: Number(pr.weapon) }
+      if (pr.weapon !== 'mine') data.weapon = this.parsePrWeapon(pr.weapon)
       ticket = api.call('xiuDummyStart', data, { silent: true })
     } else if (this.QIYU) ticket = api.call('xiuQiyuFightStart', { key: this.qkey }, { silent: true })
     else if (this.DUEL) ticket = demo ? Promise.resolve(this.duelDemoParams()) : api.call('xiuDuelStart', { target: this.target }, { silent: true })
@@ -581,8 +590,8 @@ Page({
           this.arena.start()
           this.initAudio(params)
           // 斗法一开场就是一对一，直接用紧张的那首
-          // 秘境各章有自己的曲子（灵谷竹笛、寒潭冷调、炎狱战鼓）；渡劫用原来那首
-          const chapterBgm = { lingu: 'bgm_lingu', hantan: 'bgm_hantan', yanyu: 'bgm_yanyu' }[params.key]
+          // 秘境各章有自己的曲子（灵谷竹笛、寒潭冷调、炎狱战鼓、金戈战号）；渡劫用原来那首
+          const chapterBgm = { lingu: 'bgm_lingu', hantan: 'bgm_hantan', yanyu: 'bgm_yanyu', jinge: 'bgm_jinge' }[params.key]
           // 木人桩：练功用灵谷那首竹笛，不紧张
           this.playBgm(params.mode === 'duel' ? 'bgm_boss' : (params.mode === 'dummy' ? 'bgm_lingu' : (params.mode === 'mijing' && chapterBgm) || 'bgm_battle'))
           resolve()
@@ -864,11 +873,17 @@ Page({
     this.ticket = null
     this.setData({ stage: 'intro', result: null, hud: null, auto: false })
   },
+  parsePrWeapon(v) {
+    if (!v || v === 'none') return null
+    const parts = String(v).split(':')
+    if (parts.length === 2) return { type: parts[0], q: Number(parts[1]) || 0 }
+    return { type: 'sword', q: Number(v) || 0 }
+  },
   tapPractice() {
     if (this.data.stage !== 'intro' && this.data.stage !== 'result') return
     const pr = this.data.pr
     const data = { practice: true }
-    if (pr.weapon !== 'mine') data.weapon = pr.weapon === 'none' ? null : { type: 'sword', q: Number(pr.weapon) }
+    if (pr.weapon !== 'mine') data.weapon = this.parsePrWeapon(pr.weapon)
     if (pr.q !== 'mine') data.q = Number(pr.q)
     if (pr.hair !== 'mine') data.hair = pr.hair
     let fn = 'xiuTribStart'

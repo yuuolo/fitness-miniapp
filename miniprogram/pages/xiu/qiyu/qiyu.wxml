@@ -32,7 +32,7 @@
         <view class="ch-l">{{item.fight ? '⚔ ' : ''}}{{item.label}}</view>
         <view wx:if="{{!item.ok}}" class="ch-why">{{item.why}}</view>
       </view>
-      <view wx:if="{{!v.playable}}" class="note">今天的 3 次奇遇用完了，明天再来。</view>
+      <view wx:if="{{!v.playable}}" class="note">今天的 {{v.daily || 3}} 次奇遇用完了，明天再来。</view>
     </view>
 
     <!-- 结果 -->

@@ -48,8 +48,11 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
 .hp-n { font-size: 22rpx; min-width: 60rpx; text-align: right; font-variant-numeric: tabular-nums; }
 .hp-n.low { color: #ff7a6b; font-weight: 700; }
 .wave { font-size: 22rpx; color: #c9b8ff; margin: 8rpx 0; }
-.buff { margin-left: 12rpx; padding: 2rpx 10rpx; border-radius: 8rpx; background: rgba(255, 214, 107, 0.25); color: #ffd66b; }
+.buff { margin-left: 10rpx; padding: 2rpx 10rpx; border-radius: 8rpx; background: rgba(255, 214, 107, 0.25); color: #ffd66b; }
 .buff.green { background: rgba(120, 230, 150, 0.2); color: #8fd48a; }
+.buff.gold { background: rgba(255, 214, 107, 0.35); color: #fff0a8; font-weight: 700; }
+.buff.red { background: rgba(255, 110, 75, 0.28); color: #ffad8a; }
+.buff.blue { background: rgba(120, 200, 255, 0.22); color: #a8dcff; }
 .boss-fill {
   position: absolute; left: 0; top: 0; bottom: 0;
   background: linear-gradient(90deg, #8a5ad6, #d49bff);
@@ -114,9 +117,10 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
   background: rgba(30, 22, 40, 0.78); border: 3rpx solid rgba(242, 193, 78, 0.55); color: #f4ead8;
 }
 .sp.cd { opacity: 0.55; border-color: rgba(255, 255, 255, 0.2); }
+.sp.out { opacity: 0.38; border-color: rgba(255, 255, 255, 0.16) !important; }
 .sp.chg { transform: scale(1.1); box-shadow: 0 0 26rpx rgba(255, 210, 110, 0.85); background: rgba(65, 42, 32, 0.92); }
 .sp-l { font-size: 40rpx; font-weight: 900; line-height: 1; }
-.sp-n { font-size: 18rpx; margin-top: 4rpx; color: #b5a58c; }
+.sp-n { font-size: 18rpx; margin-top: 4rpx; color: #b5a58c; max-width: 96rpx; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .sp-cd { position: absolute; font-size: 34rpx; font-weight: 900; color: #fff; text-shadow: 0 0 8rpx #000; }
 .sp-chg {
   position: absolute; right: 2rpx; top: -4rpx; min-width: 34rpx; height: 34rpx; line-height: 34rpx;
@@ -124,6 +128,7 @@ page { background: #120e1c; height: 100%; overflow: hidden; color: #f4ead8; }
   background: rgba(20, 38, 52, 0.92); border: 2rpx solid #7ec8ff; color: #bfe8ff;
 }
 .sp-chg.full { background: #f2c14e; border-color: #fff2c2; color: #1a1208; }
+.sp-chg.zero { background: rgba(40, 36, 44, 0.9); border-color: rgba(255, 255, 255, 0.25); color: #9a8f82; }
 .sp-0 { right: 184rpx; bottom: 0; width: 124rpx; height: 124rpx; background: rgba(40, 70, 90, 0.8); }
 .sp-1 { right: 28rpx; bottom: 184rpx; }
 .sp-2 { right: 164rpx; bottom: 140rpx; }

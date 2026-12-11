@@ -83,6 +83,7 @@ const DEFAULT_COMBAT = {
   fatianDur: 8.0,
   fatianAtkPct: 35,        // 法天象地攻击增幅 %
   fatianDrPct: 30,         // 法天象地减伤 %
+  customCd: 16,            // 自创道统仙术冷却(秒)
   // 普攻、连招与暴击
   comboBonus3: 1.35,
   comboBonus6: 1.9,
@@ -239,6 +240,7 @@ const COMBAT_FIELDS = [
   ['fuShieldPct', '符修·金刚符护盾(%)', 5, 100, 1],
   ['fuCdRedPct', '符修·基础减冷却(%)', 0, 40, 1],
   ['gongfaMul', '战斗功法全局倍率', 0.2, 3, 0.05],
+  ['customCd', '自创道统仙术冷却(秒)', 4, 60, 0.5],
   // 首领、五行与人物基础
   ['bossSkillDmgMul', '首领技能全局伤害倍率', 0.2, 5, 0.05],
   ['elemBeatPct', '五行克制增伤(%)', 0, 100, 1],
@@ -265,8 +267,8 @@ const COMBAT_GROUPS = [
     keys: ['healCd', 'healBasePct', 'healDur', 'healDuelPct', 'healInterrupt'] },
   { name: '其余主动法术', hint: '金刚护体 / 戊土锥 / 缚灵藤 / 掌心雷 / 玄水罩 / 御剑术',
     keys: ['guardCd', 'guardDur', 'guardDmgPct', 'spikeCd', 'spikeDmg', 'vineCd', 'vineDmg', 'vineRootSec', 'palmCd', 'palmDmg', 'palmStunSec', 'shieldCd', 'shieldPct', 'shieldDur', 'swordCd', 'swordDmg', 'swordDur', 'swordTickSec'] },
-  { name: '元婴上乘仙术', hint: '三昧真火 / 移山术 / 引雷诀 / 法天象地',
-    keys: ['zhenhuoCd', 'zhenhuoDmg', 'zhenhuoDur', 'yishanCd', 'yishanDmg', 'yishanStunSec', 'yinleiCd', 'yinleiDmg', 'fatianCd', 'fatianDur', 'fatianAtkPct', 'fatianDrPct'] },
+  { name: '元婴上乘仙术与自创道统', hint: '三昧真火 / 移山术 / 引雷诀 / 法天象地 / 自创道统',
+    keys: ['zhenhuoCd', 'zhenhuoDmg', 'zhenhuoDur', 'yishanCd', 'yishanDmg', 'yishanStunSec', 'yinleiCd', 'yinleiDmg', 'fatianCd', 'fatianDur', 'fatianAtkPct', 'fatianDrPct', 'customCd'] },
   { name: '普攻、连招与流派（剑修 / 阵修）', hint: '三连 / 六连倍率、剑意与剑分三光、阵眼参数、流派入门与转修费用',
     keys: ['comboBonus3', 'comboBonus6', 'burstMul3', 'burstMul6', 'critDmgMul', 'flyDmgK', 'jianMax', 'jianSplitDmg', 'jianSplitWin', 'benmingCrit', 'zhenCd', 'zhenR', 'zhenRegenPct', 'zhenSlowPct', 'zhenHpPct', 'schoolJoin', 'schoolSwitch'] },
   { name: '三期流派（丹修 / 符修）与功法', hint: '丹修战丹疗效/冷却/增幅、符修本命灵符威力/控制/减CD、战斗功法全局倍率',

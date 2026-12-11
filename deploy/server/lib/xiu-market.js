@@ -185,7 +185,7 @@ async function xiuMarket({ me }) {
   const receivedRows = (await query(
     `select a.kind, a.note, a.created_at, m.nick_name, m.phone
        from xiu_aid a join members m on m.openid = a.from_openid
-      where a.to_openid = $1 and a.date = $2 order by a.created_at desc limit 5`,
+      where a.to_openid = $1 and a.date = $2 and coalesce(m.is_test, false) = false order by a.created_at desc limit 5`,
     [me._id, today]
   )).rows
   const peers = (await query(
@@ -381,6 +381,7 @@ async function xiuMarketList({ me, data }) {
 async function xiuMarketCancel({ me, data }) {
   need(me, 'member')
   await X.needBody(me)
+  if (me.isTest) fail('测试账号不参与同门交易行')
   const id = String((data && data.id) || '')
   const now = Date.now()
   await tx(async c => {
@@ -421,6 +422,8 @@ async function xiuMarketBuy({ me, data }) {
     const row = (await c.query("select * from xiu_market_listings where id = $1 and status = 'open' for update", [id])).rows[0]
     if (!row) fail('这笔挂单已被其他同门买走或撤回')
     if (row.seller === me._id) fail('不能购买自己的挂单')
+    const sellerRow = (await c.query('select coalesce(is_test, false) as is_test from members where openid = $1', [row.seller])).rows[0]
+    if (sellerRow && sellerRow.is_test) fail('该挂单暂不可购买')
 
     // 按 openid 顺序锁两方 xiu_state 防止死锁
     const pair = [me._id, row.seller].sort()
@@ -465,6 +468,7 @@ async function xiuMarketBuy({ me, data }) {
 async function xiuSchoolAid({ me, data }) {
   need(me, 'member')
   await X.needBody(me)
+  if (me.isTest) fail('测试账号不参与流派互助')
   const targetPid = String((data && data.target) || '')
   if (!targetPid) fail('请选择一位同门')
   const now = Date.now()
@@ -496,8 +500,13 @@ async function xiuSchoolAid({ me, data }) {
        values ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [newId(), me._id, target.openid, mySchool, def.kind, note, today, now]
     )
-    const buff = Object.assign({ date: today, kind: def.kind, name: def.name, fromName: myName, text: def.effectText }, def.buff)
-    await c.query('update xiu_state set aid_buff = $2::jsonb where openid = $1', [target.openid, JSON.stringify(buff)])
+    const tgtSt = (await c.query('select aid_buff from xiu_state where openid = $1 for update', [target.openid])).rows[0]
+    const curBuff = tgtSt && tgtSt.aid_buff && typeof tgtSt.aid_buff === 'object' ? tgtSt.aid_buff : null
+    const keepExisting = curBuff && curBuff.date === today && curBuff.kind && curBuff.kind !== 'none' && def.kind === 'none'
+    if (!keepExisting) {
+      const buff = Object.assign({ date: today, kind: def.kind, name: def.name, fromName: myName, text: def.effectText }, def.buff)
+      await c.query('update xiu_state set aid_buff = $2::jsonb where openid = $1', [target.openid, JSON.stringify(buff)])
+    }
 
     let rewardStones = 0
     if (!me.isTest) {

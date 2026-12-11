@@ -99,6 +99,9 @@
     <!-- 换形象：点人物或右侧小按钮 -->
     <view wx:if="{{seat || heroUrl}}" class="hero-hit" style="left:{{hero.left}}rpx;top:{{hero.top}}rpx;width:{{hero.w}}rpx;height:{{hero.h}}rpx" bindtap="pickFigure"></view>
     <view wx:if="{{status}}" class="snd-btn" bindtap="toggleAmb">{{sndOn ? '🔊' : '🔇'}}</view>
+    <view wx:if="{{status}}" class="left-btn mijing-btn" bindtap="goMijing">秘境 ›</view>
+    <view wx:if="{{status && status.realm >= 1}}" class="left-btn market-btn" bindtap="goMarket">坊市 ›</view>
+    <view wx:if="{{status && status.realm >= 1}}" class="left-btn legacy-btn" bindtap="goLegacy">遗府 ›</view>
     <view wx:if="{{status}}" class="fig-btn" bindtap="pickFigure">换形象 · {{figure === 'f' ? '女修' : '男修'}}</view>
     <view wx:if="{{status}}" class="fig-btn spell-btn" bindtap="goSpells">法术 ›</view>
     <view wx:if="{{status}}" class="fig-btn gongfa-btn" bindtap="goGongfa">{{gongfa ? '功法 · ' + gongfa.lv + '级 ›' : '功法 ›'}}</view>
@@ -216,7 +219,7 @@
   <view wx:if="{{chances}}" class="chance">
     <view class="ch-head">
       <text class="ch-t">破境机缘</text>
-      <text class="ch-sub">{{chances.available ? '可用 ' + chances.available + ' 份' : '暂无可用'}} · 渡劫突破筑基、金丹时各用掉一份</text>
+      <text class="ch-sub">{{chances.available ? '可用 ' + chances.available + ' 份' : '暂无可用'}} · 渡劫突破筑基、金丹、元婴时各用掉一份</text>
     </view>
     <view wx:for="{{chances.paths}}" wx:key="path" class="ch-row {{item.got ? 'got' : ''}}">
       <view class="ch-dot">{{item.got ? '✓' : ''}}</view>
@@ -320,7 +323,7 @@
           <text class="lk-n">{{item.n}}</text>
         </view>
       </view>
-      <view class="lk-note">{{look.freeLeft > 0 ? '还能免费改 ' + look.freeLeft + ' 次，之后每次 50 灵石' : '每次改形象 ' + look.cost + ' 灵石'}} · 法袍颜色随身上法袍品质变</view>
+      <view class="lk-note">{{look.freeLeft > 0 ? '还能免费改 ' + look.freeLeft + ' 次，之后每次 ' + (look.nextCost || 50) + ' 灵石' : '每次改形象 ' + look.cost + ' 灵石'}} · 法袍颜色随身上法袍品质变</view>
       <view class="lk-btns">
         <view class="lk-btn ghost" bindtap="lkClose">取消</view>
         <view class="lk-btn {{lk.changed ? '' : 'dim'}}" bindtap="lkSave">{{lk.changed ? (look.cost ? '花 ' + look.cost + ' 灵石换上' : '换上') : '没有改动'}}</view>

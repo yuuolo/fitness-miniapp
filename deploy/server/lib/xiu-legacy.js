@@ -63,20 +63,34 @@ async function xiuLegacy({ me }) {
   await X.syncMembers([me._id], now)
   const [rules, st, wallet] = await Promise.all([X.rulesGet(), X.stateOf(me._id), X.walletOf(me._id)])
   const status = X.realmCapped(st.total, st.realm_cap, rules.thresholds)
-  const artsRows = (await query('select * from xiu_custom_arts order by ascended desc, learners desc, created_at desc limit 50')).rows
+  const artsRows = (await query(
+    `select a.*
+       from xiu_custom_arts a
+       join members m on m.openid = a.creator
+      where coalesce(m.is_test, false) = false
+      order by a.ascended desc, a.learners desc, a.created_at desc limit 50`
+  )).rows
   const mine = artsRows.find(a => a.creator === me._id) || null
+  if (mine && status.realm >= 8 && !mine.ascended) {
+    await query('update xiu_custom_arts set ascended = true, creator_realm = greatest(creator_realm, $2) where id = $1', [mine.id, status.realm])
+    mine.ascended = true
+    mine.creator_realm = Math.max(Number(mine.creator_realm) || 4, status.realm)
+  }
   const equippedId = String(st.custom_art_id || '')
+  const learnedSet = new Set(Array.isArray(st.custom_arts_learned) ? st.custom_arts_learned.map(String) : [])
+  if (equippedId) learnedSet.add(equippedId)
 
-  // 宗门志 · 飞升录（达到飞升境 realm >= 8 的正常弟子）
-  const ascRows = (await query(
-    `select s.openid, s.total, s.school, m.nick_name, m.phone, m.avatar, a.name as art_name
+  // 宗门志 · 飞升录（真正渡过天劫、达到飞升境 realm >= 8 的正常弟子）
+  const ascCandidates = (await query(
+    `select s.openid, s.total, s.realm_cap, s.school, m.nick_name, m.phone, m.avatar, a.name as art_name
        from xiu_state s
        join members m on m.openid = s.openid
        left join xiu_custom_arts a on a.creator = s.openid
       where coalesce(m.is_test, false) = false and s.total >= $1
-      order by s.total desc limit 30`,
+      order by s.total desc limit 50`,
     [rules.thresholds[8] || 60000]
   )).rows
+  const ascRows = ascCandidates.filter(r => X.realmCapped(r.total, r.realm_cap, rules.thresholds).realm >= 8).slice(0, 30)
 
   const formName = k => (FORMS.find(f => f.key === k) || {}).name || k
   const bonusName = k => (BONUSES.find(b => b.key === k) || {}).name || k
@@ -101,6 +115,7 @@ async function xiuLegacy({ me }) {
     arts: artsRows.map(a => ({
       id: a.id,
       mine: a.creator === me._id,
+      learned: a.creator === me._id || learnedSet.has(a.id),
       equipped: equippedId === a.id,
       name: a.name,
       creatorName: a.creator_name,
@@ -139,6 +154,9 @@ async function xiuLegacyCreate({ me, data }) {
   if (!['金', '木', '水', '火', '土'].includes(elem)) fail('请选择五行属性')
   if (!FORMS.some(f => f.key === form)) fail('无效的招式形态')
   if (!BONUSES.some(b => b.key === bonus)) fail('无效的附加道韵')
+  if (form === 'ward' && (bonus === 'crit' || bonus === 'stun')) {
+    fail('护体诀为防守回血招式，附加道韵请选择「气血回涌」或「护身道盾」')
+  }
 
   const now = Date.now()
   await X.syncMembers([me._id], now)
@@ -199,8 +217,10 @@ async function xiuLegacyLearn({ me, data }) {
     const st = (await c.query('select * from xiu_state where openid = $1 for update', [me._id])).rows[0]
     if (st.custom_art_id === artId) fail('你已装备这门道统仙术')
 
+    const learned = Array.isArray(st.custom_arts_learned) ? st.custom_arts_learned.map(String) : []
+    const alreadyLearned = art.creator === me._id || learned.includes(artId)
     let charged = 0
-    if (art.creator !== me._id) {
+    if (!alreadyLearned) {
       const bal = (await c.query('select coalesce(sum(stones), 0)::int as stones from xiu_claims where openid = $1', [me._id])).rows[0]
       if (bal.stones < LEARN_COST) fail('灵石不够：参悟道统需要 ' + LEARN_COST + ' 灵石（当前 ' + bal.stones + '）')
       await c.query(
@@ -209,6 +229,7 @@ async function xiuLegacyLearn({ me, data }) {
         [newId(), me._id, -LEARN_COST, '蓬莱遗府参悟《' + art.name + '》', now]
       )
       charged = LEARN_COST
+      learned.push(artId)
       if (!me.isTest) {
         await c.query('update xiu_custom_arts set learners = learners + 1 where id = $1', [artId])
         await c.query(
@@ -218,8 +239,8 @@ async function xiuLegacyLearn({ me, data }) {
         )
       }
     }
-    await c.query('update xiu_state set custom_art_id = $2 where openid = $1', [me._id, artId])
-    return { artName: art.name, charged }
+    await c.query('update xiu_state set custom_art_id = $2, custom_arts_learned = $3::jsonb where openid = $1', [me._id, artId, JSON.stringify(learned)])
+    return { artName: art.name, charged, switched: alreadyLearned }
   })
   return Object.assign(await xiuLegacy({ me }), res)
 }

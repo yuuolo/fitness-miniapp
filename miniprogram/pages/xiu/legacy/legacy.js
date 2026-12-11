@@ -36,6 +36,7 @@ Page({
     npcs: [],
     selNpc: null,
     chatInput: '',
+    chatByNpc: {},
     chatLogs: []
   },
 
@@ -64,13 +65,17 @@ Page({
   loadNpcs() {
     api.call('xiuNpcChatList', {}, { silent: true }).then(d => {
       const sel = this.data.selNpc ? (d.npcs || []).find(x => x.id === this.data.selNpc.id) : (d.npcs && d.npcs[0])
+      const chatByNpc = Object.assign({}, this.data.chatByNpc || {}, d.history || {})
+      const chatLogs = sel ? (chatByNpc[sel.id] || []) : []
       this.setData({
         npcLoaded: true,
         llmEnabled: !!d.llmEnabled,
         chatLeft: d.left,
         chatLimit: d.limit,
         npcs: d.npcs || [],
-        selNpc: sel || null
+        selNpc: sel || null,
+        chatByNpc,
+        chatLogs
       })
     }).catch(() => {})
   },
@@ -80,8 +85,20 @@ Page({
   onName(e) { this.setData({ fName: e.detail.value }) },
   onMotto(e) { this.setData({ fMotto: e.detail.value }) },
   pickElem(e) { this.setData({ fElem: e.currentTarget.dataset.v }) },
-  pickForm(e) { this.setData({ fForm: e.currentTarget.dataset.v }) },
-  pickBonus(e) { this.setData({ fBonus: e.currentTarget.dataset.v }) },
+  pickForm(e) {
+    const v = e.currentTarget.dataset.v
+    const patch = { fForm: v }
+    if (v === 'ward' && (this.data.fBonus === 'crit' || this.data.fBonus === 'stun')) patch.fBonus = 'heal'
+    this.setData(patch)
+  },
+  pickBonus(e) {
+    const v = e.currentTarget.dataset.v
+    if (this.data.fForm === 'ward' && (v === 'crit' || v === 'stun')) {
+      wx.showToast({ title: '护体诀请搭配气血回涌或护身道盾', icon: 'none' })
+      return
+    }
+    this.setData({ fBonus: v })
+  },
 
   submitArt() {
     if (this.data.busy) return
@@ -100,7 +117,7 @@ Page({
   learnArt(e) {
     const id = e.currentTarget.dataset.id
     const name = e.currentTarget.dataset.name
-    const mine = !!e.currentTarget.dataset.mine
+    const learned = !!e.currentTarget.dataset.learned
     if (!id || this.data.busy) return
     const run = () => {
       this.setData({ busy: 'l:' + id })
@@ -112,10 +129,10 @@ Page({
         wx.showToast({ title: (err && err.message) || '参悟失败', icon: 'none' })
       })
     }
-    if (mine) { run(); return }
+    if (learned) { run(); return }
     wx.showModal({
       title: '参悟《' + name + '》',
-      content: '消耗 ' + this.data.learnCost + ' 灵石参悟前辈道统并在战斗中装备「道」键释放？',
+      content: '消耗 ' + this.data.learnCost + ' 灵石参悟前辈道统并在战斗中装备「道」键释放？（以后切回免费）',
       confirmText: '参悟',
       success: r => { if (r.confirm) run() }
     })
@@ -125,7 +142,8 @@ Page({
     const id = e.currentTarget.dataset.id
     const n = (this.data.npcs || []).find(x => x.id === id)
     if (!n) return
-    this.setData({ selNpc: n, chatLogs: [] })
+    const chatLogs = (this.data.chatByNpc && this.data.chatByNpc[id]) || []
+    this.setData({ selNpc: n, chatLogs })
   },
 
   onChatInput(e) { this.setData({ chatInput: e.detail.value }) },
@@ -136,12 +154,16 @@ Page({
     if (!npc || !msg || this.data.busy) return
     this.setData({ busy: 'chat', chatInput: '' })
     const logs = this.data.chatLogs.concat([{ who: 'me', text: msg }])
-    this.setData({ chatLogs: logs })
+    const map1 = Object.assign({}, this.data.chatByNpc, { [npc.id]: logs })
+    this.setData({ chatLogs: logs, chatByNpc: map1 })
     api.call('xiuNpcTalk', { npc: npc.id, msg }).then(d => {
+      const nextLogs = logs.concat([{ who: 'npc', name: d.npcName, text: d.reply }])
+      const map2 = Object.assign({}, this.data.chatByNpc, { [npc.id]: nextLogs })
       this.setData({
         busy: '',
         chatLeft: d.left,
-        chatLogs: this.data.chatLogs.concat([{ who: 'npc', name: d.npcName, text: d.reply }])
+        chatByNpc: map2,
+        chatLogs: this.data.selNpc && this.data.selNpc.id === npc.id ? nextLogs : this.data.chatLogs
       })
     }).catch(err => {
       this.setData({ busy: '' })

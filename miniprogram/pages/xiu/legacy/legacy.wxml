@@ -52,8 +52,8 @@
         <view wx:if="{{item.motto}}" class="a-motto">「{{item.motto}}」</view>
         <view class="a-bot">
           <view wx:if="{{item.equipped}}" class="a-btn off">战斗已装备「道」键</view>
-          <view wx:else class="a-btn" data-id="{{item.id}}" data-name="{{item.name}}" data-mine="{{item.mine ? 1 : 0}}" bindtap="learnArt">
-            {{item.mine ? '装备我的道统' : '参悟并装备 · ' + learnCost + ' 灵石'}}
+          <view wx:else class="a-btn" data-id="{{item.id}}" data-name="{{item.name}}" data-learned="{{item.learned ? 1 : 0}}" bindtap="learnArt">
+            {{item.mine ? '装备我的道统' : (item.learned ? '已参悟 · 免费切换' : '参悟并装备 · ' + learnCost + ' 灵石')}}
           </view>
         </view>
       </view>

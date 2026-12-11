@@ -249,9 +249,9 @@ const BEATS = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' }
 //   realm 解锁境界（1 练气 2 筑基 3 金丹）。元婴起的三昧真火 / 移山术 / 引雷诀 / 法天象地 等之后再加
 const SPELLS = [
   // 法术名按修仙惯例：入门叫「术」、成体系叫「诀」，五行用天干八卦修饰（戊土、玄水……），不用西幻游戏的说法
-  { key: 'fireball', name: '火弹术', elem: '火', realm: 0, cd: 4, desc: '凝一团火弹直射，必定暴击，命中后小范围爆炸（周围受 50% 伤害）；目标被炸飞，周围小怪被掀开，首领只会后仰' },
-  { key: 'heal', name: '回春术', elem: '木', realm: 1, cd: 14, desc: '5 秒内回复 20% 最大生命，每升一级多 15%（满级 32%）；斗法中七折' },
-  { key: 'ice', name: '玄冰锥', elem: '水', realm: 1, cd: 5, desc: '玄冰锥直射，命中必减速 40%（2.5 秒），30% 几率冻住：小怪 3.5 秒、首领 0.6 秒，冰化时碎开' },
+  { key: 'fireball', name: '火弹术', elem: '火', realm: 0, cd: 4, desc: '凝一团火弹直射（瞬放 30% 暴击），命中爆炸并溅射 50% 伤害；满级可蓄力至 3 秒，伤害最高 3 倍、暴击 90%' },
+  { key: 'heal', name: '回春术', elem: '木', realm: 1, cd: 14, desc: '5 秒内回复 20% 最大生命，每升一级多 15%（满级 32%）；斗法中七折，受击会中止回复' },
+  { key: 'ice', name: '玄冰锥', elem: '水', realm: 1, cd: 5, desc: '玄冰锥直射，命中减速 2.5 秒、30% 几率冻住；满级蓄力 2 秒必冻 3 秒，蓄力 3 秒命中绽放冰环' },
   { key: 'guard', name: '金刚护体', elem: '金', realm: 2, cd: 15, desc: '3 秒内受到的伤害减半，体修招牌' },
   { key: 'spike', name: '戊土锥', elem: '土', realm: 2, cd: 6, desc: '前方扇形冒出石锥，击退敌人' },
   { key: 'vine', name: '缚灵藤', elem: '木', realm: 2, cd: 9, desc: '灵藤缚住最近的敌人，定身 1.5 秒' },
@@ -414,7 +414,8 @@ function rollItem(slotId, quality, rnd, forcedWtype) {
 // 秘境掉落品质：章节越深、星数越高，越容易出好东西
 function rollQuality(chapter, stars, rnd) {
   const r = (rnd || Math.random)()
-  const table = chapter >= 3 ? [15, 38, 32, 12, 3] : (chapter >= 2 ? [30, 40, 23, 6, 1] : [50, 35, 13, 2, 0])
+  const table = chapter >= 4 ? [5, 25, 38, 23, 9]
+    : (chapter >= 3 ? [15, 38, 32, 12, 3] : (chapter >= 2 ? [30, 40, 23, 6, 1] : [50, 35, 13, 2, 0]))
   const shift = Math.max(0, (stars || 0) - 1) * 4   // 每多一星，把 4% 从凡品挪到玄品以上
   const t = table.slice()
   t[0] = Math.max(0, t[0] - shift * 2)
@@ -475,7 +476,7 @@ async function grantItem(c, openid, item, source, now) {
 
 // 已穿法宝的属性合计
 async function gearTotals(openid) {
-  const rows = (await query('select slot, quality, stats from xiu_items where openid = $1 and equipped', [openid])).rows
+  const rows = (await query('select slot, quality, name, stats from xiu_items where openid = $1 and equipped', [openid])).rows
   const t = { atk: 0, hp: 0, cd: 0, elem: 0, spd: 0, crit: 0, best: -1, bodyQ: -1, weaponQ: -1, weaponType: 'sword' }
   for (const r of rows) {
     for (const k of ['atk', 'hp', 'cd', 'elem', 'spd', 'crit']) if (r.stats && r.stats[k]) t[k] += Number(r.stats[k]) || 0
@@ -483,7 +484,7 @@ async function gearTotals(openid) {
     if (r.slot === 'body') t.bodyQ = r.quality
     if (r.slot === 'weapon') {
       t.weaponQ = r.quality
-      t.weaponType = (r.stats && r.stats.wtype && WEAPON_BY_TYPE.has(r.stats.wtype)) ? r.stats.wtype : 'sword'
+      t.weaponType = inferWeaponType(r) || 'sword'
     }
   }
   t.crit = Math.min(40, t.crit)
@@ -518,7 +519,7 @@ async function migrateLegacy(openid) {
 }
 
 // 境界立绘与光效：图片放在服务器 public/xiu/ 下，小程序用「接口根地址 + 路径」加载（不进小程序包）
-const ART_VERSION = '2'
+const ART_VERSION = '3'
 const AURA = ['', '#7fd8e6', '#f2c14e', '#ffb347', '#8fb8ff', '#ffd46b', '#b48cff', '#ffe08a', '#ffffff']
 
 // ---------- 规则 ----------
@@ -593,7 +594,7 @@ const RULE_GROUPS = [
     keys: ['likeGive', 'likeGiveCap', 'likeGet', 'likeGetCap'] },
   { name: '洞府闭关', hint: '离线挂机产出修为、灵石、灵草；不打卡也有，但有封顶小时数',
     keys: ['idleXpPerHour', 'idleRealmBonus', 'idleCapHours', 'idleStonesPerHour', 'idleHerbHours'] },
-  { name: '渡劫', hint: '筑基、金丹两重天劫是战斗关；元婴起仍自动突破',
+  { name: '渡劫', hint: '筑基（三九）、金丹（雷火）、元婴（天魔）三重天劫皆为战斗关；化神起自动突破',
     keys: ['tribRetryCheckin'] },
   { name: '秘境', hint: '每天的挑战次数；首通与星级奖励在章节配置里',
     keys: ['mijingFree', 'mijingPerCheckin'] },
@@ -624,7 +625,7 @@ function rulesDescribe() {
       spellRule: '法术槽：淬体 1、练气 2、筑基 3、金丹起 4；升级花费 30×当前等级 灵石，最高 ' + SPELL_MAX_LV + ' 级',
       mijing: Object.keys(MIJING).map(n => {
         const m = MIJING[n]
-        return { chapter: Number(n), name: m.name, elem: m.elem, realm: REALMS[m.realm], boss: m.bossName, terrain: m.terrain === 'ice' ? '冰面' : (m.terrain === 'lava' ? '岩浆' : '') }
+        return { chapter: Number(n), name: m.name, elem: m.elem, realm: REALMS[m.realm], boss: m.bossName, terrain: m.terrain === 'ice' ? '冰面' : (m.terrain === 'lava' ? '岩浆' : (m.terrain === 'blade' ? '古战剑意' : '')) }
       }),
       items: {
         slots: ITEM_SLOTS.map(x => ({ name: x.name, stat: STAT_NAME[x.stat], vals: x.vals })),
@@ -945,8 +946,6 @@ async function computeEntries(openids, rules) {
   }
   for (const c of claims.rows) {
     push(c.openid, c.kind, c.id, c.xp, cnDate(Number(c.created_at) || Date.now()), c.id, c.note)
-    const sp = await sponsorGet()
-    out.sponsor = (sp.enabled && sp.qrUrl) ? { title: sp.title, desc: sp.desc, qrUrl: sp.qrUrl } : null
   }
   return out
 }
@@ -1700,14 +1699,17 @@ function loadoutOf(st, realm) {
 async function consumeBattleSupply(openid, st, school, equipKey) {
   if (!openid || (school !== 'dan' && school !== 'fu')) return false
   const col = school === 'dan' ? 'dan_pouch' : 'fu_pouch'
-  const pouch = (st && st[col] && typeof st[col] === 'object') ? Object.assign({}, st[col]) : {}
-  const cnt = Math.floor(Number(pouch[equipKey]) || 0)
-  if (cnt <= 0) return false
-  pouch[equipKey] = cnt - 1
-  if (pouch[equipKey] <= 0) delete pouch[equipKey]
-  await query('update xiu_state set ' + col + ' = $2::jsonb where openid = $1', [openid, JSON.stringify(pouch)])
-  st[col] = pouch
-  return true
+  return tx(async c => {
+    const row = (await c.query('select ' + col + ' from xiu_state where openid = $1 for update', [openid])).rows[0]
+    const pouch = (row && row[col] && typeof row[col] === 'object') ? Object.assign({}, row[col]) : {}
+    const cnt = Math.floor(Number(pouch[equipKey]) || 0)
+    if (cnt <= 0) return false
+    pouch[equipKey] = cnt - 1
+    if (pouch[equipKey] <= 0) delete pouch[equipKey]
+    await c.query('update xiu_state set ' + col + ' = $2::jsonb where openid = $1', [openid, JSON.stringify(pouch)])
+    if (st) st[col] = pouch
+    return true
+  })
 }
 
 async function fighterStats(openid, realm, chances, st, opts) {
@@ -1837,7 +1839,7 @@ function practiceOf(me, data) {
   need(me, 'member')
   if (!isStaff(me)) {
     const w = data.weapon
-    const wk = w === undefined ? null : (w && w.type === 'sword' ? String(Math.floor(Number(w.q) || 0)) : 'none')
+    const wk = w === undefined ? null : (w && WEAPON_BY_TYPE.has(w.type) ? String(Math.floor(Number(w.q) || 0)) : 'none')
     if (wk !== null && PRACTICE_MEMBER.weapon.indexOf(wk) < 0) fail('这把兵器只有教练能试')
     if (data.q !== undefined && PRACTICE_MEMBER.q.indexOf(String(data.q)) < 0) fail('这个袍色只有教练能试')
     if (data.hair !== undefined && PRACTICE_MEMBER.hair.indexOf(String(data.hair)) < 0) fail('这个发色只有教练能试')
@@ -1857,8 +1859,8 @@ function applyPractice(player, pr) {
   const look = Object.assign({}, player.look)
   if (pr.weapon !== undefined) {
     player.weapon = pr.weapon; look.weapon = pr.weapon
-    // 试炼换成空手：本命剑的暴击也跟着没了
-    if (!pr.weapon && player.benming) { player.critPct -= player.benming; player.benming = 0 }
+    // 试炼换成空手或非剑兵器：本命剑的暴击也跟着没了
+    if ((!pr.weapon || pr.weapon.type !== 'sword') && player.benming) { player.critPct -= player.benming; player.benming = 0 }
   }
   if (pr.q !== undefined) look.q = pr.q
   if (pr.hair !== undefined) look.hair = pr.hair
@@ -2012,6 +2014,7 @@ async function spellBook(me) {
     elems: ELEMS,
     beats: BEATS,
     maxLv,
+    stepPct: Math.round(step * 100),
     spells: SPELLS.map(s => {
       const lv = Math.min(maxLv, levels[s.key] || 1)
       const dynCd = combat[s.key + 'Cd'] !== undefined ? combat[s.key + 'Cd'] : s.cd
@@ -2133,6 +2136,7 @@ const MAP_REGIONS = [
   { key: 'zixiao', name: '紫霄峰', dir: '东北', realm: 2, kind: 'school', school: 'fu', desc: '云海之上的静修之地，符修由此入门：筑基起可在紫霄峰修《太乙灵符真解》。静修的日子，这里也会生出心魔奇遇。' },
   { key: 'fangshi', name: '青石坊市', dir: '南 · 山脚', realm: 1, kind: 'market', desc: '山脚下的热闹坊市。摆摊老者、药姑药铺、血煞暗市按你的善恶与声望论价，更可与同门互通有无、流派互助。' },
   { key: 'yanyu', name: '炎狱火山', dir: '南疆 · 火', realm: MIJING[3].realm, kind: 'mijing', chapter: 3, school: 'dan', desc: '岩浆在山腹里翻滚，丹鼎阁就在火山脚下（筑基起可拜入丹修）。秘境「炎狱火山」：赤焰蟾王。' },
+  { key: 'jinge', name: '金戈古战场', dir: '西金 · 古墟', realm: MIJING[4].realm, kind: 'mijing', chapter: 4, desc: '万载古战墟，残剑插满黄沙。秘境「金戈古战场」：战魂将军（元婴起可入，剑意自天而落）。' },
   { key: 'xuesha', name: '血煞谷', dir: '西北', realm: 3, kind: 'soon', desc: '血煞魔门盘踞之地，恶名在外者的去处。金丹起可在此触发「血煞暗约」奇遇。' },
   { key: 'penglai', name: '蓬莱遗府', dir: '东南 · 海外', realm: 1, kind: 'legacy', desc: '海外仙山与宗门道统碑所在。元婴真君可自创仙术留道统，后世弟子可参悟前辈绝学、访贤问道。' }
 ]
@@ -2140,7 +2144,8 @@ const MAP_REGIONS = [
 const MAP_ART = {
   url: '/xiu/map/world.png', v: 1, w: 384, h: 680,
   spots: {
-    xuesha: { x: 0, y: 0, w: 135, h: 290, lx: 64, ly: 150 },
+    xuesha: { x: 0, y: 0, w: 135, h: 185, lx: 64, ly: 92 },
+    jinge: { x: 0, y: 186, w: 135, h: 108, lx: 66, ly: 226 },
     beiming: { x: 135, y: 0, w: 170, h: 112, lx: 222, ly: 52 },
     zixiao: { x: 300, y: 0, w: 84, h: 200, lx: 343, ly: 62 },
     wentian: { x: 150, y: 118, w: 140, h: 172, lx: 186, ly: 196 },
@@ -2164,7 +2169,7 @@ async function xiuMap({ me }) {
   const status = realmCapped(st.total, st.realm_cap, rules.thresholds)
   const [chances, prog, att, news, gear, legacyCntRow] = await Promise.all([
     chancesOf(me._id, now, st.cap_at), mijingProgress(me._id), mijingAttempts(me._id, rules, now), duelNews(me._id), gearTotals(me._id),
-    query('select count(*)::int as n from xiu_custom_arts')
+    query('select count(*)::int as n from xiu_custom_arts a join members m on m.openid = a.creator where coalesce(m.is_test, false) = false')
   ])
   const legacyCount = legacyCntRow.rows[0] ? legacyCntRow.rows[0].n : 0
   const trib = await tribInfo(me._id, st, status, rules, now, chances)
@@ -2179,7 +2184,7 @@ async function xiuMap({ me }) {
     // 山门场景里走动的小人：和洞府、战斗里同一个纸娃娃
     look: lookOf(figureOf(st, me.gender), { outfitQ: Math.max(0, gear.bodyQ), weapon: gear.weaponQ >= 0 ? { type: gear.weaponType || 'sword', q: gear.weaponQ } : null }, st),
     regions: MAP_REGIONS.map(r => {
-      const open = r.key === 'penglai' ? (status.realm >= 4 || legacyCount > 0 || status.realm >= 1) : (status.realm >= r.realm)
+      const open = status.realm >= r.realm
       const out = { key: r.key, name: r.name, dir: r.dir, kind: r.kind, desc: r.desc, open, unlockName: REALMS[r.realm] }
       if (r.key === 'penglai') out.legacyCount = legacyCount
       if (r.kind === 'mijing') {
@@ -2715,17 +2720,19 @@ async function xiuDuelFinish({ me, data }) {
       await c.query('update xiu_ladder set wins = wins + 1 where openid = $1', [row.openid])
     } else {
       await c.query('update xiu_ladder set losses = losses + 1 where openid = $1', [row.openid])
-      await c.query('update xiu_ladder set defends = defends + 1 where openid = $1', [row.defender])
-      // 分身守住：给主人一点灵石（每天封顶）
-      const today = cnDate(now)
-      const got = (await c.query(
-        `select count(*)::int as n from xiu_claims where openid = $1 and kind = 'duel_def' and created_at >= $2`,
-        [row.defender, Date.parse(today + 'T00:00:00+08:00')])).rows[0].n
-      if (got < DUEL_DEFEND_CAP && rules.duelDefend > 0) {
-        await c.query(
-          `insert into xiu_claims (id, openid, kind, stones, note, ref, created_at) values ($1, $2, 'duel_def', $3, '分身守住斗法台', $4, $5)`,
-          [newId(), row.defender, rules.duelDefend, 'duel_def:' + id, now]
-        )
+      if (!defRow || !defRow.is_test) {
+        await c.query('update xiu_ladder set defends = defends + 1 where openid = $1', [row.defender])
+        // 分身守住：给主人一点灵石（每天封顶）
+        const today = cnDate(now)
+        const got = (await c.query(
+          `select count(*)::int as n from xiu_claims where openid = $1 and kind = 'duel_def' and created_at >= $2`,
+          [row.defender, Date.parse(today + 'T00:00:00+08:00')])).rows[0].n
+        if (got < DUEL_DEFEND_CAP && rules.duelDefend > 0) {
+          await c.query(
+            `insert into xiu_claims (id, openid, kind, stones, note, ref, created_at) values ($1, $2, 'duel_def', $3, '分身守住斗法台', $4, $5)`,
+            [newId(), row.defender, rules.duelDefend, 'duel_def:' + id, now]
+          )
+        }
       }
     }
     if (stones) {
@@ -2863,6 +2870,7 @@ function lookView(st, gender, combat) {
     hair: (st && HAIRS.some(h => h.key === st.hair)) ? st.hair : 'topknot',
     freeLeft: Math.max(0, freeN - used),
     cost: used >= freeN ? costN : 0,
+    nextCost: costN,
     hairs: HAIRS
   }
 }

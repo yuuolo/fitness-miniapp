@@ -110,7 +110,7 @@ async function main() {
   ok('凝元丹服用按面额入账 +100 修为')
 
   // 5. 测试账号移入/调参/移出 100% 还原三期字段
-  await ta.moveIn(U, 'admin', 'phase3 test')
+  await ta.moveIn(U, { operator: 'admin', note: 'phase3 test' })
   await ta.tuneTestAccount(U, { school: 'dan', realm: 4 })
   await query("update xiu_state set gongfa = 'jiuzhuan', dan_pouch = '{\"kuangbao\":5}'::jsonb where openid = $1", [U])
   await ta.moveOut(U)
