@@ -8,8 +8,8 @@
     <view class="nb-p">你还没有体测记录。去馆里做一次体测，录入之后再来，宗门会按你的体测数值定下根骨、攻击和气血。</view>
     <view class="nb-btn" bindtap="goFitness">查看我的身体数据</view>
   </view>
-  <!-- 洞府场景：背景与人物同一像素比例叠放 -->
-  <view class="scene" style="height:{{sceneH}}rpx">
+  <!-- 洞府场景：背景与人物同一像素比例叠放；点一下显现周遭按钮，静置数秒后自动隐退 -->
+  <view class="scene" style="height:{{sceneH}}rpx" bindtap="wakeSceneBtns">
     <!-- 动态洞府：远景 → 雾 → 星星（夜里）→ 松针 → 洞壁（洞口挖空）→ 水光 → 灯火和光晕 -->
     <block wx:if="{{df}}">
       <image class="lay px" src="{{df.far}}" style="height:{{df.h}}rpx" />
@@ -37,7 +37,7 @@
       <view wx:for="{{df.lights}}" wx:key="key" class="glow {{item.c}} {{df.night ? 'night' : ''}}"
         style="left:{{item.left}}rpx;top:{{item.top}}rpx;width:{{item.size}}rpx;height:{{item.size}}rpx;animation-duration:{{item.dur}}s;animation-delay:{{item.delay}}s"></view>
       <image class="lay px flame {{df.night ? 'night' : ''}}" src="{{df.flame}}" style="height:{{df.h}}rpx" />
-      <image wx:if="{{rack}}" class="rack px" src="{{rack.url}}" style="left:{{rack.left}}rpx;top:{{rack.top}}rpx;width:{{rack.w}}rpx;height:{{rack.h}}rpx" bindtap="goBag" />
+      <image wx:if="{{rack}}" class="rack px" src="{{rack.url}}" style="left:{{rack.left}}rpx;top:{{rack.top}}rpx;width:{{rack.w}}rpx;height:{{rack.h}}rpx" catchtap="tapSceneRack" />
     </block>
     <image wx:elif="{{bgUrl}}" class="bg px" src="{{bgUrl}}" mode="widthFix" />
     <image wx:if="{{fxUrl}}" class="faxiang px" src="{{fxUrl}}"
@@ -98,31 +98,36 @@
     <view wx:if="{{gainFx}}" class="gain-fx" style="top:{{hero.top - 40}}rpx">{{gainFx}}</view>
 
     <!-- 换形象：点人物或右侧小按钮 -->
-    <view wx:if="{{seat || heroUrl}}" class="hero-hit" style="left:{{hero.left}}rpx;top:{{hero.top}}rpx;width:{{hero.w}}rpx;height:{{hero.h}}rpx" bindtap="pickFigure"></view>
-    <view wx:if="{{status}}" class="snd-btn" bindtap="toggleAmb">{{sndOn ? '🔊' : '🔇'}}</view>
-    <view wx:if="{{status}}" class="left-btn mijing-btn" bindtap="goMijing">秘境 ›</view>
-    <view wx:if="{{status && status.realm >= 1}}" class="left-btn market-btn" bindtap="goMarket">坊市 ›</view>
-    <view wx:if="{{status && status.realm >= 1}}" class="left-btn legacy-btn" bindtap="goLegacy">遗府 ›</view>
-    <view wx:if="{{status}}" class="fig-btn" bindtap="pickFigure">换形象 · {{figure === 'f' ? '女修' : '男修'}}</view>
-    <view wx:if="{{status}}" class="fig-btn spell-btn" bindtap="goSpells">法术 ›</view>
-    <view wx:if="{{status}}" class="fig-btn gongfa-btn" bindtap="goGongfa">{{gongfa ? '功法 · ' + gongfa.lv + '级 ›' : '功法 ›'}}</view>
-    <view wx:if="{{status}}" class="fig-btn bag-btn" bindtap="goBag">储物袋 ›</view>
-    <view wx:if="{{status}}" class="fig-btn school-btn" bindtap="goSchool">{{school ? school.name + ' ›' : '流派 ›'}}</view>
+    <view wx:if="{{seat || heroUrl}}" class="hero-hit" style="left:{{hero.left}}rpx;top:{{hero.top}}rpx;width:{{hero.w}}rpx;height:{{hero.h}}rpx" catchtap="tapSceneHero"></view>
 
-    <!-- 场景底部的两个入口 -->
-    <view class="scene-acts">
-      <view wx:if="{{trib && trib.xpReady}}" class="sa sa-trib" bindtap="goTrib">⚡ 渡{{trib.name}}</view>
-      <view wx:if="{{canPost}}" class="sa" bindtap="goPost">修炼</view>
-      <!-- 练不了的日子：静修打卡、养伤 -->
-      <view wx:if="{{rest}}" class="sa {{rest.injured ? 'sa-inj' : ''}}" bindtap="openCalm">{{rest.injured ? '养伤中' : (rest.calm ? '已静修' : '静修')}}</view>
-      <!-- 管理员：随时进渡劫页试炼（不扣次数、不结算）；会员、教练看不到 -->
-      <view wx:if="{{canPractice && !(trib && trib.xpReady)}}" class="sa" bindtap="goTrib">试炼渡劫</view>
-      <!-- 人人可用：木人桩测伤害 -->
-      <view wx:if="{{canDummy}}" class="sa" bindtap="goDummy">木人桩</view>
-      <view class="sa sa-task" bindtap="goTasks">宗门任务<text wx:if="{{tasksUnclaimed}}" class="news">{{tasksUnclaimed}}</text></view>
-      <!-- 秘境、斗法台、渡劫都在地图上 -->
-      <view class="sa sa-map" bindtap="goMap">出关游历<text wx:if="{{duelNews}}" class="news">{{duelNews}}</text><text wx:if="{{qiyuReady}}" class="qy-tag">奇遇 {{qiyuReady}}</text></view>
+    <!-- 周遭按钮层：轻点洞府显现，静置数秒后柔和隐退 -->
+    <view wx:if="{{status}}" class="scene-ui {{sceneBtnsOn ? 'show' : 'hide'}}">
+      <view class="snd-btn" catchtap="toggleAmb">{{sndOn ? '🔊' : '🔇'}}</view>
+      <view class="left-btn mijing-btn" catchtap="goMijing">秘境 ›</view>
+      <view wx:if="{{status.realm >= 1}}" class="left-btn market-btn" catchtap="goMarket">坊市 ›</view>
+      <view wx:if="{{status.realm >= 1}}" class="left-btn legacy-btn" catchtap="goLegacy">遗府 ›</view>
+      <view class="fig-btn" catchtap="pickFigure">换形象 · {{figure === 'f' ? '女修' : '男修'}}</view>
+      <view class="fig-btn spell-btn" catchtap="goSpells">法术 ›</view>
+      <view class="fig-btn gongfa-btn" catchtap="goGongfa">{{gongfa ? '功法 · ' + gongfa.lv + '级 ›' : '功法 ›'}}</view>
+      <view class="fig-btn bag-btn" catchtap="goBag">储物袋 ›</view>
+      <view class="fig-btn school-btn" catchtap="goSchool">{{school ? school.name + ' ›' : '流派 ›'}}</view>
+
+      <!-- 场景底部入口 -->
+      <view class="scene-acts">
+        <view wx:if="{{trib && trib.xpReady}}" class="sa sa-trib" catchtap="goTrib">⚡ 渡{{trib.name}}</view>
+        <view wx:if="{{canPost}}" class="sa" catchtap="goPost">修炼</view>
+        <!-- 练不了的日子：静修打卡、养伤 -->
+        <view wx:if="{{rest}}" class="sa {{rest.injured ? 'sa-inj' : ''}}" catchtap="openCalm">{{rest.injured ? '养伤中' : (rest.calm ? '已静修' : '静修')}}</view>
+        <!-- 管理员：随时进渡劫页试炼（不扣次数、不结算）；会员、教练看不到 -->
+        <view wx:if="{{canPractice && !(trib && trib.xpReady)}}" class="sa" catchtap="goTrib">试炼渡劫</view>
+        <!-- 人人可用：木人桩测伤害 -->
+        <view wx:if="{{canDummy}}" class="sa" catchtap="goDummy">木人桩</view>
+        <view class="sa sa-task" catchtap="goTasks">宗门任务<text wx:if="{{tasksUnclaimed}}" class="news">{{tasksUnclaimed}}</text></view>
+        <!-- 秘境、斗法台、渡劫都在地图上 -->
+        <view class="sa sa-map" catchtap="goMap">出关游历<text wx:if="{{duelNews}}" class="news">{{duelNews}}</text><text wx:if="{{qiyuReady}}" class="qy-tag">奇遇 {{qiyuReady}}</text></view>
+      </view>
     </view>
+    <view wx:if="{{status && !sceneBtnsOn}}" class="scene-wake-hint">轻点洞府 · 显周遭入口</view>
   </view>
 
   <!-- 一次性与阶段收益：凝元丹服用 / 7日训练里程碑 / 秘境首通补领 / 活动礼包 / 顿悟提示 -->

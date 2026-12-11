@@ -15,6 +15,8 @@ const PREVIEW_V = 1
 // 动态洞府（tools/scene/dongfu_layers.py 拆的层）和打坐小人（tools/pixellab/build-seat.py）的缓存版本
 const DF_V = 4
 const SEAT_V = 15
+// 洞府周遭按钮停留时长（毫秒）：点洞府显现，静置后自动隐退
+const SCENE_BTNS_HOLD_MS = 5500
 // 打坐小人：放大 2 倍，悬在洞口前的石径上方（美术像素坐标；再往下会被底部按钮挡住）
 const SEAT_SCALE = 2
 const SEAT_AT = [144, 402]
@@ -131,6 +133,7 @@ Page({
     df: null,           // 动态洞府各层（dfView）
     rack: null,         // 洞府兵器架（按当前穿戴兵器种类与品质昼夜切换）
     seat: null,         // 打坐小人（seatView）
+    sceneBtnsOn: true,  // 周遭按钮是否显现（轻点显现，静置后自动隐退）
     fxUrl: '',
     aura: '',
     // 突破动画
@@ -248,6 +251,7 @@ Page({
     if (destroy) { this.amb = null; this.ambName = '' }
   },
   toggleAmb() {
+    this.wakeSceneBtns()
     const on = !this.ambOn()
     try { wx.setStorageSync('xiuSound', on ? 'on' : 'off') } catch (e) {}
     this.setData({ sndOn: on })
@@ -303,6 +307,28 @@ Page({
     if (this._sceneInt) { clearInterval(this._sceneInt); this._sceneInt = null }
   },
 
+  clearSceneBtnsTimer() {
+    if (this._sceneBtnsTimer) { clearTimeout(this._sceneBtnsTimer); this._sceneBtnsTimer = null }
+  },
+  wakeSceneBtns() {
+    if (!this.data.sceneBtnsOn) this.setData({ sceneBtnsOn: true })
+    this.clearSceneBtnsTimer()
+    this._sceneBtnsTimer = setTimeout(() => {
+      this._sceneBtnsTimer = null
+      this.setData({ sceneBtnsOn: false })
+    }, SCENE_BTNS_HOLD_MS)
+  },
+  tapSceneHero() {
+    if (!this.data.sceneBtnsOn) { this.wakeSceneBtns(); return }
+    this.wakeSceneBtns()
+    this.pickFigure()
+  },
+  tapSceneRack() {
+    if (!this.data.sceneBtnsOn) { this.wakeSceneBtns(); return }
+    this.wakeSceneBtns()
+    this.goBag()
+  },
+
   async onShow() {
     const visit = this.visit = (this.visit || 0) + 1
     this.setData({ accessReady: false, showIdleHint: false })
@@ -325,6 +351,7 @@ Page({
     this.syncTabBar()
     this.setData({ sndOn: this.ambOn() })
     if (!this.data.noBody) { this.playAmb(); this.startSeatLife() }
+    this.wakeSceneBtns()
     this.load(visit)
     // 闭关所得随时间涨：页面开着时每 2 分钟刷新一次
     if (this._idleTimer) clearInterval(this._idleTimer)
@@ -337,6 +364,7 @@ Page({
     this.visit++
     this.setData({ accessReady: false })
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
+    this.clearSceneBtnsTimer()
     this.stopAmb(false)
     this.stopSeatLife()
   },
@@ -345,6 +373,7 @@ Page({
     clearTimeout(this.sceneClock)
     this.visit++
     if (this._idleTimer) { clearInterval(this._idleTimer); this._idleTimer = null }
+    this.clearSceneBtnsTimer()
     this.stopAmb(true)
     this.stopSeatLife()
     this.uiDestroy()
