@@ -1,24 +1,24 @@
-// 炼体宗山门：可走动的小场景引擎（和页面分开，页面只管加载、按钮和跳转）。
+// 炼体宗山门：可走动的小场景引擎（支持在线真人同屏 + 活跃同门巡游分身 + 气泡 + 抱拳光环）。
 //
 // 坐标一律用「图片像素」（场景图 384×680），画的时候乘 s（屏幕 px / 图片 px）。
 // 走法：
 //   - 单指拖动 = 浮动摇杆，放开就停；贴着墙走会顺着墙滑；
-//   - 轻点 = 自动走过去（4px 网格 A* 寻路 + 拉直），点到建筑 / 同门就走到门口 / 跟前再触发。
-// 能走的地方是 layout.walk 里矩形的并集；同门站的地方算障碍。
+//   - 轻点 = 自动走过去（4px 网格 A* 寻路 + 拉直），点到建筑 / NPC / 同门就走到跟前再触发。
 const { createRig, dirOf } = require('../../trib/fighter')
 
 const CELL = 4
 const SPEED = 74          // 图片像素 / 秒
-const NEAR_SPOT = 16      // 离「门口」多近算到了（摇杆走过去时弹提示）
+const PHANTOM_SPEED = 32  // 巡游分身慢走速度
+const NEAR_SPOT = 16      // 离「门口」多近算到了
 const NEAR_NPC = 26
-const NPC_R = 8           // 同门占的地方（半径）
+const NEAR_PEER = 30      // 离同门多近弹出互动环
+const NPC_R = 8           // NPC 占的地方（半径）
 
 function createScene (o) {
   const L = o.layout
   const ctx = o.ctx
   const W = o.width
   const H = o.height
-  // 铺满屏幕（宽高取大的那个比例），多出来的部分镜头跟着人走
   const s = Math.max(W / L.w, H / L.h)
   const sceneW = L.w * s
   const sceneH = L.h * s
@@ -39,11 +39,14 @@ function createScene (o) {
   }))
   npcs.forEach(n => { if (n.rig) { n.rig.dir = n.dir; n.rig.play('breathe', { rate: 5 }); n.rig.t = Math.random() * 3 } })
   const nearNpc = (x, y, r) => npcs.some(n => (n.x - x) * (n.x - x) + (n.y - y) * (n.y - y) < r * r)
+  const walkPts = []
   for (let gy = 0; gy < GH; gy++) {
     for (let gx = 0; gx < GW; gx++) {
       const x = gx * CELL + CELL / 2
       const y = gy * CELL + CELL / 2
-      grid[gy * GW + gx] = inWalk(x, y) && !nearNpc(x, y, NPC_R) ? 1 : 0
+      const ok = inWalk(x, y) && !nearNpc(x, y, NPC_R)
+      grid[gy * GW + gx] = ok ? 1 : 0
+      if (ok && (gx % 3 === 0) && (gy % 3 === 0)) walkPts.push([x, y])
     }
   }
   const free = (x, y) => {
@@ -51,7 +54,11 @@ function createScene (o) {
     const gy = Math.floor(y / CELL)
     return gx >= 0 && gy >= 0 && gx < GW && gy < GH && grid[gy * GW + gx] === 1
   }
-  // 离 (x, y) 最近的可走格子（点到墙上 / 屋顶上时，走到最近能站的地方）
+  function randWalkPoint () {
+    if (!walkPts.length) return [L.w / 2, L.h / 2]
+    const q = walkPts[Math.floor(Math.random() * walkPts.length)]
+    return [q[0], q[1]]
+  }
   function nearestFree (x, y) {
     if (free(x, y)) return [x, y]
     const cx = Math.floor(x / CELL)
@@ -71,14 +78,12 @@ function createScene (o) {
     }
     return null
   }
-  // 两点之间一路都能走（拉直路径用）
   function clear (ax, ay, bx, by) {
     const d = Math.hypot(bx - ax, by - ay)
     const n = Math.max(1, Math.ceil(d / 2))
     for (let i = 1; i <= n; i++) if (!free(ax + (bx - ax) * i / n, ay + (by - ay) * i / n)) return false
     return true
   }
-  // A*（8 方向，不切墙角）→ 拉直
   function findPath (sx, sy, tx, ty) {
     const a = nearestFree(sx, sy)
     const b = nearestFree(tx, ty)
@@ -92,12 +97,11 @@ function createScene (o) {
     const tgx = T0 % GW
     const tgy = (T0 / GW) | 0
     const hOf = i => { const dx = Math.abs(i % GW - tgx); const dy = Math.abs(((i / GW) | 0) - tgy); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy) }
-    // 简单二叉堆
     const heap = []
     const push = (i, f) => {
       heap.push([f, i])
       let k = heap.length - 1
-      while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; const t = heap[p]; heap[p] = heap[k]; heap[k] = t; k = p }
+      while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; const tmp = heap[p]; heap[p] = heap[k]; heap[k] = tmp; k = p }
     }
     const pop = () => {
       const top = heap[0]
@@ -112,7 +116,7 @@ function createScene (o) {
           if (l < heap.length && heap[l][0] < heap[m][0]) m = l
           if (r < heap.length && heap[r][0] < heap[m][0]) m = r
           if (m === k) break
-          const t = heap[m]; heap[m] = heap[k]; heap[k] = t; k = m
+          const tmp = heap[m]; heap[m] = heap[k]; heap[k] = tmp; k = m
         }
       }
       return top[1]
@@ -147,7 +151,6 @@ function createScene (o) {
     for (let i = T0; i !== -1 && i !== S0; i = from[i]) raw.push([(i % GW) * CELL + CELL / 2, ((i / GW) | 0) * CELL + CELL / 2])
     raw.reverse()
     raw[raw.length - 1] = b
-    // 拉直：从当前点能直接走到的最远一点
     const out = []
     let cx = sx
     let cy = sy
@@ -163,24 +166,28 @@ function createScene (o) {
     return out
   }
 
-  // ---------- 角色 ----------
+  // ---------- 角色与同门 ----------
   const sp = o.spawn || [L.w / 2, L.h / 2, 0]
   const st0 = nearestFree(sp[0], sp[1]) || [sp[0], sp[1]]
-  const P = { x: st0[0], y: st0[1], dir: sp[2] || 0, path: null, target: null, moving: false }
+  const P = { x: st0[0], y: st0[1], dir: sp[2] || 0, path: null, target: null, moving: false, bubble: null }
   const rig = o.rigs && o.rigs.player ? createRig(o.rigs.player) : null
   const pBH = (o.rigs && o.rigs.player && o.rigs.player.body.height) || 77
   if (rig) { rig.dir = P.dir; rig.play('idle') }
-  let joy = null              // 摇杆方向（单位向量 × 力度 0~1）
-  let marker = null           // 点地面的落点圈
-  let near = null             // 当前靠近的门口 / 同门
+
+  const peers = new Map()     // pid -> { pid, name, realmName, schoolName, title, trainedToday, online, look, x, y, tx, ty, dir, moving, rig, bh, path, waitT, bubble, greetT }
+  const greetRings = []       // { x, y, t, life }
+
+  let joy = null
+  let marker = null
+  let near = null
   let camX = 0
   let camY = 0
   let t = 0
+  let posEmitT = 0
   let raf = 0
   let gen = 0
   let last = 0
   let running = false
-  // 飘落的松针 / 灵光点，给画面一点活气
   const motes = []
   for (let i = 0; i < 10; i++) motes.push({ x: Math.random() * L.w, y: Math.random() * L.h, vx: 4 + Math.random() * 6, vy: 6 + Math.random() * 8, ph: Math.random() * 6, leaf: i % 3 !== 0 })
 
@@ -206,8 +213,10 @@ function createScene (o) {
       P.dir = dirOf(tg.ref.x - P.x, tg.ref.y - P.y)
       tg.ref.dir = dirOf(P.x - tg.ref.x, P.y - tg.ref.y)
       if (tg.ref.rig) tg.ref.rig.dir = tg.ref.dir
+    } else if (tg.kind === 'peer') {
+      const pr = peers.get(tg.key) || tg.ref
+      if (pr) P.dir = dirOf(pr.x - P.x, pr.y - P.y)
     } else if (tg.kind === 'spot') {
-      // 面朝建筑（建筑中心）
       const r = tg.ref.rect
       P.dir = dirOf((r[0] + r[2]) / 2 - P.x, (r[1] + r[3]) / 2 - P.y)
     }
@@ -215,8 +224,70 @@ function createScene (o) {
     if (o.onArrive) o.onArrive(tg)
   }
 
+  function updatePeers (dt) {
+    peers.forEach(pr => {
+      if (pr.bubble) { pr.bubble.t += dt; if (pr.bubble.t >= pr.bubble.life) pr.bubble = null }
+      if (pr.greetT > 0) pr.greetT -= dt
+      let mv = false
+      if (pr.online) {
+        // 真人在线：平滑插值追上服务器同步位置
+        const dx = pr.tx - pr.x
+        const dy = pr.ty - pr.y
+        const d = Math.hypot(dx, dy)
+        if (d > 0.6) {
+          const k = Math.min(1, dt * 10)
+          pr.x += dx * k
+          pr.y += dy * k
+          mv = d > 1.5 || pr.moving
+          if (d > 1.2) pr.dir = dirOf(dx, dy)
+        } else {
+          pr.x = pr.tx; pr.y = pr.ty
+          mv = !!pr.moving
+        }
+      } else {
+        // 巡游分身：在可走广场间随机慢走 + 驻足呼吸
+        if (pr.path && pr.path.length) {
+          const wp = pr.path[0]
+          const dx = wp[0] - pr.x
+          const dy = wp[1] - pr.y
+          const d = Math.hypot(dx, dy)
+          const step = PHANTOM_SPEED * dt
+          if (d <= step) {
+            pr.x = wp[0]; pr.y = wp[1]
+            pr.path.shift()
+            if (!pr.path.length) { pr.path = null; pr.waitT = 4.5 + Math.random() * 5.5 }
+          } else {
+            pr.x += dx / d * step
+            pr.y += dy / d * step
+            pr.dir = dirOf(dx, dy)
+            mv = true
+          }
+        } else {
+          pr.waitT = (pr.waitT || 0) - dt
+          if (pr.waitT <= 0) {
+            const dst = randWalkPoint()
+            const pth = findPath(pr.x, pr.y, dst[0], dst[1])
+            if (pth && pth.length) pr.path = pth
+            else pr.waitT = 3 + Math.random() * 3
+          }
+        }
+      }
+      if (pr.rig) {
+        pr.rig.dir = pr.dir
+        if (mv) pr.rig.play('run', { rate: pr.online ? 10 : 7 })
+        else pr.rig.play('idle')
+        pr.rig.update(dt)
+      }
+    })
+    for (let i = greetRings.length - 1; i >= 0; i--) {
+      greetRings[i].t += dt
+      if (greetRings[i].t >= greetRings[i].life) greetRings.splice(i, 1)
+    }
+  }
+
   function update (dt) {
     t += dt
+    if (P.bubble) { P.bubble.t += dt; if (P.bubble.t >= P.bubble.life) P.bubble = null }
     let vx = 0
     let vy = 0
     if (joy && (joy.x || joy.y)) {
@@ -226,7 +297,6 @@ function createScene (o) {
       const sp2 = SPEED * Math.min(1, joy.m)
       vx = joy.x * sp2
       vy = joy.y * sp2
-      // 分轴走：撞墙就顺着墙滑
       const nx = P.x + vx * dt
       const ny = P.y + vy * dt
       if (free(nx, P.y)) P.x = nx
@@ -258,13 +328,32 @@ function createScene (o) {
     const wasMoving = P.moving
     P.moving = moving
     if (moving !== wasMoving && o.onMove) o.onMove(moving)
+
+    // 节流上报位置给 WS（移动中每 180ms，停下瞬间立刻补发一帧）
+    posEmitT -= dt
+    if (o.onPos && ((moving && posEmitT <= 0) || (!moving && wasMoving))) {
+      posEmitT = 0.18
+      o.onPos({ x: Math.round(P.x), y: Math.round(P.y), dir: P.dir, moving })
+    }
+
     npcs.forEach(n => { if (n.rig) n.rig.update(dt) })
-    // 靠近谁：同门优先，其次门口
+    updatePeers(dt)
+
+    // 靠近谁：优先真人/巡游同门，其次静态 NPC，最后门口
     let nb = null
     let bd = 1e9
-    for (const n of npcs) {
-      const d = Math.hypot(n.x - P.x, n.y - P.y)
-      if (d < NEAR_NPC && d < bd) { bd = d; nb = { kind: 'npc', key: n.key, name: n.name, ref: n } }
+    peers.forEach(pr => {
+      const d = Math.hypot(pr.x - P.x, pr.y - P.y)
+      if (d < NEAR_PEER && d < bd) {
+        bd = d
+        nb = { kind: 'peer', key: pr.pid, name: pr.name, online: pr.online, realmName: pr.realmName, schoolName: pr.schoolName, trainedToday: pr.trainedToday, ref: pr }
+      }
+    })
+    if (!nb) {
+      for (const n of npcs) {
+        const d = Math.hypot(n.x - P.x, n.y - P.y)
+        if (d < NEAR_NPC && d < bd) { bd = d; nb = { kind: 'npc', key: n.key, name: n.name, ref: n } }
+      }
     }
     if (!nb) {
       for (const sp3 of L.spots) {
@@ -273,7 +362,7 @@ function createScene (o) {
       }
     }
     setNear(nb)
-    // 镜头
+
     const ct = camTarget()
     const ck = Math.min(1, dt * 6)
     camX += (ct[0] - camX) * ck
@@ -297,9 +386,19 @@ function createScene (o) {
     ctx.arcTo(x, y, x + w, y, r)
     ctx.closePath()
   }
-  function drawChar (r, bh, x, y, alpha) {
+
+  function drawChar (r, bh, x, y, alpha, ringColor) {
     const sx = x * s - camX
     const sy = y * s - camY
+    if (ringColor) {
+      ctx.save()
+      ctx.strokeStyle = ringColor
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.ellipse(sx, sy + 1, 9.5 * s, 3.6 * s, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.28)'
     ctx.beginPath()
     ctx.ellipse(sx, sy, 7 * s, 2.6 * s, 0, 0, Math.PI * 2)
@@ -308,12 +407,65 @@ function createScene (o) {
       ctx.imageSmoothingEnabled = true
       r.draw(ctx, sx, sy, charH * s / bh, { alpha })
     } else {
-      // 纸娃娃没加载出来：画个小人影
       ctx.fillStyle = '#e8dcc0'
       ctx.beginPath(); ctx.arc(sx, sy - charH * s * 0.85, 4 * s, 0, Math.PI * 2); ctx.fill()
       ctx.fillRect(sx - 4 * s, sy - charH * s * 0.72, 8 * s, charH * s * 0.7)
     }
   }
+
+  function drawPeerTag (pr) {
+    const sx = pr.x * s - camX
+    const sy = (pr.y - charH - 7) * s - camY
+    if (sy < -20 || sy > H + 20 || sx < -80 || sx > W + 80) return
+    const isNear = near && near.kind === 'peer' && near.key === pr.pid
+    const labelText = (pr.trainedToday ? '🔥' : '') + pr.name
+    ctx.save()
+    ctx.font = (isNear || pr.online ? 'bold ' : '') + '11px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const dotW = pr.online ? 9 : 0
+    const tw = ctx.measureText(labelText).width + 12 + dotW
+    ctx.fillStyle = isNear ? 'rgba(30,22,12,0.9)' : (pr.online ? 'rgba(18,28,24,0.82)' : 'rgba(20,18,16,0.62)')
+    roundRect(sx - tw / 2, sy - 9, tw, 18, 9)
+    ctx.fill()
+    ctx.strokeStyle = isNear ? '#f2cf7a' : (pr.online ? 'rgba(95,211,192,0.75)' : 'rgba(170,185,210,0.35)')
+    ctx.lineWidth = isNear ? 1.4 : 1
+    ctx.stroke()
+    if (pr.online) {
+      ctx.fillStyle = '#5fd3c0'
+      ctx.beginPath()
+      ctx.arc(sx - tw / 2 + 8, sy, 3.2, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.fillStyle = isNear ? '#ffe7a8' : (pr.online ? '#e8fff9' : '#d2cbbd')
+    ctx.fillText(labelText, sx + dotW / 2, sy + 0.5)
+    ctx.restore()
+  }
+
+  function drawBubble (x, y, b) {
+    if (!b) return
+    const a = b.t < 0.18 ? b.t / 0.18 : (b.t > b.life - 0.5 ? Math.max(0, (b.life - b.t) / 0.5) : 1)
+    const sx = x * s - camX
+    const sy = (y - charH - 26) * s - camY - Math.min(8, b.t * 4)
+    if (sy < -30 || sy > H + 30) return
+    ctx.save()
+    ctx.globalAlpha = a
+    ctx.font = 'bold 12px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const tw = ctx.measureText(b.text).width + 18
+    const bh = 24
+    ctx.fillStyle = b.gold ? 'rgba(46,32,12,0.92)' : 'rgba(22,18,14,0.9)'
+    roundRect(sx - tw / 2, sy - bh / 2, tw, bh, 12)
+    ctx.fill()
+    ctx.strokeStyle = b.gold ? '#ffd66b' : 'rgba(242,207,122,0.85)'
+    ctx.lineWidth = 1.2
+    ctx.stroke()
+    ctx.fillStyle = b.gold ? '#ffe799' : '#fff4db'
+    ctx.fillText(b.text, sx, sy + 0.5)
+    ctx.restore()
+  }
+
   function label (sp3) {
     const badge = (o.badges && o.badges[sp3.key]) || ''
     const isNear = near && near.kind === 'spot' && near.key === sp3.key
@@ -346,6 +498,7 @@ function createScene (o) {
     }
     ctx.globalAlpha = 1
   }
+
   function draw () {
     ctx.setTransform(o.dpr, 0, 0, o.dpr, 0, 0)
     ctx.fillStyle = '#15110d'
@@ -354,7 +507,6 @@ function createScene (o) {
       ctx.imageSmoothingEnabled = false
       ctx.drawImage(o.bg, -camX, -camY, sceneW, sceneH)
     }
-    // 落点圈
     if (marker) {
       const p = Math.min(1, marker.t / 0.6)
       ctx.strokeStyle = 'rgba(255,236,170,' + (0.9 * (1 - p * 0.6)) + ')'
@@ -363,12 +515,27 @@ function createScene (o) {
       ctx.ellipse(marker.x * s - camX, marker.y * s - camY, (4 + 6 * p) * s, (2 + 2.6 * p) * s, 0, 0, Math.PI * 2)
       ctx.stroke()
     }
-    // 人按脚底 y 排前后
+    // 抱拳打气金色光环
+    for (const g of greetRings) {
+      const p = g.t / g.life
+      ctx.save()
+      ctx.strokeStyle = 'rgba(255,218,118,' + (0.95 * (1 - p)).toFixed(3) + ')'
+      ctx.lineWidth = 2.2
+      ctx.beginPath()
+      ctx.ellipse(g.x * s - camX, g.y * s - camY, (8 + 20 * p) * s, (3 + 8 * p) * s, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    }
+    // 人按脚底 y 排前后（静态 NPC + 在线/巡游同门 + 自己）
     const list = npcs.map(n => ({ y: n.y, f: () => drawChar(n.rig, n.bh, n.x, n.y) }))
-    list.push({ y: P.y, f: () => drawChar(rig, pBH, P.x, P.y) })
+    peers.forEach(pr => {
+      const ring = pr.online ? 'rgba(95,211,192,0.65)' : 'rgba(150,195,255,0.28)'
+      list.push({ y: pr.y, f: () => drawChar(pr.rig, pr.bh, pr.x, pr.y, pr.online ? 1 : 0.86, ring) })
+    })
+    list.push({ y: P.y, f: () => drawChar(rig, pBH, P.x, P.y, 1, 'rgba(242,207,122,0.55)') })
     list.sort((a, b) => a.y - b.y)
     list.forEach(c => c.f())
-    // 飘落物
+
     for (const m of motes) {
       const x = m.x * s - camX
       const y = m.y * s - camY
@@ -380,9 +547,10 @@ function createScene (o) {
         ctx.beginPath(); ctx.arc(x, y, 1.2 * s, 0, Math.PI * 2); ctx.fill()
       }
     }
-    // 名字牌
     L.spots.forEach(label)
-    // 同门：靠近时头顶出名字
+    // 同门头顶名牌
+    peers.forEach(drawPeerTag)
+    // NPC 靠近时出名字
     npcs.forEach(n => {
       if (!(near && near.kind === 'npc' && near.key === n.key)) return
       ctx.font = 'bold 12px sans-serif'
@@ -395,7 +563,10 @@ function createScene (o) {
       ctx.fillStyle = '#ffe7a8'
       ctx.fillText(n.name, n.x * s - camX, y + 0.5)
     })
-    // 摇杆
+    // 头顶修仙气泡
+    peers.forEach(pr => { if (pr.bubble) drawBubble(pr.x, pr.y, pr.bubble) })
+    if (P.bubble) drawBubble(P.x, P.y, P.bubble)
+
     if (o.joyView && o.joyView()) {
       const j = o.joyView()
       ctx.strokeStyle = 'rgba(255,240,210,0.35)'
@@ -432,17 +603,90 @@ function createScene (o) {
       try { if (raf) o.canvas.cancelAnimationFrame(raf) } catch (e) {}
       raf = 0
     },
-    // 摇杆：方向 (x, y) 单位向量，m 力度 0~1；null 停
     setJoy (v) { joy = v },
-    // 屏幕上点了一下（canvas 坐标，css px）
+    upsertPeer (raw) {
+      if (!raw || !raw.pid) return null
+      let pr = peers.get(raw.pid)
+      if (!pr) {
+        const pt = (raw.online && raw.x && raw.y) ? (nearestFree(raw.x, raw.y) || randWalkPoint()) : randWalkPoint()
+        pr = {
+          pid: raw.pid,
+          name: raw.name || '同门',
+          realmName: raw.realmName || '',
+          schoolName: raw.schoolName || '',
+          title: raw.title || '',
+          trainedToday: !!raw.trainedToday,
+          online: !!raw.online,
+          look: raw.look || { body: 'm' },
+          x: pt[0], y: pt[1], tx: pt[0], ty: pt[1],
+          dir: raw.dir || 0, moving: !!raw.moving,
+          rig: null, bh: 77, path: null, waitT: 1 + Math.random() * 4,
+          bubble: null, greetT: 0
+        }
+        peers.set(raw.pid, pr)
+      } else {
+        pr.name = raw.name || pr.name
+        pr.realmName = raw.realmName || pr.realmName
+        pr.schoolName = raw.schoolName !== undefined ? raw.schoolName : pr.schoolName
+        pr.trainedToday = raw.trainedToday !== undefined ? !!raw.trainedToday : pr.trainedToday
+        pr.online = !!raw.online
+        if (raw.online && raw.x !== undefined && raw.y !== undefined) {
+          pr.tx = raw.x; pr.ty = raw.y
+          pr.dir = raw.dir !== undefined ? raw.dir : pr.dir
+          pr.moving = !!raw.moving
+          pr.path = null
+        }
+      }
+      return pr
+    },
+    removePeer (pid) { peers.delete(pid) },
+    updatePeerPos (pid, x, y, dir, moving) {
+      const pr = peers.get(pid)
+      if (!pr) return
+      pr.online = true
+      pr.tx = x; pr.ty = y
+      if (dir !== undefined) pr.dir = dir
+      pr.moving = !!moving
+      pr.path = null
+    },
+    setPeerRig (pid, pack) {
+      const pr = peers.get(pid)
+      if (!pr || !pack) return
+      pr.rig = createRig(pack)
+      pr.bh = (pack.body && pack.body.height) || 77
+      pr.rig.dir = pr.dir
+      pr.rig.play('idle')
+    },
+    showBubble (pid, text, gold) {
+      const b = { text: String(text || ''), t: 0, life: 3.2, gold: !!gold }
+      if (pid === 'self') { P.bubble = b; return }
+      const pr = peers.get(pid)
+      if (pr) pr.bubble = b
+    },
+    showGreetFx (pid) {
+      if (pid === 'self') { greetRings.push({ x: P.x, y: P.y, t: 0, life: 0.85 }); return }
+      const pr = peers.get(pid)
+      if (pr) greetRings.push({ x: pr.x, y: pr.y, t: 0, life: 0.85 })
+    },
+    walkToPeer (pid) {
+      const pr = peers.get(pid)
+      if (!pr) return false
+      api.walkTo({ kind: 'peer', key: pr.pid, name: pr.name, online: pr.online, realmName: pr.realmName, schoolName: pr.schoolName, trainedToday: pr.trainedToday, ref: pr })
+      return true
+    },
     tap (cx, cy) {
       const x = (cx + camX) / s
       const y = (cy + camY) / s
-      // 点到同门（身体范围）
+      // 优先点中同门
+      for (const pr of peers.values()) {
+        if (Math.abs(x - pr.x) < 13 && y > pr.y - charH - 6 && y < pr.y + 6) {
+          api.walkTo({ kind: 'peer', key: pr.pid, name: pr.name, online: pr.online, realmName: pr.realmName, schoolName: pr.schoolName, trainedToday: pr.trainedToday, ref: pr })
+          return
+        }
+      }
       for (const n of npcs) {
         if (Math.abs(x - n.x) < 10 && y > n.y - charH - 2 && y < n.y + 5) { api.walkTo({ kind: 'npc', key: n.key, name: n.name, ref: n }); return }
       }
-      // 点到建筑 / 名字牌（名字牌按屏幕大小算，好点）
       for (const sp3 of L.spots) {
         const lx = sp3.label[0] * s - camX
         const ly = sp3.label[1] * s - camY
@@ -466,19 +710,19 @@ function createScene (o) {
       const end = path[path.length - 1]
       marker = { x: end[0], y: end[1], t: 0 }
     },
-    // 走到某个门口 / 同门跟前，到了回调 onArrive
     walkTo (tg) {
       let gx
       let gy
-      if (tg.kind === 'npc') {
-        // 站在同门朝着自己这一侧 16px 处
-        const n = tg.ref
+      if (tg.kind === 'npc' || tg.kind === 'peer') {
+        const n = tg.kind === 'peer' ? (peers.get(tg.key) || tg.ref) : tg.ref
+        if (!n) return
         const dx = P.x - n.x
         const dy = P.y - n.y
         const d = Math.hypot(dx, dy) || 1
-        gx = n.x + dx / d * 16
-        gy = n.y + dy / d * 16
-        if (Math.hypot(P.x - n.x, P.y - n.y) < NEAR_NPC) { P.path = null; P.target = tg; arrive(); return }
+        gx = n.x + dx / d * 18
+        gy = n.y + dy / d * 18
+        const thr = tg.kind === 'peer' ? NEAR_PEER : NEAR_NPC
+        if (Math.hypot(P.x - n.x, P.y - n.y) < thr) { P.path = null; P.target = tg; arrive(); return }
       } else {
         gx = tg.ref.at[0]
         gy = tg.ref.at[1]
@@ -492,7 +736,6 @@ function createScene (o) {
     },
     near () { return near },
     pos () { return { x: P.x, y: P.y, dir: P.dir } },
-    // 测试用：图片坐标 → 屏幕坐标
     _screen (x, y) { return [x * s - camX, y * s - camY] },
     _free: free,
     _findPath: findPath

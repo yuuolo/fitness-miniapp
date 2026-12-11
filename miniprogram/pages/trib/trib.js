@@ -6,6 +6,7 @@
 // 奇遇里的一仗（?mode=qiyu&key=<链>）：和斗法同一套打法，对手是 NPC；领参数 xiuQiyuFightStart，结算 xiuQiyuFightFinish，回奇遇页看结果
 // 战斗由 arena.js 在 canvas 上跑。中途退出按失败结算。
 const api = require('../../utils/api')
+const { createHubClient } = require('../../utils/xiu-ws')
 const { createArena, SPELL_DEF, sceneImages } = require('./arena')
 const { loadPack, silhouette } = require('./fighter')
 const sfxBank = require('./sfxbank')
@@ -84,8 +85,9 @@ Page({
     chargingKey: '',
     joy: null,          // { x, y, kx, ky } 摇杆位置（px）
     result: null,
+    sparPeer: null,
     err: '',
-    mode: 'trib',       // trib / mijing / duel / dummy（木人桩）
+    mode: 'trib',       // trib / mijing / duel / spar / dummy（木人桩）
     dummyN: 1,          // 木人桩：几个桩（1 / 3）
     story: null,        // { lines, i }
     canAuto: false,     // 自动战斗：只有重刷已通关的秘境可以开
@@ -115,12 +117,14 @@ Page({
     this.query = query || {}
     this.MJ = this.query.mode === 'mijing'
     this.QIYU = this.query.mode === 'qiyu'
-    this.DUEL = this.query.mode === 'duel' || this.QIYU
+    this.SPAR = this.query.mode === 'spar'
+    this.DUEL = this.query.mode === 'duel' || this.QIYU || this.SPAR
     this.DUMMY = this.query.mode === 'dummy'
     this.qkey = decodeKey(this.query.key)
+    this.sparId = decodeKey(this.query.sparId)
     this.chapter = Number(this.query.chapter) || 1
     this.target = String(this.query.target || '')
-    this.setData({ mode: this.MJ ? 'mijing' : (this.DUEL ? 'duel' : (this.DUMMY ? 'dummy' : 'trib')) })
+    this.setData({ mode: this.MJ ? 'mijing' : (this.SPAR ? 'spar' : (this.DUEL ? 'duel' : (this.DUMMY ? 'dummy' : 'trib'))) })
     let top = 20
     try {
       const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
@@ -245,8 +249,67 @@ Page({
     }, err => this.setData({ err: err.message || '读取失败' }))
   },
 
+  // 山门切磋（真人实时切磋 / 巡游分身切磋）：点进即开打，不扣斗法次数、不改排名
+  startSpar() {
+    this.setData({ stage: 'loading', err: '' })
+    return api.call('xiuSparStart', { targetPid: this.target, sparId: this.sparId }, { silent: true }).then(params => {
+      if (this._dead) return
+      this.ticket = params
+      if (params.sparId) this.sparId = params.sparId
+      if (params.live && params.opp) {
+        this.setData({
+          sparPeer: { name: params.opp.name || '同门', myHpPct: 100, oppHpPct: 100, done: false, win: false }
+        })
+      }
+      this.connectSparWs(params)
+      return this.boot(params)
+    }).catch(err => {
+      this.setData({ stage: 'intro', err: err.message || '切磋开局失败' })
+    })
+  },
+
+  connectSparWs(params) {
+    this.closeSparWs()
+    if (!params || !params.live || !params.wsToken || !params.sparId) return
+    const url = api.wsBase() + (params.wsPath || '/ws/xiu') +
+      '?token=' + encodeURIComponent(params.wsToken) +
+      '&ch=spar&sparId=' + encodeURIComponent(params.sparId)
+    this._sparWs = createHubClient(url, {
+      onMessage: msg => this.onSparMsg(msg)
+    })
+  },
+
+  closeSparWs() {
+    if (this._sparWs) {
+      try { this._sparWs.close() } catch (e) {}
+      this._sparWs = null
+    }
+  },
+
+  onSparMsg(msg) {
+    if (!msg || this._dead) return
+    const oppName = (this.ticket && this.ticket.opp && this.ticket.opp.name) || '同门'
+    const cur = this.data.sparPeer || { name: oppName, myHpPct: 100, oppHpPct: 100, done: false, win: false }
+    if (msg.t === 'spar_welcome') {
+      const p = msg.peer
+      const next = Object.assign({}, cur, { name: msg.peerName || cur.name },
+        p ? { myHpPct: p.myHpPct, oppHpPct: p.oppHpPct, done: !!p.done, win: !!p.win } : null)
+      this.setData({ sparPeer: next })
+    } else if (msg.t === 'spar_peer_hp') {
+      const next = {
+        name: cur.name,
+        myHpPct: msg.myHpPct !== undefined ? msg.myHpPct : cur.myHpPct,
+        oppHpPct: msg.oppHpPct !== undefined ? msg.oppHpPct : cur.oppHpPct,
+        done: !!msg.done,
+        win: !!msg.win
+      }
+      this.setData({ sparPeer: next })
+    }
+  },
+
   loadInfo() {
     if (this.DUMMY) return this.loadDummy()
+    if (this.SPAR) return this.startSpar()
     if (this.QIYU) return this.loadQiyu()
     if (this.MJ) return this.loadMijing()
     if (this.DUEL) return this.loadDuel()
@@ -292,7 +355,7 @@ Page({
   onShow() {
     if (this.arena && this.data.stage === 'fight') { this.arena.resume(); sfxBank.resume(); if (this.bgm && this.data.sound) this.bgm.play() }
     // 从法术页改完回来：刷新携带的法术
-    if (this.data.stage === 'intro' && this._shownOnce) this.loadInfo()
+    if (this.data.stage === 'intro' && this._shownOnce && !this.SPAR) this.loadInfo()
     this._shownOnce = true
   },
 
@@ -300,8 +363,21 @@ Page({
     this._dead = true
     clearTimeout(this._endWatch)
     clearTimeout(this._resultDelayTimer)
+    if (this.SPAR && !this.settled && this.ticket && this.ticket.live && this._sparWs && this._sparWs.isOpen()) {
+      const h = this.data.hud || {}
+      this._sparWs.send({
+        t: 'spar_hp',
+        sparId: this.sparId,
+        myHpPct: Math.round(h.hpPct || 0),
+        oppHpPct: Math.round((h.boss && h.boss.pct) || 100),
+        done: true,
+        win: false,
+        ms: 0
+      })
+    }
+    this.closeSparWs()
     // 战斗中途离开：按失败结算（一张票只结算一次）
-    if (this.ticket && this.ticket.id && !this.settled) {
+    if (this.ticket && this.ticket.id && !this.settled && !this.SPAR) {
       this.settled = true
       const hud = this.data.hud || {}
       if (this.MJ) api.call('xiuMijingFinish', { id: this.ticket.id, win: false, ms: 0, floor: hud.floor || 0, loot: hud.loot || 0, chest: !!hud.chest }, { silent: true }).catch(() => {})
@@ -463,9 +539,9 @@ Page({
     const ph = this.data.hud && this.data.hud.phase
     if (this.data.stage === 'fight' && ph !== 'win' && ph !== 'lose' && !this.DUMMY) {
       wx.showModal({
-        title: this.MJ ? '离开秘境？' : (this.DUEL ? '认输离开？' : '放弃渡劫？'),
-        content: this.QIYU ? '中途离开按输了算，故事会照输了往下走，确定吗？' : (this.MJ || this.DUEL ? '中途离开按失败结算，这次的次数不退，确定吗？' : '中途离开按渡劫失败处理（不掉修为），确定吗？'),
-        confirmText: '放弃',
+        title: this.MJ ? '离开秘境？' : (this.SPAR ? '结束切磋？' : (this.DUEL ? '认输离开？' : '放弃渡劫？')),
+        content: this.QIYU ? '中途离开按输了算，故事会照输了往下走，确定吗？' : (this.SPAR ? '随时可以离开山门切磋，不扣斗法次数也不改名次，确定吗？' : (this.MJ || this.DUEL ? '中途离开按失败结算，这次的次数不退，确定吗？' : '中途离开按渡劫失败处理（不掉修为），确定吗？')),
+        confirmText: this.SPAR ? '离开' : '放弃',
         confirmColor: '#E05A4E',
         success: r => { if (r.confirm) wx.navigateBack() }
       })
@@ -707,6 +783,19 @@ Page({
       b.k === 'dan' && h.danLeft >= 0 ? { chg: h.danLeft } : null,
       b.k === 'fu' && h.fuLeft >= 0 ? { chg: h.fuLeft } : null))
     this.setData({ hud: h, spellBtns: btns })
+    if (this.SPAR && this._sparWs && this._sparWs.isOpen() && !this.settled) {
+      const now = Date.now()
+      if (!this._sparHpAt || now - this._sparHpAt >= 400) {
+        this._sparHpAt = now
+        this._sparWs.send({
+          t: 'spar_hp',
+          sparId: this.sparId,
+          myHpPct: Math.round(h.hpPct || 0),
+          oppHpPct: Math.round((h.boss && h.boss.pct) || 0),
+          done: false
+        })
+      }
+    }
   },
 
   // 结算请求 10 秒没回来：先给结果页（能返回），服务端收到后照常结算
@@ -788,6 +877,65 @@ Page({
       this.finishCall('xiuQiyuFightFinish', { key: this.qkey, win: !!res.win, ms: res.ms }).then(
         r => this.waitResultDelay(startedAt).then(() => this.revealResult({ qiyu: true, win: !!r.win, oppName: name, note: r.note || '', lines: (r.result && r.result.lines) || [], gains: (r.result && r.result.gains) || [], xpProgress: (r.result && r.result.xpProgress) || null, ending: r.ending || null, hpPct: res.hpPct, oppHpPct: res.oppHpPct })),
         err => this.waitResultDelay(startedAt).then(() => this.revealResult({ qiyu: true, win: false, oppName: name, note: err.message || '结算失败', lines: [], gains: [] }))
+      )
+      return
+    }
+    if (this.SPAR) {
+      const live = !!(this.ticket && this.ticket.live)
+      const myHpPct = Math.round(res.hpPct || 0)
+      const oppHpPct = Math.round(res.oppHpPct || 0)
+      if (this._sparWs && this._sparWs.isOpen()) {
+        this._sparWs.send({
+          t: 'spar_hp',
+          sparId: this.sparId,
+          myHpPct,
+          oppHpPct,
+          done: true,
+          win: !!res.win,
+          ms: res.ms || 0
+        })
+      }
+      this.finishCall('xiuSparFinish', {
+        sparId: this.sparId,
+        win: !!res.win,
+        hpPct: myHpPct,
+        oppHpPct,
+        ms: res.ms || 0
+      }).then(
+        r => this.waitResultDelay(startedAt).then(() => {
+          if (r.peer) {
+            const cur = this.data.sparPeer || { name }
+            this.setData({
+              sparPeer: {
+                name: cur.name || name,
+                myHpPct: r.peer.myHpPct,
+                oppHpPct: r.peer.oppHpPct,
+                done: !!r.peer.done,
+                win: !!r.peer.win
+              }
+            })
+          }
+          this.revealResult({
+            spar: true,
+            live,
+            win: !!res.win,
+            oppName: name,
+            hpPct: myHpPct,
+            oppHpPct,
+            rewards: r.rewards || { stones: 0 },
+            note: r.note || ''
+          })
+        }),
+        err => this.waitResultDelay(startedAt).then(() => this.revealResult({
+          spar: true,
+          live,
+          win: !!res.win,
+          oppName: name,
+          hpPct: myHpPct,
+          oppHpPct,
+          rewards: { stones: 0 },
+          note: err.message || '切磋结束'
+        }))
       )
       return
     }

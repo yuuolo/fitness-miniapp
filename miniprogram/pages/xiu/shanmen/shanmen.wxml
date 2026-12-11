@@ -1,4 +1,4 @@
-<!-- 炼体宗山门：canvas 画场景，按钮和面板用普通视图叠在上面 -->
+<!-- 炼体宗山门：canvas 画场景 + 在线同屏状态 + 预设修仙气泡 + 近身同门互动环 + 实时切磋邀请 -->
 <view class="wrap">
   <canvas type="2d" id="scene" class="scene"
     bindtouchstart="onTouchStart" bindtouchmove="onTouchMove" bindtouchend="onTouchEnd" bindtouchcancel="onTouchEnd"></canvas>
@@ -6,65 +6,144 @@
   <view wx:if="{{!ready && !err}}" class="msg">山门云雾散开中…</view>
   <view wx:if="{{err}}" class="msg">{{err}}</view>
 
-  <view wx:if="{{ready && hint}}" class="hint">拖动屏幕走路 · 点一下自动走过去</view>
+  <!-- 左上：山门在线同门状态胶囊（点击看同门名单并一键寻路找 TA） -->
+  <view wx:if="{{ready}}" class="hub-pill" catchtap="openPeerList">
+    <view class="hub-dot {{wsOnline ? 'on' : ''}}"></view>
+    <text class="hub-txt">在线 {{onlineCount}} · 同门 {{peerList.length}}</text>
+  </view>
+
+  <view wx:if="{{ready && hint}}" class="hint">拖动屏幕走路 · 点同门或建筑自动走过去</view>
   <view wx:if="{{ready}}" class="bgm-btn {{bgmOn ? 'on' : ''}}" catchtap="toggleBgm">{{bgmOn ? '🎵' : '🔇'}}</view>
 
-  <!-- 走到门口 / 同门跟前：弹一个按钮 -->
-  <view wx:if="{{ready && near && !sheet}}" class="near" bindtap="tapNear">
+  <!-- 顶部滑出：收到同门实时切磋邀请 -->
+  <view wx:if="{{incomingSpar}}" class="spar-banner" catchtouchmove="noop">
+    <view class="spb-info">
+      <view class="spb-t">⚔️ {{incomingSpar.from.name}} 邀你擂台切磋</view>
+      <view class="spb-s">{{incomingSpar.from.realmName}}{{incomingSpar.from.schoolName ? ' · ' + incomingSpar.from.schoolName : ''}} · {{incomingSpar.leftSec}}s</view>
+    </view>
+    <view class="spb-acts">
+      <view class="spb-btn ok" catchtap="tapAcceptSpar">应战</view>
+      <view class="spb-btn no" catchtap="tapDeclineSpar">婉拒</view>
+    </view>
+  </view>
+
+  <!-- 等待对方应战提示条 -->
+  <view wx:if="{{waitingSpar}}" class="spar-wait">
+    <text>正等待 {{waitingSpar.toName}} 应战切磋…</text>
+    <text class="spw-cancel" catchtap="tapCancelSpar">取消</text>
+  </view>
+
+  <!-- 右下角：预设修仙短语气泡快捷按钮 -->
+  <view wx:if="{{ready && !sheet && phrases.length}}" class="bubble-fab {{showBubbles ? 'on' : ''}}" catchtap="toggleBubbles">💬</view>
+  <view wx:if="{{ready && showBubbles && !sheet}}" class="bubble-tray" catchtap="noop">
+    <view wx:for="{{phrases}}" wx:key="*this" class="bubble-chip" data-i="{{index}}" catchtap="sendBubble">{{item}}</view>
+  </view>
+
+  <!-- 靠近同门：直接弹出紧凑互动环；靠近 NPC / 门口：弹单按钮 -->
+  <view wx:if="{{ready && near && !sheet && near.kind === 'peer'}}" class="peer-bar">
+    <view class="pb-head" catchtap="tapNear">
+      <view class="pb-dot {{near.online ? 'on' : ''}}"></view>
+      <text class="pb-name">{{near.name}}</text>
+      <text class="pb-sub">{{near.realmName}}{{near.online ? ' · 在线' : ' · 游历'}}</text>
+    </view>
+    <view class="pb-acts">
+      <view class="pb-btn greet" catchtap="tapGreetPeer">🤝 抱拳</view>
+      <view class="pb-btn spar" catchtap="tapSparPeer">⚔️ 切磋</view>
+    </view>
+  </view>
+  <view wx:elif="{{ready && near && !sheet}}" class="near" bindtap="tapNear">
     {{near.kind === 'npc' ? '和' + near.name + '说话' : '进入' + near.name}} ›
   </view>
 
-<!-- 面板 -->
-<view wx:if="{{sheet}}" class="mask" bindtap="closeSheet" catchtouchmove="noop">
-  <view class="sheet" catchtap="noop">
-    <!-- 同门说话 -->
-    <block wx:if="{{sheet.kind === 'npc'}}">
-      <view class="sh-n">{{sheet.name}}</view>
-      <view class="say">「{{sheet.line}}」</view>
-      <view class="sh-acts"><view class="btn" bindtap="closeSheet">告辞</view></view>
-    </block>
-    <block wx:else>
-      <view class="sh-top">
-        <text class="sh-n">{{sheet.name}}</text>
-        <text class="sh-d">{{sheet.sub}}</text>
-      </view>
-      <view class="sh-desc">{{sheet.desc}}</view>
-
-      <!-- 宗门大殿：功德簿 -->
-      <view wx:if="{{sheet.go === 'hall'}}" class="book">
-        <view class="bk-row"><text class="bk-k">境界</text><text class="bk-v">{{info.realmName}}</text></view>
-        <view class="bk-row"><text class="bk-k">名声</text><text class="bk-v">{{info.title || '默默无闻'}}<text class="bk-s">（善恶 {{info.karma > 0 ? '+' : ''}}{{info.karma}}）</text></text></view>
-        <view class="bk-row"><text class="bk-k">今日奇遇</text><text class="bk-v">还能遇 {{info.qiyuLeft}} 回</text></view>
-        <view class="bk-row"><text class="bk-k">今日秘境</text><text class="bk-v">还能进 {{info.mijingLeft}} 次</text></view>
-      </view>
-      <view wx:if="{{sheet.go === 'hall'}}" class="sh-acts">
-        <view class="btn main" bindtap="goTasks">本周宗门任务<text wx:if="{{info.tasks}}">（{{info.tasks}} 项可领）</text></view>
-        <view class="btn" bindtap="goLegacy">道统 · 访贤</view>
-      </view>
-
-      <!-- 告示栏：各处奇遇 -->
-      <block wx:elif="{{sheet.go === 'board'}}">
-        <view class="tk-link" bindtap="goTasks">宗门任务 · 本周告示<text class="tk-s">{{info.tasks ? info.tasks + ' 项可领 ›' : '去看看 ›'}}</text></view>
-        <view wx:if="{{info.events.length}}" class="qy-list">
-          <view wx:for="{{info.events}}" wx:key="key" class="qy-row {{item.playable && item.regionOpen ? '' : 'off'}}" data-k="{{item.key}}" bindtap="goQiyu">
-            <text class="qy-k">{{item.regionName}}</text>
-            <text class="qy-n">{{item.title}}</text>
-            <text class="qy-s">{{!item.regionOpen ? '去不了' : (item.state === 'fight' ? '有一仗 ›' : (item.state === 'wait' ? item.hint : (item.playable ? (item.state === 'new' ? '前往 ›' : '继续 ›') : '明天再来')))}}</text>
+  <!-- 面板 -->
+  <view wx:if="{{sheet}}" class="mask" bindtap="closeSheet" catchtouchmove="noop">
+    <view class="sheet" catchtap="noop">
+      <!-- 同门名单面板 -->
+      <block wx:if="{{sheet.kind === 'peers'}}">
+        <view class="sh-top">
+          <text class="sh-n">山门同门</text>
+          <text class="sh-d">今日抱拳灵石余 {{greetLeft}} 次</text>
+        </view>
+        <view class="sh-note">点一位同门，会自动走过去跟 TA 抱拳打气或发起切磋。</view>
+        <view wx:if="{{peerList.length}}" class="pr-list">
+          <view wx:for="{{peerList}}" wx:key="pid" class="pr-row" data-pid="{{item.pid}}" bindtap="walkToDisciple">
+            <view class="pr-dot {{item.online ? 'on' : ''}}"></view>
+            <view class="pr-mid">
+              <view class="pr-name">{{item.name}}<text wx:if="{{item.trainedToday}}" class="pr-fire">🔥今日已练</text></view>
+              <view class="pr-meta">{{item.realmName}}{{item.schoolName ? ' · ' + item.schoolName : ''}} · {{item.online ? '真人在线' : '游历分身'}}</view>
+            </view>
+            <text class="pr-go">走过去 ›</text>
           </view>
         </view>
-        <view wx:else class="sh-note">告示栏上空空的，明天再来看看。</view>
+        <view wx:else class="sh-note">此刻山门清静，待会再来看看吧。</view>
+        <view class="sh-acts"><view class="btn" bindtap="closeSheet">关闭</view></view>
       </block>
 
-      <view wx:elif="{{sheet.go === 'trib'}}" class="sh-note">{{info.trib && info.trib.xpReady ? '修为已满，' + (info.trib.ready ? '可以渡' + info.trib.name + '了。' : '还差破境机缘或一次打卡。') : '修为还没满，暂时不用渡劫。'}}</view>
-      <view wx:elif="{{sheet.go === 'duel' && info.duelNews}}" class="sh-note">有同门挑战过你 {{info.duelNews}} 回，战报在台上。</view>
+      <!-- 同门互动详情卡 -->
+      <block wx:elif="{{sheet.kind === 'peer'}}">
+        <view class="sh-top">
+          <text class="sh-n">{{sheet.name}}</text>
+          <text class="sh-d {{sheet.online ? 'on-tag' : ''}}">{{sheet.online ? '● 真人在线' : '○ 游历分身'}}</text>
+        </view>
+        <view class="sh-desc">
+          {{sheet.realmName}}{{sheet.schoolName ? ' · ' + sheet.schoolName : ''}}{{sheet.title ? ' · ' + sheet.title : ''}}{{sheet.trainedToday ? ' · 🔥今日已练' : ''}}
+        </view>
+        <view class="sh-note">
+          {{sheet.online ? '对方此刻正在山门！发起切磋后对方应战即可实时同步比拼（每日首场 +10 灵石，不扣斗法次数、不改排名）。' : '对方此刻不在山门，可向 TA 的游历分身抱拳打气或随时切磋练手（不扣斗法次数、不改排名）。'}}
+        </view>
+        <view class="sh-acts">
+          <view class="btn" bindtap="tapGreetPeer">🤝 抱拳打气<text wx:if="{{greetLeft > 0}}">（+{{greetReward}}灵石）</text></view>
+          <view class="btn main" bindtap="tapSparPeer">⚔️ {{sheet.online ? '邀战切磋' : '切磋分身'}}</view>
+        </view>
+      </block>
 
-      <view wx:if="{{sheet.go !== 'hall' && sheet.go !== 'board'}}" class="sh-acts">
-        <view class="btn main" bindtap="go">{{sheet.go === 'trib' ? '登天劫台' : (sheet.go === 'spells' ? '换法术' : (sheet.go === 'bag' ? '打开行囊' : (sheet.go === 'duel' ? '上斗法台' : (sheet.go === 'home' ? '回洞府' : '出关游历'))))}}</view>
-        <!-- 藏经阁：功法阁（三期战斗功法）+ 四脉流派（剑/阵/丹/符） -->
-        <view wx:if="{{sheet.go === 'spells'}}" class="btn" bindtap="goGongfa">功法阁</view>
-        <view wx:if="{{sheet.go === 'spells'}}" class="btn" bindtap="goZhen">四脉流派</view>
-      </view>
-    </block>
+      <!-- 静态 NPC 说话 -->
+      <block wx:elif="{{sheet.kind === 'npc'}}">
+        <view class="sh-n">{{sheet.name}}</view>
+        <view class="say">「{{sheet.line}}」</view>
+        <view class="sh-acts"><view class="btn" bindtap="closeSheet">告辞</view></view>
+      </block>
+
+      <!-- 建筑面板 -->
+      <block wx:else>
+        <view class="sh-top">
+          <text class="sh-n">{{sheet.name}}</text>
+          <text class="sh-d">{{sheet.sub}}</text>
+        </view>
+        <view class="sh-desc">{{sheet.desc}}</view>
+
+        <view wx:if="{{sheet.go === 'hall'}}" class="book">
+          <view class="bk-row"><text class="bk-k">境界</text><text class="bk-v">{{info.realmName}}</text></view>
+          <view class="bk-row"><text class="bk-k">名声</text><text class="bk-v">{{info.title || '默默无闻'}}<text class="bk-s">（善恶 {{info.karma > 0 ? '+' : ''}}{{info.karma}}）</text></text></view>
+          <view class="bk-row"><text class="bk-k">今日奇遇</text><text class="bk-v">还能遇 {{info.qiyuLeft}} 回</text></view>
+          <view class="bk-row"><text class="bk-k">今日秘境</text><text class="bk-v">还能进 {{info.mijingLeft}} 次</text></view>
+        </view>
+        <view wx:if="{{sheet.go === 'hall'}}" class="sh-acts">
+          <view class="btn main" bindtap="goTasks">本周宗门任务<text wx:if="{{info.tasks}}">（{{info.tasks}} 项可领）</text></view>
+          <view class="btn" bindtap="goLegacy">道统 · 访贤</view>
+        </view>
+
+        <block wx:elif="{{sheet.go === 'board'}}">
+          <view class="tk-link" bindtap="goTasks">宗门任务 · 本周告示<text class="tk-s">{{info.tasks ? info.tasks + ' 项可领 ›' : '去看看 ›'}}</text></view>
+          <view wx:if="{{info.events.length}}" class="qy-list">
+            <view wx:for="{{info.events}}" wx:key="key" class="qy-row {{item.playable && item.regionOpen ? '' : 'off'}}" data-k="{{item.key}}" bindtap="goQiyu">
+              <text class="qy-k">{{item.regionName}}</text>
+              <text class="qy-n">{{item.title}}</text>
+              <text class="qy-s">{{!item.regionOpen ? '去不了' : (item.state === 'fight' ? '有一仗 ›' : (item.state === 'wait' ? item.hint : (item.playable ? (item.state === 'new' ? '前往 ›' : '继续 ›') : '明天再来')))}}</text>
+            </view>
+          </view>
+          <view wx:else class="sh-note">告示栏上空空的，明天再来看看。</view>
+        </block>
+
+        <view wx:elif="{{sheet.go === 'trib'}}" class="sh-note">{{info.trib && info.trib.xpReady ? '修为已满，' + (info.trib.ready ? '可以渡' + info.trib.name + '了。' : '还差破境机缘或一次打卡。') : '修为还没满，暂时不用渡劫。'}}</view>
+        <view wx:elif="{{sheet.go === 'duel' && info.duelNews}}" class="sh-note">有同门挑战过你 {{info.duelNews}} 回，战报在台上。</view>
+
+        <view wx:if="{{sheet.go !== 'hall' && sheet.go !== 'board'}}" class="sh-acts">
+          <view class="btn main" bindtap="go">{{sheet.go === 'trib' ? '登天劫台' : (sheet.go === 'spells' ? '换法术' : (sheet.go === 'bag' ? '打开行囊' : (sheet.go === 'duel' ? '上斗法台' : (sheet.go === 'home' ? '回洞府' : '出关游历'))))}}</view>
+          <view wx:if="{{sheet.go === 'spells'}}" class="btn" bindtap="goGongfa">功法阁</view>
+          <view wx:if="{{sheet.go === 'spells'}}" class="btn" bindtap="goZhen">四脉流派</view>
+        </view>
+      </block>
+    </view>
   </view>
-</view>
 </view>

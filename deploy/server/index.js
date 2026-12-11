@@ -125,7 +125,7 @@ const INTERNAL_EXPORTS = new Set([
 ])
 // 2.0：旧肉鸽「炼体者」及其成就 / 合作房间 / 周赛已下线，相关模块移到仓库 archive/game-roguelike/server/；
 // 历史数据表（game_saves / member_wardrobe / member_achievements / game_stats …）保留并照常备份。
-const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'xiu', 'xiu-qiyu', 'xiu-task', 'xiu-school', 'xiu-gongfa', 'xiu-market', 'xiu-legacy', 'xiu-npc-chat']
+const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'xiu', 'xiu-qiyu', 'xiu-task', 'xiu-school', 'xiu-gongfa', 'xiu-market', 'xiu-legacy', 'xiu-npc-chat', 'xiu-hub']
 const handlers = {}
 for (const name of MODULES) {
   const file = path.join(__dirname, 'lib', name + '.js')
@@ -271,6 +271,10 @@ const ACTION_FEATURE = {
   xiuLegacyLearn: 'xiuxian',
   xiuNpcChatList: 'xiuxian',
   xiuNpcTalk: 'xiuxian',
+  xiuHubTicket: 'xiuxian',
+  xiuHubGreet: 'xiuxian',
+  xiuSparStart: 'xiuxian',
+  xiuSparFinish: 'xiuxian',
 }
 
 const app = express()
@@ -1250,7 +1254,46 @@ ensureSchema()
     } catch (e) {
       console.error('test accounts migration failed', e)
     }
-    app.listen(PORT, () => console.log('listening on ' + PORT))
+    const srv = http.createServer(app)
+    try {
+      require('./lib/xiu-hub').internal.attachWs(srv)
+    } catch (e) {
+      console.error('xiu-hub ws attach failed', e)
+    }
+    // 体验版 WS：/test-api/ws* 升级请求转发给 staging 容器
+    if (process.env.STAGING_PROXY_URL) {
+      const stagingUrl = new URL(process.env.STAGING_PROXY_URL)
+      srv.on('upgrade', (req, socket, head) => {
+        if (!String(req.url || '').startsWith('/test-api/ws')) return
+        const preq = http.request({
+          hostname: stagingUrl.hostname,
+          port: stagingUrl.port || 80,
+          path: String(req.url).replace(/^\/test-api/, ''),
+          method: req.method,
+          headers: Object.assign({}, req.headers, { host: stagingUrl.host })
+        })
+        preq.on('upgrade', (pres, psocket, phead) => {
+          const lines = ['HTTP/1.1 101 Switching Protocols']
+          for (const [k, v] of Object.entries(pres.headers)) lines.push(k + ': ' + v)
+          socket.write(lines.join('\r\n') + '\r\n\r\n')
+          if (phead && phead.length) socket.write(phead)
+          if (head && head.length) psocket.write(head)
+          psocket.pipe(socket); socket.pipe(psocket)
+          psocket.on('error', () => socket.destroy())
+          socket.on('error', () => psocket.destroy())
+        })
+        preq.on('response', pres => {
+          const lines = ['HTTP/1.1 ' + pres.statusCode + ' ' + (pres.statusMessage || '')]
+          for (const [k, v] of Object.entries(pres.headers)) lines.push(k + ': ' + v)
+          socket.write(lines.join('\r\n') + '\r\n\r\n')
+          pres.pipe(socket)
+          pres.on('end', () => { try { socket.end() } catch (e) {} })
+        })
+        preq.on('error', () => socket.destroy())
+        preq.end()
+      })
+    }
+    srv.listen(PORT, () => console.log('listening on ' + PORT))
     startCron()
   })
   .catch(err => {

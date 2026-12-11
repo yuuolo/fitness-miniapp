@@ -47,6 +47,12 @@
         </view>
         <text wx:if="{{hud.boss.stacks}}" class="stack">懒惰 ×{{hud.boss.stacks}}</text>
       </view>
+      <!-- 真人实时切磋：对方实时战况条 -->
+      <view wx:if="{{mode === 'spar' && sparPeer}}" class="spar-live">
+        <text class="spar-dot {{sparPeer.done ? 'done' : ''}}"></text>
+        <text wx:if="{{!sparPeer.done}}" class="spar-txt">{{sparPeer.name}} 实时战况：剩 {{sparPeer.myHpPct}}% 血 · 压你分身至 {{sparPeer.oppHpPct}}%</text>
+        <text wx:else class="spar-txt">{{sparPeer.name}} 已分胜负：{{sparPeer.win ? '胜' : '负'}}（剩 {{sparPeer.myHpPct}}% 血）</text>
+      </view>
     </view>
   </view>
 
@@ -158,7 +164,7 @@
       </view>
       <view class="go {{info.ready ? '' : 'off'}}" catchtap="tapStart">{{stage === 'loading' ? '天劫将至…' : (info.ready ? '开始渡劫' : '条件未满')}}</view>
     </view>
-    <view wx:else class="card"><view class="c-sub">{{err || '读取中…'}}</view><view class="go" catchtap="goHome">返回洞府</view></view>
+    <view wx:else class="card"><view class="c-sub">{{err || (mode === 'spar' ? '登台切磋中…' : '读取中…')}}</view><view class="go" catchtap="goHome">{{mode === 'spar' ? '返回山门' : '返回洞府'}}</view></view>
 
     <!-- 试炼（渡劫页只给管理员；秘境 / 斗法人人可用）：不扣次数、不结算；会员只能选基础款 -->
     <view wx:if="{{canPractice && stage === 'intro' && mode !== 'dummy'}}" class="card practice">
@@ -192,6 +198,22 @@
       </view>
       <view wx:if="{{result.xpProgress && result.xpProgress.breakthroughReady}}" class="go" catchtap="goTribFromResult">前往问天峰渡劫</view>
       <view class="go {{result.xpProgress && result.xpProgress.breakthroughReady ? 'ghost' : ''}}" catchtap="goHome">回到奇遇</view>
+    </view>
+    <view wx:elif="{{result.spar}}" class="card {{result.win ? 'win' : ''}}">
+      <view class="c-k">{{result.live ? '实时擂台切磋' : '山门切磋'}} · {{result.oppName}}</view>
+      <view class="c-t">{{result.win ? '胜' : '负'}}</view>
+      <view class="c-sub">{{result.win ? '好身手！以武会友，不伤和气。' : '点到为止，以武会友，再接再厉！'}}</view>
+      <view wx:if="{{result.live && sparPeer}}" class="spar-res-box">
+        <view class="spar-res-k">对方实时战况（{{sparPeer.name}}）</view>
+        <view wx:if="{{sparPeer.done}}" class="spar-res-v">{{sparPeer.win ? '胜出' : '落败'}} · 剩 {{sparPeer.myHpPct}}% 血（你分身剩 {{sparPeer.oppHpPct}}%）</view>
+        <view wx:else class="spar-res-v live">正在激战中… 剩 {{sparPeer.myHpPct}}% 血（你分身剩 {{sparPeer.oppHpPct}}%）</view>
+      </view>
+      <view class="tips">
+        <view>· 你的战果：剩 {{result.hpPct}}% 血 · 对方分身剩 {{result.oppHpPct}}% 血</view>
+        <view wx:if="{{result.rewards && result.rewards.stones > 0}}">· 今日首场真人实时切磋：灵石 +{{result.rewards.stones}}</view>
+        <view wx:if="{{result.note}}">· {{result.note}}</view>
+      </view>
+      <view class="go" catchtap="goHome">返回山门</view>
     </view>
     <view wx:elif="{{result.duel}}" class="card {{result.win ? 'win' : ''}}">
       <view class="c-k">斗法 · {{result.oppName}}</view>

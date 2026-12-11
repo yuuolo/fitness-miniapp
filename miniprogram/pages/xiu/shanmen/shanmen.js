@@ -1,15 +1,13 @@
-// 炼体宗 · 山门（可走动的场景）：从洞府「出关游历」出来先到这里，走到各处去各个玩法；出山门是世界地图。
-// 场景图和布局（能走的地方、建筑、同门）放在服务器 /xiu/map/shanmen.{png,json}，换图不用发版。
-// 走动 / 寻路 / 画面在 scene.js；这里管加载、面板和跳转。
+// 炼体宗 · 山门（可走动场景 + 在线同屏 + 抱拳打气 + 预设修仙气泡 + 实时邀约擂台切磋）
 const api = require('../../../utils/api')
+const { createHubClient } = require('../../../utils/xiu-ws')
 const { loadPack } = require('../../trib/fighter')
 const { createScene } = require('./scene')
 
 const HINT_KEY = 'xiuSmHint'
 const SM_AUDIO_V = 2
 
-// 只留走动要用的动作，少下几张图
-function slim(meta, keep) {
+function slim (meta, keep) {
   const m = JSON.parse(JSON.stringify(meta))
   Object.keys(m.bodies || {}).forEach(b => {
     const outs = m.bodies[b].outfits || {}
@@ -22,57 +20,79 @@ function slim(meta, keep) {
   return m
 }
 
+function lookKey (look) {
+  const l = look || {}
+  const w = l.weapon || {}
+  return [l.body || 'm', l.q || 0, l.hair || '', w.type || '', w.q || 0].join('|')
+}
+
 Page({
   data: {
     ready: false,
     err: '',
-    near: null,      // 靠近的门口 / 同门：{ kind, key, name }
-    sheet: null,     // 打开的面板
-    hint: false,     // 第一次来：操作提示
-    bgmOn: false,    // 山门背景音乐是否正在播放
-    info: {}
+    near: null,           // 靠近的同门 / NPC / 门口
+    sheet: null,          // 打开的面板（npc / spot / peer / peers）
+    hint: false,
+    bgmOn: false,
+    info: {},
+    // 在线与同门互动
+    wsOnline: false,
+    onlineCount: 1,       // 山门在线真人（含自己）
+    peerList: [],         // 同门名单（在线真人在前，巡游分身在后）
+    phrases: [],          // 服务端下发预设修仙短语
+    showBubbles: false,
+    greetLeft: 3,
+    greetReward: 5,
+    incomingSpar: null,   // 收到的实时切磋邀请：{ sparId, from, leftSec }
+    waitingSpar: null     // 发出的实时切磋邀请：{ sparId, toPid, toName }
   },
 
-  onLoad(q) {
+  onLoad (q) {
     this.from = q && q.from === 'map' ? 'gate' : 'cave'
     this.badges = {}
     this.map = null
+    this._peerMap = {}
+    this._packCache = {}
+    this._myPid = ''
     let seen = false
     try { seen = !!wx.getStorageSync(HINT_KEY) } catch (e) {}
     if (!seen) this.setData({ hint: true })
   },
 
-  onReady() {
+  onReady () {
     this.init()
   },
 
-  onShow() {
+  onShow () {
     if (this._shown) {
       if (this.scene) this.scene.start()
       this.loadMap(true)
+      this.connectHub()
       if (this._bgmWasPlaying && this.soundOn()) this.playBgm()
       else this.syncStep()
     }
     this._shown = true
   },
 
-  onHide() {
+  onHide () {
     if (this.scene) { this.scene.setJoy(null); this.scene.stop() }
     this._touch = null
     this._moving = false
     this._bgmWasPlaying = !!this._bgmPlaying
     this.pauseAudio()
+    this.disconnectHub()
   },
 
-  onUnload() {
+  onUnload () {
     this._dead = true
     if (this.scene) this.scene.stop()
     this.scene = null
     this.destroyAudio()
+    this.disconnectHub()
   },
 
   // ---------- 加载 ----------
-  init() {
+  init () {
     wx.createSelectorQuery().select('#scene').fields({ node: true, size: true }).exec(res => {
       const hit = res && res[0]
       if (!hit || !hit.node) { this.setData({ err: '画面没准备好，退出再进来试试' }); return }
@@ -88,11 +108,13 @@ Page({
         if (!map) return
         if (!layout) { this.setData({ err: '山门的图没加载出来，稍后再试' }); return }
         this.layout = layout
+        this._peerMeta = meta ? slim(meta, ['idle', 'run']) : null
         const base = api.base()
         const io = { image: url => this.oneImage(canvas, url) }
+        this._io = io
         const jobs = [this.oneImage(canvas, base + layout.img + '?v=' + (layout.v || 1))]
         if (meta) {
-          const pm = slim(meta, ['idle', 'run'])
+          const pm = this._peerMeta
           const nm = slim(meta, ['idle', 'breathe'])
           jobs.push(loadPack(pm, Object.assign({ body: 'm' }, map.look), base, io).catch(() => null))
           ;(layout.npcs || []).forEach(n => jobs.push(loadPack(nm, n.look, base, io).catch(() => null)))
@@ -100,6 +122,7 @@ Page({
         return Promise.all(jobs).then(([bg, player, ...npcPacks]) => {
           if (this._dead) return
           if (!bg) { this.setData({ err: '山门的图没加载出来，稍后再试' }); return }
+          if (player && map.look) this._packCache[lookKey(map.look)] = player
           const npcs = {}
           ;(layout.npcs || []).forEach((n, i) => { if (npcPacks[i]) npcs[n.key] = npcPacks[i] })
           const sp = (layout.spawn && layout.spawn[this.from]) || [layout.w / 2, layout.h / 2, 0]
@@ -109,29 +132,287 @@ Page({
             spawn: sp,
             badges: this.badges,
             joyView: () => this._joyView || null,
-            onNear: n => this.setData({ near: n ? { kind: n.kind, key: n.key, name: n.name } : null }),
+            onNear: n => this.setData({
+              near: n ? {
+                kind: n.kind, key: n.key, name: n.name,
+                online: !!n.online, realmName: n.realmName || '', schoolName: n.schoolName || '', trainedToday: !!n.trainedToday
+              } : null
+            }),
             onMove: mv => this.setMoving(mv),
+            onPos: pos => this.emitPos(pos),
             onArrive: tg => this.open(tg)
           })
           this.scene.start()
           this.setData({ ready: true })
           this.playBgm()
+          this.connectHub()
         })
       }).catch(e => { if (!this._dead) this.setData({ err: (e && e.message) || '山门没加载出来' }) })
     })
   },
 
-  loadMap(silent) {
+  // ---------- 在线同屏枢纽（WS + 巡游分身补位） ----------
+  connectHub () {
+    if (this._dead || !this.scene) return
+    this.disconnectHub()
+    api.call('xiuHubTicket', {}, { silent: true }).then(r => {
+      if (this._dead || !this.scene || !r) return
+      this._myPid = (r.me && r.me.pid) || ''
+      this.setData({
+        phrases: r.phrases || [],
+        greetLeft: r.greetLeft !== undefined ? r.greetLeft : 3,
+        greetReward: r.greetReward || 5
+      })
+      // 先落位在线真人 + 巡游分身
+      this._peerMap = {}
+      ;(r.online || []).forEach(p => this.addOrUpdatePeer(Object.assign({}, p, { online: true })))
+      ;(r.phantoms || []).forEach(p => this.addOrUpdatePeer(Object.assign({}, p, { online: false })))
+      this.refreshPeerList()
+
+      if (r.token && r.wsPath) {
+        const url = api.wsBase() + r.wsPath + '?token=' + encodeURIComponent(r.token) + '&ch=shanmen'
+        this._hub = createHubClient(url, {
+          onOpen: () => {
+            if (this._dead) return
+            this.setData({ wsOnline: true })
+            if (this.scene) {
+              const p = this.scene.pos()
+              this._hub.send({ t: 'move', x: Math.round(p.x), y: Math.round(p.y), dir: p.dir, moving: false })
+            }
+          },
+          onClose: () => {
+            if (!this._dead) this.setData({ wsOnline: false })
+          },
+          onMessage: msg => this.onHubMsg(msg)
+        })
+      }
+    }, () => {})
+  },
+
+  disconnectHub () {
+    clearInterval(this._invTimer)
+    this._invTimer = null
+    if (this._hub) { this._hub.close(); this._hub = null }
+    if (!this._dead) this.setData({ wsOnline: false, incomingSpar: null, waitingSpar: null })
+  },
+
+  addOrUpdatePeer (p) {
+    if (!p || !p.pid || p.pid === this._myPid) return
+    this._peerMap[p.pid] = Object.assign({}, this._peerMap[p.pid] || {}, p)
+    if (this.scene) this.scene.upsertPeer(this._peerMap[p.pid])
+    this.ensurePeerRig(p.pid, p.look)
+  },
+
+  ensurePeerRig (pid, look) {
+    if (!this._peerMeta || !this._io || !this.scene) return
+    const key = lookKey(look)
+    if (this._packCache[key]) {
+      this.scene.setPeerRig(pid, this._packCache[key])
+      return
+    }
+    if (!this._packInflight) this._packInflight = {}
+    if (!this._packInflight[key]) {
+      this._packInflight[key] = loadPack(this._peerMeta, Object.assign({ body: 'm' }, look), api.base(), this._io)
+        .then(pk => { if (pk) this._packCache[key] = pk; return pk })
+        .catch(() => null)
+    }
+    this._packInflight[key].then(pk => {
+      if (!this._dead && pk && this.scene && this._peerMap[pid]) {
+        this.scene.setPeerRig(pid, pk)
+      }
+    })
+  },
+
+  refreshPeerList () {
+    const arr = Object.keys(this._peerMap).map(k => this._peerMap[k])
+    arr.sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) || (b.trainedToday ? 1 : 0) - (a.trainedToday ? 1 : 0))
+    const onlineReal = arr.filter(x => x.online).length + 1
+    this.setData({
+      peerList: arr.map(x => ({
+        pid: x.pid, name: x.name, realmName: x.realmName || '', schoolName: x.schoolName || '',
+        online: !!x.online, trainedToday: !!x.trainedToday
+      })),
+      onlineCount: onlineReal
+    })
+  },
+
+  emitPos (pos) {
+    if (this._hub && this._hub.isOpen()) {
+      this._hub.send({ t: 'move', x: pos.x, y: pos.y, dir: pos.dir, moving: !!pos.moving })
+    }
+  },
+
+  onHubMsg (msg) {
+    if (!msg || this._dead) return
+    const t = msg.t
+    if (t === 'welcome') {
+      ;(msg.online || []).forEach(p => this.addOrUpdatePeer(Object.assign({}, p, { online: true })))
+      this.refreshPeerList()
+    } else if (t === 'join' && msg.peer) {
+      this.addOrUpdatePeer(Object.assign({}, msg.peer, { online: true }))
+      this.refreshPeerList()
+    } else if (t === 'leave' && msg.pid) {
+      const cur = this._peerMap[msg.pid]
+      if (cur) {
+        // 离线后改为巡游分身或移出
+        delete this._peerMap[msg.pid]
+        if (this.scene) this.scene.removePeer(msg.pid)
+        this.refreshPeerList()
+      }
+    } else if (t === 'move' && msg.pid) {
+      if (this.scene) this.scene.updatePeerPos(msg.pid, msg.x, msg.y, msg.dir, msg.moving)
+    } else if (t === 'bubble') {
+      const target = msg.pid === this._myPid ? 'self' : msg.pid
+      if (this.scene) this.scene.showBubble(target, msg.text, false)
+    } else if (t === 'greet') {
+      const f = msg.fromPid === this._myPid ? 'self' : msg.fromPid
+      const tg = msg.targetPid === this._myPid ? 'self' : msg.targetPid
+      if (this.scene) {
+        this.scene.showGreetFx(f)
+        this.scene.showGreetFx(tg)
+        this.scene.showBubble(f, '向 ' + (msg.targetName || '同门') + ' 抱拳致敬！', true)
+      }
+      if (msg.targetPid === this._myPid && msg.fromPid !== this._myPid) {
+        wx.showToast({ title: msg.fromName + ' 向你抱拳打气！', icon: 'none' })
+      }
+    } else if (t === 'spar_sent') {
+      this.setData({ waitingSpar: { sparId: msg.sparId, toPid: msg.toPid, toName: msg.toName }, sheet: null })
+    } else if (t === 'spar_invited' && msg.from) {
+      this.showIncomingSpar(msg.sparId, msg.from, msg.ttlSec || 25)
+    } else if (t === 'spar_declined') {
+      this.setData({ waitingSpar: null })
+      wx.showToast({ title: (msg.byName || '对方') + ' 正在调息，改日再切磋', icon: 'none' })
+    } else if (t === 'spar_timeout') {
+      this.setData({ waitingSpar: null })
+      wx.showToast({ title: '对方暂无回应，可直接切磋分身', icon: 'none' })
+    } else if (t === 'spar_cancelled') {
+      if (this.data.incomingSpar && this.data.incomingSpar.sparId === msg.sparId) {
+        clearInterval(this._invTimer)
+        this.setData({ incomingSpar: null })
+      }
+    } else if (t === 'spar_err') {
+      this.setData({ waitingSpar: null })
+      if (msg.msg) wx.showToast({ title: msg.msg, icon: 'none' })
+    } else if (t === 'spar_go' && msg.sparId && msg.oppPid) {
+      clearInterval(this._invTimer)
+      this.setData({ waitingSpar: null, incomingSpar: null, sheet: null })
+      wx.navigateTo({
+        url: '/pages/trib/trib?mode=spar&sparId=' + encodeURIComponent(msg.sparId) + '&target=' + encodeURIComponent(msg.oppPid)
+      })
+    }
+  },
+
+  showIncomingSpar (sparId, from, ttlSec) {
+    clearInterval(this._invTimer)
+    let left = ttlSec || 25
+    this.setData({ incomingSpar: { sparId, from, leftSec: left } })
+    this._invTimer = setInterval(() => {
+      left--
+      if (left <= 0 || this._dead) {
+        clearInterval(this._invTimer)
+        this._invTimer = null
+        if (!this._dead) this.setData({ incomingSpar: null })
+      } else {
+        this.setData({ 'incomingSpar.leftSec': left })
+      }
+    }, 1000)
+  },
+
+  // ---------- 轻社交操作：气泡 / 抱拳 / 切磋 / 寻人 ----------
+  toggleBubbles () {
+    this.tapSound()
+    this.setData({ showBubbles: !this.data.showBubbles })
+  },
+  sendBubble (e) {
+    const idx = Number(e.currentTarget.dataset.i)
+    const text = (this.data.phrases || [])[idx]
+    if (!text) return
+    this.tapSound()
+    this.setData({ showBubbles: false })
+    if (this._hub && this._hub.isOpen()) {
+      this._hub.send({ t: 'bubble', i: idx })
+    } else if (this.scene) {
+      this.scene.showBubble('self', text, false)
+    }
+  },
+  openPeerList () {
+    this.tapSound()
+    this.setData({ showBubbles: false, sheet: { kind: 'peers' } })
+    this.syncStep()
+  },
+  walkToDisciple (e) {
+    const pid = e.currentTarget.dataset.pid
+    if (!pid || !this.scene) return
+    this.tapSound()
+    this.setData({ sheet: null })
+    this.syncStep()
+    this.scene.walkToPeer(pid)
+  },
+  tapGreetPeer () {
+    const sh = this.data.sheet
+    const targetPid = (sh && sh.kind === 'peer' && sh.pid) || (this.data.near && this.data.near.kind === 'peer' && this.data.near.key)
+    if (!targetPid) return
+    this.tapSound()
+    api.call('xiuHubGreet', { targetPid }, { silent: true }).then(r => {
+      if (this._dead || !r) return
+      this.setData({ greetLeft: r.greetLeft !== undefined ? r.greetLeft : this.data.greetLeft })
+      if (this.scene && (!this._hub || !this._hub.isOpen())) {
+        this.scene.showGreetFx('self')
+        this.scene.showGreetFx(targetPid)
+        this.scene.showBubble('self', '向 ' + (r.targetName || '同门') + ' 抱拳致敬！', true)
+      }
+      wx.showToast({ title: r.note || '抱拳致敬成功', icon: 'none' })
+    }, err => {
+      wx.showToast({ title: (err && err.message) || '抱拳失败', icon: 'none' })
+    })
+  },
+  tapSparPeer () {
+    const sh = this.data.sheet
+    const pid = (sh && sh.kind === 'peer' && sh.pid) || (this.data.near && this.data.near.kind === 'peer' && this.data.near.key)
+    if (!pid) return
+    const p = this._peerMap[pid]
+    this.tapSound()
+    // 在线真人且 WS 连通 → 发实时切磋邀约；巡游分身 → 直接开打分身切磋
+    if (p && p.online && this._hub && this._hub.isOpen()) {
+      this._hub.send({ t: 'spar_invite', targetPid: pid })
+      return
+    }
+    this.setData({ sheet: null })
+    wx.navigateTo({ url: '/pages/trib/trib?mode=spar&target=' + encodeURIComponent(pid) })
+  },
+  tapCancelSpar () {
+    const w = this.data.waitingSpar
+    if (!w) return
+    this.tapSound()
+    if (this._hub && this._hub.isOpen()) this._hub.send({ t: 'spar_cancel', sparId: w.sparId })
+    this.setData({ waitingSpar: null })
+  },
+  tapAcceptSpar () {
+    const inv = this.data.incomingSpar
+    if (!inv) return
+    this.tapSound()
+    clearInterval(this._invTimer)
+    if (this._hub && this._hub.isOpen()) this._hub.send({ t: 'spar_reply', sparId: inv.sparId, accept: true })
+    this.setData({ incomingSpar: null })
+  },
+  tapDeclineSpar () {
+    const inv = this.data.incomingSpar
+    if (!inv) return
+    this.tapSound()
+    clearInterval(this._invTimer)
+    if (this._hub && this._hub.isOpen()) this._hub.send({ t: 'spar_reply', sparId: inv.sparId, accept: false })
+    this.setData({ incomingSpar: null })
+  },
+
+  loadMap (silent) {
     return api.call('xiuMap', {}, { silent: true }).then(r => {
       this.map = r
       const regions = r.regions || []
       const sm = regions.find(g => g.key === 'shanmen') || {}
       const tr = regions.find(g => g.kind === 'trib') || {}
-      // 告示栏：各处能去的奇遇
       const events = []
       regions.forEach(g => (g.events || []).forEach(e => events.push(Object.assign({ regionName: g.name, regionOpen: g.open }, e))))
       const playable = events.filter(e => e.playable && e.regionOpen).length
-      // 名字牌上的小红点（引擎直接读这个对象）
       Object.keys(this.badges).forEach(k => delete this.badges[k])
       if (sm.duelNews) this.badges.doufa = sm.duelNews
       if (playable) this.badges.gaoshi = playable
@@ -151,7 +432,7 @@ Page({
     })
   },
 
-  getJson(path, ok) {
+  getJson (path, ok) {
     return new Promise(done => {
       wx.request({
         url: api.base() + path + '?t=' + Math.floor(Date.now() / 600000),
@@ -160,7 +441,7 @@ Page({
       })
     })
   },
-  oneImage(canvas, url) {
+  oneImage (canvas, url) {
     return new Promise(done => {
       const img = canvas.createImage()
       const timer = setTimeout(() => done(null), 10000)
@@ -171,12 +452,13 @@ Page({
   },
 
   // ---------- 操作：单指拖动是摇杆，轻点是走过去 ----------
-  onTouchStart(e) {
+  onTouchStart (e) {
     if (!this.scene || this.data.sheet) return
+    if (this.data.showBubbles) this.setData({ showBubbles: false })
     const t = e.touches[0]
     this._touch = { x: t.clientX, y: t.clientY, at: Date.now(), joy: false }
   },
-  onTouchMove(e) {
+  onTouchMove (e) {
     const T = this._touch
     if (!T || !this.scene) return
     const t = e.touches[0]
@@ -190,7 +472,7 @@ Page({
     this._joyView = { ox: T.x, oy: T.y, kx: T.x + (d ? dx / d : 0) * R * k, ky: T.y + (d ? dy / d : 0) * R * k }
     this.scene.setJoy(d > 4 ? { x: dx / d, y: dy / d, m: Math.max(0.45, k) } : null)
   },
-  onTouchEnd() {
+  onTouchEnd () {
     const T = this._touch
     this._touch = null
     this._joyView = null
@@ -198,25 +480,42 @@ Page({
     this.scene.setJoy(null)
     if (T && !T.joy && Date.now() - T.at < 500) { this.scene.tap(T.x, T.y); this.dropHint() }
   },
-  dropHint() {
+  dropHint () {
     if (!this.data.hint) return
     this.setData({ hint: false })
     try { wx.setStorageSync(HINT_KEY, 1) } catch (e) {}
   },
 
   // ---------- 面板 ----------
-  tapNear() {
+  tapNear () {
     const n = this.scene && this.scene.near()
     if (n) this.open(n)
   },
-  open(tg) {
+  open (tg) {
     if (!tg || this._dead) return
     this.tapSound()
     const info = this.data.info || {}
+    if (tg.kind === 'peer') {
+      const p = this._peerMap[tg.key] || tg.ref || {}
+      this.setData({
+        showBubbles: false,
+        sheet: {
+          kind: 'peer',
+          pid: p.pid || tg.key,
+          name: p.name || tg.name || '同门',
+          realmName: p.realmName || '',
+          schoolName: p.schoolName || '',
+          title: p.title || '',
+          online: !!p.online,
+          trainedToday: !!p.trainedToday
+        }
+      })
+      this.syncStep()
+      return
+    }
     if (tg.kind === 'npc') {
       const n = (this.layout.npcs || []).find(x => x.key === tg.key) || {}
       let line = ''
-      // 有事就先说事，没事随口一句
       if (n.key === 'zhishi' && info.playable) line = '告示栏上新贴了 ' + info.playable + ' 条传闻，出门前去看看吧。'
       else if (n.key === 'shijie' && info.duelNews) line = '有同门在斗法台上找过你（' + info.duelNews + ' 回），去看看战报吧。'
       else {
@@ -233,10 +532,10 @@ Page({
     this.setData({ sheet: { kind: 'spot', key: sp.key, go: sp.go, name: sp.name, sub: sp.sub || '', desc: sp.desc || '' } })
     this.syncStep()
   },
-  closeSheet() { this.setData({ sheet: null }); this.syncStep() },
-  noop() {},
+  closeSheet () { this.setData({ sheet: null }); this.syncStep() },
+  noop () {},
 
-  go() {
+  go () {
     const sh = this.data.sheet
     if (!sh) return
     const g = sh.go
@@ -256,27 +555,11 @@ Page({
       else wx.navigateTo({ url: '/pages/xiu/map/map' })
     }
   },
-  goZhen() {
-    this.tapSound()
-    this.setData({ sheet: null })
-    wx.navigateTo({ url: '/pages/xiu/school/school?s=zhen' })
-  },
-  goGongfa() {
-    this.tapSound()
-    this.setData({ sheet: null })
-    wx.navigateTo({ url: '/pages/xiu/gongfa/gongfa' })
-  },
-  goLegacy() {
-    this.tapSound()
-    this.setData({ sheet: null })
-    wx.navigateTo({ url: '/pages/xiu/legacy/legacy' })
-  },
-  goTasks() {
-    this.tapSound()
-    this.setData({ sheet: null })
-    wx.navigateTo({ url: '/pages/xiu/tasks/tasks' })
-  },
-  goQiyu(e) {
+  goZhen () { this.tapSound(); this.setData({ sheet: null }); wx.navigateTo({ url: '/pages/xiu/school/school?s=zhen' }) },
+  goGongfa () { this.tapSound(); this.setData({ sheet: null }); wx.navigateTo({ url: '/pages/xiu/gongfa/gongfa' }) },
+  goLegacy () { this.tapSound(); this.setData({ sheet: null }); wx.navigateTo({ url: '/pages/xiu/legacy/legacy' }) },
+  goTasks () { this.tapSound(); this.setData({ sheet: null }); wx.navigateTo({ url: '/pages/xiu/tasks/tasks' }) },
+  goQiyu (e) {
     const k = e.currentTarget.dataset.k
     const ev = ((this.data.info && this.data.info.events) || []).find(x => x.key === k)
     if (!ev) return
@@ -287,13 +570,13 @@ Page({
     wx.navigateTo({ url: '/pages/xiu/qiyu/qiyu?key=' + encodeURIComponent(k) })
   },
 
-  // 声音开关和洞府共用（xiuSound）：山门进场播背景音乐，背景音乐停止后人物跑动播跑步声
-  soundOn() {
+  // ---------- 声音 ----------
+  soundOn () {
     let on = true
     try { on = wx.getStorageSync('xiuSound') !== 'off' } catch (e) {}
     return on
   },
-  playBgm() {
+  playBgm () {
     if (this._dead || !this.soundOn()) { this._bgmPlaying = false; this.setData({ bgmOn: false }); this.syncStep(); return }
     try { wx.setInnerAudioOption && wx.setInnerAudioOption({ obeyMuteSwitch: true, mixWithOther: true }) } catch (e) {}
     if (!this._bgm) {
@@ -302,21 +585,9 @@ Page({
         a.src = api.base() + '/xiu/audio/bgm_shanmen.mp3?v=' + SM_AUDIO_V
         a.loop = false
         a.volume = 0.36
-        a.onEnded(() => {
-          this._bgmPlaying = false
-          if (!this._dead) this.setData({ bgmOn: false })
-          this.syncStep()
-        })
-        a.onStop(() => {
-          this._bgmPlaying = false
-          if (!this._dead) this.setData({ bgmOn: false })
-          this.syncStep()
-        })
-        a.onError(() => {
-          this._bgmPlaying = false
-          if (!this._dead) this.setData({ bgmOn: false })
-          this.syncStep()
-        })
+        a.onEnded(() => { this._bgmPlaying = false; if (!this._dead) this.setData({ bgmOn: false }); this.syncStep() })
+        a.onStop(() => { this._bgmPlaying = false; if (!this._dead) this.setData({ bgmOn: false }); this.syncStep() })
+        a.onError(() => { this._bgmPlaying = false; if (!this._dead) this.setData({ bgmOn: false }); this.syncStep() })
         this._bgm = a
       } catch (e) { return }
     }
@@ -325,24 +596,24 @@ Page({
     this.syncStep()
     try { this._bgm.play() } catch (e) {}
   },
-  stopBgm() {
+  stopBgm () {
     this._bgmPlaying = false
     if (!this._dead) this.setData({ bgmOn: false })
     if (this._bgm) { try { this._bgm.stop() } catch (e) {} }
     this.syncStep()
   },
-  toggleBgm() {
+  toggleBgm () {
     if (this._bgmPlaying) this.stopBgm()
     else {
       try { wx.setStorageSync('xiuSound', 'on') } catch (e) {}
       this.playBgm()
     }
   },
-  setMoving(mv) {
+  setMoving (mv) {
     this._moving = !!mv
     this.syncStep()
   },
-  syncStep() {
+  syncStep () {
     const want = !this._dead && !this._bgmPlaying && this._moving && !this.data.sheet && this.soundOn()
     if (want) {
       if (!this._step) {
@@ -360,20 +631,20 @@ Page({
       try { this._step.pause() } catch (e) {}
     }
   },
-  pauseAudio() {
+  pauseAudio () {
     this._bgmPlaying = false
     if (this._bgm) { try { this._bgm.pause() } catch (e) {} }
     this._stepPlaying = false
     if (this._step) { try { this._step.pause() } catch (e) {} }
   },
-  destroyAudio() {
+  destroyAudio () {
     this._bgmPlaying = false
     this._stepPlaying = false
     if (this._bgm) { try { this._bgm.stop(); this._bgm.destroy() } catch (e) {} this._bgm = null }
     if (this._step) { try { this._step.stop(); this._step.destroy() } catch (e) {} this._step = null }
     if (this._tap) { try { this._tap.destroy() } catch (e) {} this._tap = null }
   },
-  tapSound() {
+  tapSound () {
     if (!this.soundOn()) return
     try {
       if (!this._tap) {
