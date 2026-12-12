@@ -304,7 +304,7 @@ const WEAPON_KINDS = [
 ]
 const WEAPON_BY_TYPE = new Map(WEAPON_KINDS.map(w => [w.type, w]))
 
-const ART_VERSION = '4'
+const ART_VERSION = '5'
 const AURA = ['', '#7fd8e6', '#f2c14e', '#ffb347', '#8fb8ff', '#ffd46b', '#b48cff', '#ffe08a', '#ffffff']
 const FEMALE_ART = true
 

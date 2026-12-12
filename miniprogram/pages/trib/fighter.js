@@ -20,6 +20,9 @@ function dirOf (dx, dy) {
 
 // 出招动作：画兵器残影
 const SWINGS = { slash: 1, stab: 1, rising: 1, jab: 1, cross: 1, upper: 1 }
+// 长棍（齐眉棍）待机与奔跑的专属持棍角（弧度，5 个基准方向：南/东南/东/东北/北），立于身侧不遮挡面部
+const STAFF_IDLE_ANG = [-1.52, -1.56, -1.50, -1.24, -1.50]
+const STAFF_RUN_ANG = [-1.22, -0.82, -0.58, -0.86, -1.22]
 // 影子：光从左上前方来，影子落在身后右上方 —— 剪影压扁 + 斜切（x 随高度右移）
 const SHADOW = { squash: 0.32, skew: -0.55, alpha: 0.34 }
 
@@ -131,50 +134,107 @@ function createRig (pack) {
       const ch = B.cell[1]
       const row = DIR_ROW[s.dir]
       const f = Math.min(a.n - 1, s.f)
+      const flip = DIR_FLIP[s.dir]
       ctx.save()
       ctx.translate(x, y)
-      if (DIR_FLIP[s.dir]) ctx.scale(-1, 1)
+      if (flip) ctx.scale(-1, 1)
       if (o.alpha !== undefined) ctx.globalAlpha = o.alpha
       const dx = -B.pivot[0] * k
       const dy = -B.pivot[1] * k
-      // 兵器：按这一帧的手腕位置和小臂方向画在手上（north / 东北这类背对镜头的方向画在身后）
-      // noWeapon：御剑时剑不在手上（战斗引擎自己画飞剑）
+      // 兵器：
+      // - 双手兵器（拳套 W.dual）：同时挂在右手 hand 与左手 handL 上，按各自前后层次和真实小臂角度绘制
+      // - 单手持械（剑 / 刀 / 棍）：面向西北/西/西南水平翻转时，待机/奔跑/施法/受击改挂 handL（镜像后即为人物真实右手），转身不换手
+      // - noWeapon：御剑时剑不在手上（战斗引擎自己画飞剑）
       const W = o.noWeapon ? null : pack.weapon
-      const hd2 = W && W.img && a.hand && a.hand[row] && a.hand[row][f]
-      const paintWeapon = (h, alpha) => {
-        h = h || hd2
+      const isSwing = !!SWINGS[s.name]
+      const angOf = h => {
+        if (!h) return 0
+        if (W && W.dual) return h.length >= 5 ? h[4] : h[2]
+        if (W && W.type === 'staff' && !isSwing) {
+          return s.name === 'run' ? STAFF_RUN_ANG[row] : STAFF_IDLE_ANG[row]
+        }
+        return h[2]
+      }
+      const handR = W && W.img && a.hand && a.hand[row] && a.hand[row][f]
+      const handL = W && W.img && a.handL && a.handL[row] && a.handL[row][f]
+      // 收集本帧要画的兵器槽：[{ h, track, trail }]
+      const slots = []
+      if (W && W.img) {
+        if (W.dual) {
+          // 侧身（东/西）伸在身前空处的拳套始终前置，避免被裸拳盖住
+          const dualFront = h => (h[3] || (row === 2 && s.name !== 'hurt') ? 1 : 0)
+          if (handR) slots.push({ h: handR, track: a.hand[row], trail: s.name !== 'jab', front: dualFront(handR) })
+          if (handL) slots.push({ h: handL, track: a.handL[row], trail: s.name === 'jab', front: dualFront(handL) })
+        } else {
+          const useL = flip && !isSwing && handL
+          const hUse = useL ? handL : handR
+          if (hUse) slots.push({ h: hUse, track: useL ? a.handL[row] : a.hand[row], trail: true, front: hUse[3] ? 1 : 0 })
+        }
+      }
+      // 在握点叠加紧握兵器的小拳手指，避免细长棍/刀柄盖住手掌显得悬空
+      const paintGripHand = () => {
+        if (!W || W.dual || o.snap) return
+        const isStaff = W.type === 'staff'
+        const hw = (isStaff ? 2.3 : 1.8) * k
+        const hh = (isStaff ? 2.7 : 2.1) * k
+        ctx.fillStyle = '#241816'
+        ctx.fillRect(-hw, -hh, hw * 2, hh * 2)
+        const iw = hw - 0.75 * k
+        const ih = hh - 0.75 * k
+        ctx.fillStyle = '#e8aa84'
+        ctx.fillRect(-iw, -ih, iw * 2, ih * 2)
+        ctx.fillStyle = '#ffd5b4'
+        ctx.fillRect(-iw, -ih, iw * 2, ih * 0.75)
+        ctx.fillStyle = '#bd7a58'
+        ctx.fillRect(-iw, ih * 0.35, iw * 2, ih * 0.65)
+        // 指缝像素点，突出四指包握质感
+        ctx.fillStyle = '#8a523c'
+        ctx.fillRect(-0.25 * k, -ih * 0.35, 0.55 * k, ih * 1.15)
+      }
+      const paintWeapon = (h, alpha, overrideAng) => {
+        if (!h) return
         ctx.save()
-        // 残影：平时是加亮的剑；带剑光色（天剑坠）时是那个颜色的剑影
+        // 残影：平时是加亮的兵器；带剑光色（天剑坠）时是那个颜色的剑影
         const SH = alpha !== undefined && o.weaponShadow
         if (alpha !== undefined) { ctx.globalAlpha = SH ? Math.min(0.85, alpha * 3) : alpha; if (!SH) ctx.globalCompositeOperation = 'lighter' }
         ctx.translate(dx + h[0] * k, dy + h[1] * k)
-        ctx.rotate(h[2])
+        ctx.rotate(overrideAng !== undefined ? overrideAng : angOf(h))
         const wk = k * (W.scale || 1)
         if (o.weaponLight && alpha === undefined) { ctx.shadowColor = o.weaponLight; ctx.shadowBlur = 7 * k }
         ctx.drawImage(SH || W.img, -W.grip[0] * wk, -W.grip[1] * wk, W.w * wk, W.h * wk)
+        if (alpha === undefined && h[3]) {
+          if (o.weaponLight) { ctx.shadowBlur = 0; ctx.shadowColor = 'transparent' }
+          paintGripHand()
+        }
         ctx.restore()
       }
-      // 剑的残影：出招时把前两帧之间的几个位置叠上去（越早越淡），挥剑就有一道弧光
-      const ghosts = () => {
-        if (!hd2 || o.snap || !SWINGS[s.name] || f < 1) return
+      // 兵器残影：出招时把前两帧之间的几个位置叠上去（越早越淡），挥动就有一道弧光
+      const ghosts = slot => {
+        if (!slot || !slot.trail || !slot.h || o.snap || !isSwing || f < 1 || !slot.track) return
         const lerp = (p, q, t) => {
-          let da = q[2] - p[2]
+          const pa = angOf(p)
+          const qa = angOf(q)
+          let da = qa - pa
           while (da > Math.PI) da -= Math.PI * 2
           while (da < -Math.PI) da += Math.PI * 2
-          return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + da * t]
+          return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, pa + da * t]
         }
-        const cur = hd2
-        const prev = a.hand[row][f - 1]
-        const prev2 = f >= 2 ? a.hand[row][f - 2] : null
+        const cur = slot.h
+        const prev = slot.track[f - 1]
+        const prev2 = f >= 2 ? slot.track[f - 2] : null
         const list = []
-        if (prev) { list.push([lerp(prev, cur, 0.66), 0.32], [lerp(prev, cur, 0.33), 0.24], [prev, 0.17]) }
+        if (prev) { list.push([lerp(prev, cur, 0.66), 0.32], [lerp(prev, cur, 0.33), 0.24], [[prev[0], prev[1], angOf(prev)], 0.17]) }
         if (prev && prev2) list.push([lerp(prev2, prev, 0.5), 0.1])
-        for (let i = list.length - 1; i >= 0; i--) paintWeapon(list[i][0], list[i][1] * (o.alpha !== undefined ? o.alpha : 1))
+        for (let i = list.length - 1; i >= 0; i--) paintWeapon(list[i][0], list[i][1] * (o.alpha !== undefined ? o.alpha : 1), list[i][0][2])
       }
       const paint = () => {
-        if (hd2 && !hd2[3]) { ghosts(); paintWeapon() }
+        for (let i = 0; i < slots.length; i++) {
+          if (!slots[i].front) { ghosts(slots[i]); paintWeapon(slots[i].h) }
+        }
         ctx.drawImage(a.img, f * cw, row * ch, cw, ch, dx, dy, cw * k, ch * k)
-        if (hd2 && hd2[3]) { ghosts(); paintWeapon() }
+        for (let i = 0; i < slots.length; i++) {
+          if (slots[i].front) { ghosts(slots[i]); paintWeapon(slots[i].h) }
+        }
         const H = pack.hair
         const hd = a.head && a.head[row] && a.head[row][f]
         if (H && H.img && hd) {
@@ -299,7 +359,7 @@ function loadPack (meta, look, base, io, opts) {
     const a = outfit.anims[name]
     const src = tint ? a.src.replace('/' + ofKey + '/', '/' + tint + '/') : a.src
     return io.image(base + '/xiu/char/' + src + v, { priority: pri }).then(img => {
-      if (img) anims[name] = { img, n: a.n, hit: a.hit, head: a.head, hand: a.hand, feet: a.feet, sil: silhouette(img, io.offscreen) }
+      if (img) anims[name] = { img, n: a.n, hit: a.hit, head: a.head, hand: a.hand, handL: a.handL, feet: a.feet, sil: silhouette(img, io.offscreen) }
       if (countStep) step()
     })
   }
@@ -328,7 +388,7 @@ function loadPack (meta, look, base, io, opts) {
   const wm = wl && (wl[String(look.weapon.q || 0)] || wl['0'])
   if (wm) {
     coreJobs.push(io.image(base + '/xiu/char/' + wm.src + v, { priority: priCore }).then(img => {
-      if (img) pack.weapon = { img, grip: wm.grip, w: wm.w, h: wm.h, scale: wm.scale || 1 }
+      if (img) pack.weapon = { img, grip: wm.grip, w: wm.w, h: wm.h, scale: wm.scale || 1, type: look.weapon.type, dual: !!wm.dual }
       step()
     }))
   }
