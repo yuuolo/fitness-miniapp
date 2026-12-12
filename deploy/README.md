@@ -28,6 +28,8 @@
 | 反向代理 | 由前置 nginx 负责，容器内 **caddy 不启动** |
 | 健康检查 | `https://gym.novrein.com/health` → `{"ok":true}` |
 | 定时任务 | 服务进程内每 15 分钟跑一次（等价云开发触发器），无需额外 cron |
+| 当前版本 | 2026-12-12 同步到 2.2.35 后端：镜像与体验服同一个（`gym-server-staging:trial-2235`，源码 = 提交 `7807a02`），旧版留作 `gym-server:pre-2235` |
+| 跳转版本 | 正式服的 `WX_MP_STATE=formal` 写在宿主机 `docker-compose.override.yml`；`.env` 里的 `developer` 只给体验服用 |
 
 因为前置 nginx 已经占用了 80/443 并签发证书，这里不用 Caddy：
 
@@ -37,7 +39,14 @@ services:
   server:
     ports:
       - "0.0.0.0:80:3000"
+    environment:
+      WX_MP_STATE: formal   # 只对正式服生效，体验服仍读 .env
 ```
+
+正式服重启时，体验服 `/test-api` 也会断几秒（它经正式服容器的 `STAGING_PROXY_URL` 转发）。
+
+**回滚 2.2.35 同步**：`docker tag gym-server:pre-2235 gym-server:latest && docker compose up -d --no-build server`；
+新增的 26 张 `xiu_*` 等表不影响旧代码。需要回滚数据时用 `manual-backups/gym-before-2235-20261212-075834.dump`（`pg_restore`）。
 
 ## 软硬件要求
 
