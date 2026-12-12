@@ -21,13 +21,18 @@ Page({
     mine: null,
     arts: [],
     hallOfFame: [],
-    // 自创表单
+    // 自创表单：名号和寄语都从词库里选（个人主体过审：不收自由文本）
     formOpen: false,
-    fName: '',
+    nameHeads: [],
+    nameTails: [],
+    mottos: [],
+    mottoOptions: ['不留寄语'],
+    fHead: 0,
+    fTail: 0,
     fElem: '金',
     fForm: 'slash',
     fBonus: 'crit',
-    fMotto: '',
+    fMotto: 0,         // mottoOptions 下标：0 = 不留寄语
     // NPC 对话
     npcLoaded: false,
     llmEnabled: false,
@@ -35,7 +40,6 @@ Page({
     chatLimit: 10,
     npcs: [],
     selNpc: null,
-    chatInput: '',
     chatByNpc: {},
     chatLogs: []
   },
@@ -55,9 +59,18 @@ Page({
   loadLegacy() {
     api.call('xiuLegacy').then(d => {
       const m = d.mine
-      this.setData(Object.assign({ loaded: true, err: '' }, d, m ? {
-        fName: m.name, fElem: m.elem, fForm: m.form, fBonus: m.bonus, fMotto: m.motto || ''
-      } : {}))
+      const patch = Object.assign({ loaded: true, err: '' }, d, {
+        mottoOptions: ['不留寄语'].concat(d.mottos || [])
+      })
+      if (m) {
+        Object.assign(patch, {
+          fHead: m.head >= 0 ? m.head : 0,
+          fTail: m.tail >= 0 ? m.tail : 0,
+          fElem: m.elem, fForm: m.form, fBonus: m.bonus,
+          fMotto: m.mottoIdx >= 0 ? m.mottoIdx + 1 : 0
+        })
+      }
+      this.setData(patch)
     }).catch(e => {
       this.setData({ loaded: true, err: (e && e.message) || '蓬莱遗府暂未开放' })
     })
@@ -86,8 +99,9 @@ Page({
 
   tapTab(e) { this.setData({ tab: e.currentTarget.dataset.t }) },
   toggleForm() { this.setData({ formOpen: !this.data.formOpen }) },
-  onName(e) { this.setData({ fName: e.detail.value }) },
-  onMotto(e) { this.setData({ fMotto: e.detail.value }) },
+  onHead(e) { this.setData({ fHead: Number(e.detail.value) || 0 }) },
+  onTail(e) { this.setData({ fTail: Number(e.detail.value) || 0 }) },
+  onMotto(e) { this.setData({ fMotto: Number(e.detail.value) || 0 }) },
   pickElem(e) { this.setData({ fElem: e.currentTarget.dataset.v }) },
   pickForm(e) {
     const v = e.currentTarget.dataset.v
@@ -106,11 +120,10 @@ Page({
 
   submitArt() {
     if (this.data.busy) return
-    const { fName, fElem, fForm, fBonus, fMotto } = this.data
-    if (!String(fName || '').trim()) { wx.showToast({ title: '请为自创仙术取个名号', icon: 'none' }); return }
+    const { fHead, fTail, fElem, fForm, fBonus, fMotto } = this.data
     this.setData({ busy: 'create' })
-    api.call('xiuLegacyCreate', { name: fName, elem: fElem, form: fForm, bonus: fBonus, motto: fMotto }).then(d => {
-      this.setData(Object.assign({ busy: '', formOpen: false }, d))
+    api.call('xiuLegacyCreate', { head: fHead, tail: fTail, elem: fElem, form: fForm, bonus: fBonus, motto: fMotto - 1 }).then(d => {
+      this.setData(Object.assign({ busy: '', formOpen: false }, d, { mottoOptions: ['不留寄语'].concat(d.mottos || []) }))
       wx.showToast({ title: d.updated ? '已更新道统碑' : '开山留道统成功！', icon: 'success' })
     }).catch(err => {
       this.setData({ busy: '' })
@@ -150,17 +163,17 @@ Page({
     this.setData({ selNpc: n, chatLogs })
   },
 
-  onChatInput(e) { this.setData({ chatInput: e.detail.value }) },
-
-  sendChat() {
+  // 问道：点 NPC 下面的固定问题按钮（不收自由文本）
+  askTopic(e) {
     const npc = this.data.selNpc
-    const msg = String(this.data.chatInput || '').trim()
-    if (!npc || !msg || this.data.busy) return
-    this.setData({ busy: 'chat', chatInput: '' })
-    const logs = this.data.chatLogs.concat([{ who: 'me', text: msg }])
+    const i = Number(e.currentTarget.dataset.i)
+    const topic = npc && npc.topics && npc.topics[i]
+    if (!npc || !topic || this.data.busy) return
+    this.setData({ busy: 'chat' })
+    const logs = this.data.chatLogs.concat([{ who: 'me', text: topic }])
     const map1 = Object.assign({}, this.data.chatByNpc, { [npc.id]: logs })
     this.setData({ chatLogs: logs, chatByNpc: map1 })
-    api.call('xiuNpcTalk', { npc: npc.id, msg }).then(d => {
+    api.call('xiuNpcTalk', { npc: npc.id, topic: i }).then(d => {
       const nextLogs = logs.concat([{ who: 'npc', name: d.npcName, text: d.reply }])
       const map2 = Object.assign({}, this.data.chatByNpc, { [npc.id]: nextLogs })
       this.setData({

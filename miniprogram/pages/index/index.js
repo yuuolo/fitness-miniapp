@@ -48,47 +48,13 @@ Page({
     radarScore: null,
     radarEmpty: true,
     radarNote: '',
-    // 快捷入口：最近两条动态的缩略图（友圈格子）
+    // 快捷入口：最近两条训练记录的缩略图
     momentThumbs: [],
-    // 会员挑战模块
-    challengeBadge: 0,
-    challengeCounts: {},
-    challengeActive: 0,
-    challengePreview: [],
     // 欢迎栏里的运动小人（Canvas 动画，姿势每天一个）
     heroPoseKey: '',
     heroPoseName: '',
     heroFigSize: 78,
     figureState: ''
-  },
-
-  // 首页挑战模块：待办数字 + 进行中预览
-  loadChallengeSummary() {
-    api.call('challengeSummary', {}, { silent: true }).then(r => {
-      const preview = ((r && r.preview) || []).map(p => Object.assign({}, p, {
-        countdownText: this.countdown(p.deadline)
-      }))
-      this.setData({
-        challengeBadge: (r && r.badge) || 0,
-        challengeCounts: r || {},
-        challengeActive: (r && r.active) || 0,
-        challengePreview: preview
-      })
-    }, () => {})
-  },
-
-  // 倒计时文案（与挑战大厅一致）
-  countdown(ts) {
-    const left = Number(ts) - Date.now()
-    if (!ts || left <= 0) return ''
-    const m = Math.floor(left / 60000)
-    const h = Math.floor(m / 60)
-    if (h > 0) return h + ' 小时 ' + (m % 60) + ' 分'
-    return Math.max(1, m) + ' 分钟'
-  },
-
-  goChallengeDetail(e) {
-    wx.navigateTo({ url: '/pages/challenges/detail/detail?id=' + e.currentTarget.dataset.id })
   },
 
   // 打开小程序时提示订阅（微信要求必须用户点击才能弹授权，所以是「提示 + 一键订阅」）
@@ -108,7 +74,7 @@ Page({
       if (last === today) return
       wx.showModal({
         title: '开启微信提醒？',
-        content: '友圈有新视频、竞赛有变化、排行榜更新时，会推送到你的微信。',
+        content: '竞赛有变化、排行榜更新时，会推送到你的微信。',
         confirmText: '一键订阅',
         cancelText: '以后再说',
         success: res => {
@@ -128,21 +94,9 @@ Page({
     }, () => {})
   },
 
-  goChallenges() {
-    wx.navigateTo({ url: '/pages/challenges/list/list' })
-  },
-
   onShow() {
-    // 会员挑战关掉时不再请求待办汇总（服务端同样会拦，这里省掉一次 400）
-    features.ensure().then(f => {
-      if (f.challenge === false) {
-        this.setData({ challengeBadge: 0, challengeCounts: {}, challengeActive: 0, challengePreview: [] })
-      } else {
-        this.loadChallengeSummary()
-      }
-      // 竞赛与挑战都关了，就没有可订阅的内容，别再弹授权
-      if (!(f.rank === false && f.challenge === false)) this.promptSubscribe()
-    })
+    // 会员视频约战已下线（2026-12-12）；可订阅的是竞赛和排行榜
+    features.ensure().then(() => this.promptSubscribe())
     if (this.data.heroPoseKey && !this.heroAnimOn) this.startHeroAnim()
     this.syncTabBar()
     this.load()

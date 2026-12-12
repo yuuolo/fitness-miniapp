@@ -655,14 +655,15 @@ async function main() {
     // 友圈搜索：1 个字就能搜（内容 / 作者）
     await act('postMoment', COACH, { openid: MEMBER, content: '今天练了卧推 PR' })
     await act('postMoment', COACH, { openid: MEMBER, content: '随便发一条' })
-    const oneChar = await act('momentList', MEMBER, { keyword: '卧' })
+    // 2026-12-12 起训练记录私密：搜索只给教练及以上，会员传 keyword 会被忽略
+    const oneChar = await act('momentList', COACH, { keyword: '卧' })
     assert.ok(oneChar.list.some(m => m.content.indexOf('卧推') >= 0), '1 个字应该能搜到')
     assert.ok(oneChar.list.every(m => (m.content + m.authorName).indexOf('卧') >= 0), '搜索结果应只包含匹配项')
 
     // 作者名也参与搜索
     const authorName = oneChar.list.length ? oneChar.list[0].authorName : ''
     if (authorName) {
-      const byAuthor = await act('momentList', MEMBER, { keyword: authorName.slice(0, 1) })
+      const byAuthor = await act('momentList', COACH, { keyword: authorName.slice(0, 1) })
       assert.ok(byAuthor.list.length > 0, '按作者首字也能搜到')
     }
 
@@ -674,7 +675,24 @@ async function main() {
     const onlyVideos = await act('momentList', MEMBER, { onlyVideo: true })
     assert.ok(onlyVideos.list.length >= 1, '应能筛出视频动态')
     assert.ok(onlyVideos.list.every(m => m.type === 'video'), '只看视频时结果应全是视频')
-    ok('友圈支持按关键字搜索（1 个字起）和只看视频')
+    ok('训练记录：教练能按关键字搜索（1 个字起），会员能只看视频')
+
+    // 私密：别的会员看不到、点不了赞，也打不开详情；会员搜索被忽略
+    const PEER = 'openid-moment-peer'
+    await ensureMember(PEER)
+    await act('updateProfile', PEER, { nickName: '旁观会员', phone: '13800007711' })
+    const peerFeed = await act('momentList', PEER, {})
+    assert.ok(!peerFeed.list.some(m => m.openid === MEMBER), '别的会员看不到这位会员的训练记录')
+    const peerSearch = await act('momentList', PEER, { keyword: '卧' })
+    assert.ok(!peerSearch.list.some(m => m.openid === MEMBER), '会员搜不到别人的训练记录')
+    const anyId = onlyVideos.list[0]._id
+    await expectFail(() => act('momentDetail', PEER, { id: anyId }), '不存在', '别的会员打不开详情')
+    await expectFail(() => act('likeMoment', PEER, { id: anyId }), '不支持点赞', '会员不能点赞')
+    await expectFail(() => act('likeMoment', MEMBER, { id: anyId }), '不支持点赞', '本人也不能点赞')
+    await expectFail(() => act('momentPoster', MEMBER, { id: anyId }), '不支持生成分享海报', '海报已下线')
+    const confirmed = await act('likeMoment', COACH, { id: anyId })
+    assert.ok(confirmed.liked, '教练可以确认打卡（沿用点赞数据）')
+    ok('训练记录私密：只有本人和教练可见，会员不能点赞，海报下线')
 
   { // bodyHistory：全部历史体测（给指标曲线/两次对比用）
     const BH = 'openid-body-history'
@@ -1183,18 +1201,19 @@ async function main() {
 
     // 模板 ID 下发给小程序
     const tpl = await act('notifyTopicTemplates', FAN)
-    assert.ok(tpl.moments && tpl.competitions && tpl.rankScore && tpl.rankLift, '四个话题都要有模板 ID')
+    assert.ok(tpl.competitions && tpl.rankScore && tpl.rankLift, '三个话题都要有模板 ID')
+    assert.ok(!('moments' in tpl), '训练记录私密后不再有「友圈更新」话题')
 
     // 初始票数为 0
     let mine = await act('mySubscriptions', FAN)
-    assert.strictEqual(mine.topics.moments, 0)
     assert.strictEqual(mine.topics.competitions, 0)
 
     // 订阅 + 重复订阅累加（上限 5）
-    await act('subscribeTopic', FAN, { topic: 'moments' })
-    await act('subscribeTopic', FAN, { topic: 'moments' })
+    await act('subscribeTopic', FAN, { topic: 'competitions' })
+    await act('subscribeTopic', FAN, { topic: 'competitions' })
     mine = await act('mySubscriptions', FAN)
-    assert.strictEqual(mine.topics.moments, 2, '重复订阅要累加票数')
+    assert.strictEqual(mine.topics.competitions, 2, '重复订阅要累加票数')
+    await expectFail(() => act('subscribeTopic', FAN, { topic: 'moments' }), '不支持', '「友圈更新」话题已下线')
     await expectFail(
       () => act('subscribeTopic', FAN, { topic: 'nonsense' }),
       '不支持', '未知话题要拒绝'
@@ -1206,7 +1225,7 @@ async function main() {
       media: [{ type: 'video', url: 'https://gym.example.com/api/media/mv1', thumb: '' }]
     })
     const after = await act('mySubscriptions', FAN)
-    assert.ok(after.topics.moments >= 0, '群发后票数不能是负数')
+    assert.ok(after.topics.competitions >= 0, '票数不能是负数')
     // 清零：用户停止提醒
     await act('subscribeTopic', FAN, { topic: 'rankScore' })
     const cleared = await act('clearSubscription', FAN, { topic: 'rankScore' })
@@ -1338,9 +1357,11 @@ async function main() {
   assert.strictEqual(list.list[0].isMine, true)
   ok('友圈列表按时间倒序')
 
-  assert.deepStrictEqual(await act('likeMoment', OTHER, { id: moment1._id }), { liked: true, likeCount: 1 })
-  assert.deepStrictEqual(await act('likeMoment', OTHER, { id: moment1._id }), { liked: false, likeCount: 0 })
-  ok('点赞与取消点赞')
+  // 2026-12-12 起会员之间不能点赞；教练的点赞保留为「确认打卡」，可以撤销
+  await expectFail(() => act('likeMoment', OTHER, { id: moment1._id }), '不支持点赞', '会员不能点赞')
+  assert.deepStrictEqual(await act('likeMoment', COACH, { id: moment1._id }), { liked: true, likeCount: 1 })
+  assert.deepStrictEqual(await act('likeMoment', COACH, { id: moment1._id }), { liked: false, likeCount: 0 })
+  ok('教练确认打卡与撤销')
 
   await expectFail(() => act('deleteMoment', OTHER, { id: moment1._id }), '只能删除自己', '不能删别人的动态')
   // 教练也不行（只有作者本人和管理员能删）

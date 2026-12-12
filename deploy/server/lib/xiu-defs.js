@@ -57,8 +57,8 @@ const SOURCE_NAMES = {
 
 // 数值草案（2026-12 设定与数值草案「修为来源与换算」「境界划分」），全部可在管理页调整
 const DEFAULT_RULES = {
-  checkinImage: 100,     // 友圈发图片：每天 1 次
-  checkinVideo: 120,     // 友圈发视频（≥ videoMinSec 秒）：与图片二选一取高
+  checkinImage: 100,     // 训练记录发图片：每天 1 次
+  checkinVideo: 120,     // 训练记录发视频（≥ videoMinSec 秒）：与图片二选一取高
   videoMinSec: 3,
   albumPct: 50,          // 从相册选的图 / 视频按这个百分比计（现拍的、教练代发的全额）
   coachBonus: 50,        // 当天打卡由教练代发，或被教练点赞确认
@@ -397,7 +397,7 @@ function normalizeRules(raw) {
 }
 
 const RULE_GROUPS = [
-  { name: '修为 · 友圈打卡', hint: '带照片或视频的打卡每天取最好的一条；现拍全额、相册选的按比例；以前发过的图不计；周天按自然周统计',
+  { name: '修为 · 训练打卡', hint: '带照片或视频的打卡每天取最好的一条；现拍全额、相册选的按比例；以前发过的图不计；周天按自然周统计',
     keys: ['checkinImage', 'checkinVideo', 'videoMinSec', 'albumPct', 'coachBonus', 'week3', 'week5', 'newbie'] },
   { name: '修为 · 训练与赛事', hint: '力量 / 运动记录每天算一次，体测按间隔天数算',
     keys: ['strength', 'body', 'bodyGapDays', 'activity', 'challenge', 'competition'] },

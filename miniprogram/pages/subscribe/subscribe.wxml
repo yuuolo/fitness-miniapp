@@ -19,7 +19,7 @@
   <view class="card sub-group">
     <view class="group-head">
       <view class="group-title">内容提醒</view>
-      <view class="muted">友圈新视频 · 竞赛动态 · 两个排行榜</view>
+      <view class="muted">竞赛动态 · 两个排行榜</view>
     </view>
     <view wx:for="{{topics}}" wx:key="key" class="sub-item">
       <view class="grow">
@@ -33,18 +33,6 @@
     </view>
     <button class="btn block sub-action" bindtap="subscribeAll" disabled="{{subscribing || !ready}}">
       {{subscribing ? '授权中…' : (ready ? '订阅内容提醒（每点一次 +1 条）' : '正在准备…')}}
-    </button>
-  </view>
-
-  <!-- 挑战提醒（单独一张卡） -->
-  <view class="card sub-group challenge-group">
-    <view class="group-head">
-      <view class="group-title">挑战提醒</view>
-      <view class="muted">有人挑战我 · 该我判了 · 判定结果</view>
-    </view>
-    <view class="muted">发起挑战、应战、裁判接单时会自动申请，这里手动补一次也行。</view>
-    <button class="btn ghost block sub-action" bindtap="subscribeChallenge" disabled="{{challengeSubscribing || !ready}}">
-      {{challengeSubscribing ? '授权中…' : '订阅挑战提醒'}}
     </button>
   </view>
 

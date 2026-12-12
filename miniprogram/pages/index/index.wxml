@@ -50,10 +50,10 @@
           <view wx:if="{{radarNote}}" class="radar-note">{{radarNote}}</view>
         </view>
 
-        <!-- 健身友圈：最近两条缩略图 -->
+        <!-- 训练记录：最近两条缩略图（只有自己的；教练看全部） -->
         <view wx:if="{{features.moments !== false}}" class="q q-moments" bindtap="goMoments">
-          <view class="q-t">健身友圈</view>
-          <view class="muted">晒训练日常</view>
+          <view class="q-t">训练记录</view>
+          <view class="muted">只有你和教练能看</view>
           <view class="thumbs">
             <view wx:for="{{momentThumbs}}" wx:key="index" class="thumb-wrap">
               <image class="thumb" src="{{item.src}}" mode="aspectFill" />
@@ -65,45 +65,6 @@
           </view>
         </view>
       </view>
-
-      <!-- 挑战预览 -->
-      <block wx:elif="{{item.type === 'challenge' && features.challenge !== false}}">
-        <view class="between section-title">
-          <text>会员挑战</text>
-          <text class="muted" bindtap="goChallenges">全部挑战 ›</text>
-        </view>
-        <view class="card challenge-home" bindtap="goChallenges">
-          <view wx:if="{{challengeBadge}}" class="challenge-todo">
-            <text>有 {{challengeBadge}} 件事等你处理</text>
-            <view class="todo-tags">
-              <text wx:if="{{challengeCounts.incoming}}" class="tag orange">待应战 {{challengeCounts.incoming}}</text>
-              <text wx:if="{{challengeCounts.toSubmit}}" class="tag orange">待交视频 {{challengeCounts.toSubmit}}</text>
-              <text wx:if="{{challengeCounts.toJudge}}" class="tag orange">待判决 {{challengeCounts.toJudge}}</text>
-              <text wx:if="{{challengeCounts.judgingInvite}}" class="tag orange">裁判待接单 {{challengeCounts.judgingInvite}}</text>
-            </view>
-          </view>
-          <view wx:else class="muted">选个项目，约一个人，让教练当裁判</view>
-          <view class="challenge-actions">
-            <text class="challenge-link">进入挑战大厅 ›</text>
-            <text wx:if="{{challengeActive}}" class="muted">进行中 {{challengeActive}} 场</text>
-          </view>
-          <view wx:if="{{challengePreview.length}}" class="challenge-preview">
-            <view wx:for="{{challengePreview}}" wx:key="_id" class="preview-row"
-              data-id="{{item._id}}" catchtap="goChallengeDetail">
-              <view class="between">
-                <view class="row" style="gap:8rpx;align-items:center">
-                  <text class="tag orange">{{item.liftName}}</text>
-                  <text wx:if="{{item.isMine}}" class="tag orange">我参与</text>
-                </view>
-                <text class="preview-status {{item.status === 'ready' ? 'wait' : ''}} {{item.status === 'judged' ? 'done' : ''}}">{{item.statusName}}</text>
-              </view>
-              <view class="preview-vs">{{item.challengerName}} <text class="muted">VS</text> {{item.opponentName}}</view>
-              <view wx:if="{{item.status === 'judged' && item.judgeResultName}}" class="preview-time result">{{item.judgeResultName}}</view>
-              <view wx:elif="{{item.countdownText && !item.expired}}" class="muted preview-time">剩 {{item.countdownText}}</view>
-            </view>
-          </view>
-        </view>
-      </block>
 
       <!-- 排行榜预览 -->
       <block wx:elif="{{item.type === 'rank' && features.rank !== false}}">
@@ -165,13 +126,13 @@
 
 
 
-      <!-- 友圈预览 -->
+      <!-- 训练记录预览 -->
       <block wx:elif="{{item.type === 'moments' && features.moments !== false}}">
         <view class="between section-title">
-          <text>健身友圈</text>
+          <text>训练记录</text>
           <text class="muted" bindtap="goMoments">全部 ›</text>
         </view>
-        <view wx:if="{{!moments.length}}" class="card muted">还没有动态</view>
+        <view wx:if="{{!moments.length}}" class="card muted">还没有训练记录</view>
         <view wx:for="{{moments}}" wx:key="_id" class="card moment-row" bindtap="goMoments">
           <view class="grow">
             <view>{{item.authorName || '会员'}} <text class="muted">{{item.timeText}}</text></view>

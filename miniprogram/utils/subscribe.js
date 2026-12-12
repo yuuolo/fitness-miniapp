@@ -75,7 +75,7 @@ function ask(tmplIds) {
 
 /**
  * 内容更新订阅：同步版本（必须在点击事件里直接调用）
- * topics 传 moments / competitions / rankScore / rankLift
+ * topics 传 competitions / rankScore / rankLift
  * 返回 Promise<{accepted, error}>；accept 后自动在服务端登记票
  */
 function requestTopicsSync(topics) {
@@ -150,9 +150,9 @@ function requestSync(kinds) {
   })
 }
 
-// 一次点击订阅全部内容提醒（3 个模板）
+// 一次点击订阅全部内容提醒
 function subscribeAllContent() {
-  return requestTopicsSync(['moments', 'competitions', 'rankScore', 'rankLift'])
+  return requestTopicsSync(['competitions', 'rankScore', 'rankLift'])
 }
 
 module.exports = {

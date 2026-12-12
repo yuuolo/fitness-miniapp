@@ -14,14 +14,14 @@ const CACHE_MS = 5000
 const FEATURES = [
   {
     key: 'moments',
-    name: '健身友圈',
-    desc: '发动态、点赞、分享海报',
+    name: '训练记录',
+    desc: '教练代发的训练照片 / 视频，只有本人和教练能看（2026-12-12 起私密，原「健身友圈」）',
     covers: 'momentList / postMoment / likeMoment / momentPoster 等'
   },
   {
     key: 'poster',
-    name: '友圈海报',
-    desc: '动态详情里生成分享海报（带小程序码，可保存到相册）',
+    name: '分享海报（已下线）',
+    desc: '训练记录私密后不再生成分享海报，这个开关已不起作用',
     covers: 'momentPoster'
   },
   {
@@ -35,7 +35,7 @@ const FEATURES = [
     name: '微信提醒',
     // 这是「订阅消息」的总闸：管的是发不发，不管内容是哪个模块。
     // 关掉后服务端一律不推送，小程序也隐藏「微信提醒」入口。
-    desc: '订阅消息总闸：友圈更新、竞赛、排行榜、挑战提醒。关闭后不再向任何会员推送微信消息',
+    desc: '订阅消息总闸：竞赛、排行榜。关闭后不再向任何会员推送微信消息',
     covers: 'notifyTemplates / notifyTopicTemplates / subscribeTopic / mySubscriptions / clearSubscription + 服务端发送'
   },
   {
@@ -48,8 +48,8 @@ const FEATURES = [
   },
   {
     key: 'challenge',
-    name: '会员挑战',
-    desc: '会员之间约战：指定教练裁判、双方上传视频、判决与挑战榜',
+    name: '会员挑战（已下线）',
+    desc: '会员视频约战 2026-12-12 按个人主体过审要求下线，小程序里已没有入口；这个开关只剩订阅提醒的兼容判断',
     covers: 'createChallenge / respondChallenge / submitChallengeVideo / judgeChallenge / challengeList 等 21 个接口'
   },
   {

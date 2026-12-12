@@ -4,7 +4,6 @@
       <view>
         <text class="title" data-openid="{{m.openid}}" catchtap="goMember">{{m.authorName}}</text>
         <text wx:if="{{m.coachName}}" class="tag">教练 {{m.coachName}} 代拍</text>
-        <text wx:if="{{m.visibility === 'coach'}}" class="tag orange">仅教练可见</text>
       </view>
       <text class="muted">{{m.date}}</text>
     </view>
@@ -23,35 +22,23 @@
   <view class="card">
     <view class="between">
       <view class="row">
-        <view class="like {{m.liked ? 'on' : ''}}" bindtap="like">{{m.liked ? '♥ 已赞' : '♡ 点赞'}} {{m.likeCount}}</view>
-        <button wx:if="{{posterOn && m.visibility !== 'coach'}}" class="mini-btn ml" bindtap="makePoster">生成海报</button>
+        <text class="muted">只有本人和教练能看到这条记录</text>
+        <button wx:if="{{isStaff && xiuOn && !m.isMine}}" class="mini-btn ml" bindtap="confirmCheckin">{{m.liked ? '已确认打卡' : '确认这条打卡'}}</button>
       </view>
       <button wx:if="{{m.canDelete}}" class="mini-btn gray" bindtap="remove">删除</button>
     </view>
-    <view wx:if="{{posterOn && m.visibility !== 'coach'}}" class="muted mt-sm">海报带这张动态的内容和专属小程序码，保存到相册后发朋友圈即可。</view>
-    <view wx:if="{{m.visibility === 'coach'}}" class="muted mt-sm">这条打卡只有教练能看到，不能转发或生成海报。</view>
     <view wx:if="{{isStaff && xiuOn && m.dupCount}}" class="muted mt-sm">炼体宗：{{m.dupCount === m.media.length ? '图片都是以前发过的，这条不计打卡修为。' : '有 ' + m.dupCount + ' 张是以前发过的图，不计分。'}}</view>
     <view wx:if="{{isStaff && xiuOn && m.media && m.media.length}}" class="muted mt-sm">
       <text>{{m.xiuVoided ? '炼体宗：这条打卡已判为无效，不计修为。' : '炼体宗：不是真实训练的打卡可以判为无效，作者的修为会自动扣回。'}}</text>
       <text class="link" bindtap="toggleXiuVoid">{{m.xiuVoided ? '撤销' : '判为无效打卡'}}</text>
     </view>
-    <view wx:if="{{isStaff && posterOn}}" class="muted mt-sm" bindtap="uploadPosterQr">
-      <text class="link">上传小程序码</text>（个人主体未认证时微信不生成动态码，可在这里传一张后台下载的静态码）
-    </view>
   </view>
 
-  <view wx:if="{{m.visibility !== 'coach'}}" class="card">
-    <view class="muted">分享方式：点右上角「···」→ 转发给朋友 / 分享到朋友圈。</view>
-    <button class="btn ghost block mt" open-type="share">转发给朋友</button>
-    <view class="muted mt">小程序无法直接调起「发朋友圈」，只能用系统菜单或海报。</view>
-  </view>
-
-  <canvas type="2d" id="poster" class="poster-canvas"></canvas>
 </view>
 
 <view class="page" wx:elif="{{loaded}}">
   <view class="card">
-    <view class="title">打不开这条动态</view>
+    <view class="title">打不开这条记录</view>
     <view class="muted mt">{{error || '可能已被删除'}}</view>
   </view>
 </view>

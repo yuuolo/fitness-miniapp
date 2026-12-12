@@ -636,7 +636,7 @@ async function xiuInjury({ me, data }) {
   return { injured: false, healReady: heal }
 }
 
-// 给同门打气：点赞别人的动态、在挑战下评论时记一笔（失败不影响点赞 / 评论本身；测试账号不记录）
+// 给同门打气：在山门向同门抱拳时记一笔（历史上还有友圈点赞、挑战评论）（失败不影响点赞 / 评论本身；测试账号不记录）
 async function noteCheer(openid, ref, kind, now) {
   try {
     if (await require('./test-accounts').isTest(openid)) return

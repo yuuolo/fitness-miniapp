@@ -102,7 +102,9 @@
       <view class="step"><view class="st-b" data-d="-1" bindtap="pubStep">−</view><text class="st-v">{{pub.target}}</text><view class="st-b" data-d="1" bindtap="pubStep">＋</view></view>
     </view>
     <view class="f-d">{{b.kinds[pub.ki].desc}}（N = {{pub.target}}）</view>
-    <input class="f-in" value="{{pub.note}}" maxlength="60" placeholder="长老寄语（选填）" placeholder-class="f-ph" bindinput="pubNote" />
+    <picker range="{{noteOptions}}" value="{{pub.note}}" bindchange="pubNote">
+      <view class="f-row"><text class="f-k">寄语</text><text class="f-v">{{noteOptions[pub.note]}} ›</text></view>
+    </picker>
     <view class="acts">
       <view wx:if="{{b.elder}}" class="btn" bindtap="pubClear">撤下</view>
       <view class="btn main {{busy === 'pub' ? 'busy' : ''}}" bindtap="pubSend">贴上告示栏</view>

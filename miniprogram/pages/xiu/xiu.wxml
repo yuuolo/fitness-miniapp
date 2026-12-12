@@ -198,10 +198,9 @@
     </view>
     <block wx:if="{{guideOpen}}">
       <view class="guide-row"><text>修炼打卡</text>请教练在「修炼」里为你代发，修为记在你名下。现拍照片 +{{cultivationRules.checkinImage}}，满 {{cultivationRules.videoMinSec}} 秒的现拍视频 +{{cultivationRules.checkinVideo}}，较短的视频按照片计。相册素材按 {{cultivationRules.albumPct}}% 计。每天取最高的一条，纯文字和重复素材不计分。</view>
-      <view class="guide-row"><text>打卡加奖</text>首次有效打卡额外 +{{cultivationRules.newbie}}。教练或管理员给你的有效打卡点赞，当天额外 +{{cultivationRules.coachBonus}}，每天一次，代发本身不触发这项奖励。每周一重新累计，打卡满 3 天 +{{cultivationRules.week3}}，满 5 天再 +{{cultivationRules.week5}}。</view>
+      <view class="guide-row"><text>打卡加奖</text>首次有效打卡额外 +{{cultivationRules.newbie}}。教练或管理员确认你的有效打卡，当天额外 +{{cultivationRules.coachBonus}}，每天一次，代发本身不触发这项奖励。每周一重新累计，打卡满 3 天 +{{cultivationRules.week3}}，满 5 天再 +{{cultivationRules.week5}}。</view>
       <view class="guide-row"><text>训练记录</text>录入力量成绩 +{{cultivationRules.strength}}，记录运动 +{{cultivationRules.activity}}，两项每天各算一次。录入体测 +{{cultivationRules.body}}，距上次计分满 {{cultivationRules.bodyGapDays}} 天可再得。</view>
-      <view class="guide-row"><text>挑战与竞赛</text>会员挑战判定后，双方各 +{{cultivationRules.challenge}}。参加竞赛并录入成绩，每场 +{{cultivationRules.competition}}。</view>
-      <view class="guide-row"><text>同门点赞</text>给别人的有效打卡点赞，每个 +{{cultivationRules.likeGive}}，每天最多 {{cultivationRules.likeGiveCap}}。你的有效打卡收到他人点赞，每个 +{{cultivationRules.likeGet}}，每天最多 {{cultivationRules.likeGetCap}}。两项都按打卡发布的日期归账。</view>
+      <view class="guide-row"><text>馆内竞赛</text>参加竞赛并录入成绩，每场 +{{cultivationRules.competition}}。</view>
       <view class="guide-row"><text>洞府闭关</text>离线也能积攒，回洞府点「收取」后入账。基础每小时 +{{cultivationRules.idleXpPerHour}}，每升一个大境界增加基础产速的 {{cultivationRules.idleRealmBonus}}%，最多攒 {{cultivationRules.idleCapHours}} 小时。阵修的护山大阵还有加成。</view>
       <view class="guide-row"><text>剧情奇遇</text>出关游历时，部分奇遇选项会给修为。例如「松下调息，修为 +15」、「赠水挑夫结善缘，修为 +8」。静修打卡能推进奇遇，本身不加修为。</view>
       <view class="guide-row"><text>一次性与阶段收益</text>首次击败各章秘境首领直接 +{{cultivationRules.mijingFirstXp || 120}} 修为（每章限一次）；累计完成 {{cultivationRules.milestoneTrainDays || 7}} 个有效训练日赠凝元丹 ×1（服用 +{{cultivationRules.pillXp || 100}} 修为）；训练日收取闭关时有 {{cultivationRules.enlightenChance || 20}}% 概率触发顿悟（+{{cultivationRules.enlightenXp || 40}} 修为，第 {{cultivationRules.enlightenPity || 5}} 次必得）。</view>
@@ -382,7 +381,7 @@
         </view>
       </view>
       <view class="cm-note">· 今日奇遇 {{rest.daily}} 次（练过的日子 3 次，没练也有 2 次）</view>
-      <view class="cm-note">· 给同门的动态点赞、在挑战下留言，也算修身{{rest.cheer ? '（今天已打过气 ✓）' : ''}}</view>
+      <view class="cm-note">· 在山门向同门抱拳打气，也算修身{{rest.cheer ? '（今天已打过气 ✓）' : ''}}</view>
       <view class="cm-inj">
         <view class="cm-k">身体不适 / 受伤</view>
         <view wx:if="{{rest.injured}}" class="cm-desc">养伤中（{{rest.injuredSince}} 起）。奇遇链不用等训练，奇遇换成养伤的。</view>

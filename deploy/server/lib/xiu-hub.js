@@ -296,6 +296,8 @@ async function xiuHubGreet({ me, data }) {
     })
     alreadyToday = res.already
     stones = res.stones
+    // 抱拳也算「给同门打气」（修身奇遇用）；友圈点赞和挑战留言下线后，这是会员之间打气的主要入口
+    require('./xiu-qiyu').internal.noteCheer(me._id, 'greet:' + targetOpenid + ':' + today, 'greet', now)
   }
 
   // 全山门广播抱拳动画与气泡

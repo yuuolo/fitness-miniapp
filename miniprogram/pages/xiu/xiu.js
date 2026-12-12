@@ -1,6 +1,6 @@
 // 炼体宗 · 修炼页（修仙版第一步）
 // 洞府场景（像素风立绘 + 竖版背景，图片都放服务器）+ 境界进度 + 宗门周榜 / 修为明细 / 境界墙
-// 修为全部由服务端从训练和友圈打卡推导（lib/xiu.js），这里只展示。
+// 修为全部由服务端从训练记录和打卡推导（lib/xiu.js），这里只展示。
 const api = require('../../utils/api')
 const { warmCommonAssets } = require('../../utils/xiu-assets')
 // 洞府声音：环境声与界面音都在 /xiu/audio/（v=4 升级为 PixelLab 音频，见 tools/pixellab/build-audio.py）

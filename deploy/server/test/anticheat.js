@@ -197,7 +197,8 @@ async function main() {
   // 重复的帖子不给点赞者修为，也不能解锁渡劫重渡
   const before = await checkinOf(m1._id)
   const dupPost = (await query("select id from moments where openid = $1 and media @> '[{\"dup\": true}]'", [m4._id])).rows[0]
-  await moment.likeMoment({ me: m1, data: { id: dupPost.id, like: true } })
+  // 2026-12-12 起会员之间不能点赞（训练记录私密）
+  await expectReject(() => moment.likeMoment({ me: m1, data: { id: dupPost.id, like: true } }), '不支持点赞', '会员不能给别人的训练记录点赞')
   await X.syncMembers([m1._id])
   const likeGive = (await query("select coalesce(sum(amount), 0)::int as n from xiu_ledger where openid = $1 and source = 'like_give'", [m1._id])).rows[0].n
   assert.strictEqual(likeGive, 0)
@@ -225,8 +226,8 @@ async function main() {
   assert.strictEqual((await moment.momentDetail({ me: coach, data: { id: priv._id } })).visibility, 'coach')
   ok('仅教练可见：照样计打卡修为；其他会员列表里没有，作者和教练能看到')
   await expectReject(() => moment.momentDetail({ me: m1, data: { id: priv._id } }), '不存在', '其他会员打开详情：当作不存在')
-  await expectReject(() => moment.likeMoment({ me: m1, data: { id: priv._id } }), '不存在', '其他会员不能点赞')
-  await expectReject(() => moment.momentPoster({ me: m12, data: { id: priv._id } }), '不能生成分享海报', '仅教练可见的动态不能生成分享海报')
+  await expectReject(() => moment.likeMoment({ me: m1, data: { id: priv._id } }), '不支持点赞', '其他会员不能点赞')
+  await expectReject(() => moment.momentPoster({ me: m12, data: { id: priv._id } }), '不支持生成分享海报', '分享海报已下线')
   const liked = await moment.likeMoment({ me: coach, data: { id: priv._id, like: true } })
   assert.strictEqual(liked.liked, true)
   await X.syncMembers([m12._id])

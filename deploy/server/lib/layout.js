@@ -13,11 +13,10 @@ let cache = { at: 0, value: null }
 // 可用的模块类型（前端按 type 渲染固定样式）
 const BLOCK_TYPES = [
   { type: 'hero', name: '欢迎', desc: '顶部问候语', scope: 'all' },
-  { type: 'quick', name: '快捷入口', desc: '综合评分榜（六边形）、健身友圈两个宫格', scope: 'all' },
+  { type: 'quick', name: '快捷入口', desc: '综合评分榜（六边形）、训练记录两个宫格', scope: 'all' },
   { type: 'rank', name: '排行榜预览', desc: '排行榜前 5 名 + 我的名次', scope: 'all', feature: 'rank' },
   { type: 'competitions', name: '竞赛预览', desc: '进行中的竞赛', scope: 'all', feature: 'rank' },
-  { type: 'challenge', name: '挑战预览', desc: '待你应战 / 待你判决 / 进行中', scope: 'all', feature: 'challenge' },
-  { type: 'moments', name: '友圈预览', desc: '最新几条动态', scope: 'all', feature: 'moments' },
+  { type: 'moments', name: '训练记录预览', desc: '最新几条训练记录（会员只看到自己的）', scope: 'all', feature: 'moments' },
   { type: 'link', name: '自定义快捷入口', desc: '指向任意页面的一张卡片', scope: 'all' }
 ]
 
@@ -28,11 +27,9 @@ const PAGE_CATALOG = [
   { path: '/pages/duel/duel', name: '斗法台', tab: false },
   { path: '/pages/spells/spells', name: '法术', tab: false },
   { path: '/pages/bag/bag', name: '储物袋（法宝）', tab: false },
-  { path: '/pages/moments/moments', name: '健身友圈', tab: true },
+  { path: '/pages/moments/moments', name: '训练记录', tab: true },
   { path: '/pages/rank/rank', name: '力量排行榜', tab: false },
   { path: '/pages/competitions/competitions', name: '竞赛', tab: false },
-  { path: '/pages/challenges/list/list', name: '会员挑战', tab: false },
-  { path: '/pages/challenges/board/board', name: '挑战榜', tab: false },
   { path: '/pages/fitness/fitness', name: '我的身体数据', tab: false },
   { path: '/pages/profile/profile', name: '个人资料', tab: false },
   { path: '/pages/mine/mine', name: '我的', tab: true },
@@ -73,22 +70,21 @@ function block(type, extra) {
 
 // 各角色的默认布局
 function defaults() {
-  // 会员首页：欢迎 → 快捷入口 → 竞赛预览 → 排行榜预览 → 友圈预览
+  // 会员首页：欢迎 → 快捷入口 → 竞赛预览 → 排行榜预览 → 训练记录预览（会员视频约战 2026-12-12 下线）
   const social = [
     block('hero'),
     block('quick'),
-    block('challenge'),
     block('competitions'),
     block('rank'),
     block('moments')
   ]
   return {
     member: social,
-    coach: [block('hero'), block('quick'), block('challenge'), block('competitions'), block('rank'), block('members-link', {
+    coach: [block('hero'), block('quick'), block('competitions'), block('rank'), block('members-link', {
       type: 'link', title: '会员资料与体测', desc: '查会员、录体测', icon: '📋',
       page: '/pages/staff/members/members', enabled: true
     })],
-    admin: [block('hero'), block('quick'), block('challenge'), block('competitions'), block('rank'), block('moments')]
+    admin: [block('hero'), block('quick'), block('competitions'), block('rank'), block('moments')]
   }
 }
 

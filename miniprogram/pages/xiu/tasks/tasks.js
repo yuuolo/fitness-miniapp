@@ -32,7 +32,8 @@ Page({
     b: null,
     busy: '',
     got: null,          // 刚领到的东西（弹层）
-    pub: null           // 教练发长老任务的表单 { ki, target, note }
+    pub: null,          // 教练发长老任务的表单 { ki, target, note }（note 是 noteOptions 下标）
+    noteOptions: ['不写寄语']
   },
 
   onShow() { this.load() },
@@ -72,7 +73,11 @@ Page({
     const ks = b.kinds
     let ki = 0
     if (b.elder) ki = Math.max(0, ks.findIndex(k => k.title === b.elder.title))
-    this.setData({ pub: { ki, target: b.elder ? b.elder.target : ks[ki].targets[0], note: b.elder ? b.elder.note : '' } })
+    // 寄语从预设句子里选：noteOptions 第 0 项是「不写寄语」
+    const notes = b.elderNotes || []
+    const noteOptions = ['不写寄语'].concat(notes)
+    const ni = b.elder ? notes.indexOf(b.elder.note) + 1 : 0
+    this.setData({ noteOptions, pub: { ki, target: b.elder ? b.elder.target : ks[ki].targets[0], note: Math.max(0, ni) } })
   },
   closePub() { this.setData({ pub: null }) },
   pubKind(e) {
@@ -85,12 +90,12 @@ Page({
     const t = Math.max(1, Math.min(7, this.data.pub.target + d))
     this.setData({ 'pub.target': t })
   },
-  pubNote(e) { this.setData({ 'pub.note': e.detail.value }) },
+  pubNote(e) { this.setData({ 'pub.note': Number(e.detail.value) || 0 }) },
   pubSend() {
     const p = this.data.pub
     const k = this.data.b.kinds[p.ki]
     this.setData({ busy: 'pub' })
-    api.call('xiuTaskElder', { kind: k.kind, target: p.target, note: p.note }, { silent: true }).then(() => {
+    api.call('xiuTaskElder', { kind: k.kind, target: p.target, note: p.note - 1 }, { silent: true }).then(() => {
       this.setData({ busy: '', pub: null })
       wx.showToast({ title: '已贴上告示栏', icon: 'none' })
       this.load()

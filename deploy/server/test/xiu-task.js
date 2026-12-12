@@ -156,14 +156,14 @@ async function main() {
   await expectReject(async () => tk.xiuTaskElder({ me: await me(C), data: { kind: 'calm', target: 9 } }), '1~7', '目标要在范围内')
   const coachView = await tk.xiuTasks({ me: await me(C), data: {} })
   assert.ok(coachView.canPublish && coachView.kinds.length >= 8)
-  const el = await tk.xiuTaskElder({ me: await me(C), data: { kind: 'calm', target: 2, note: '冬至前收收心' } })
+  const el = await tk.xiuTaskElder({ me: await me(C), data: { kind: 'calm', target: 2, note: 1 } })
   assert.strictEqual(el.elder.by, '教练')
   const base = T.KINDS.calm
   assert.strictEqual(el.elder.stones, base.stones(2) * 2, '长老任务奖励翻倍')
   // 乙：没体测以外的都没做；甲：静修做满，长老任务直接满
   const a4 = await tk.xiuTasks({ me: await me(A), data: {} })
   const elderA = a4.tasks.find(t => t.key === 'elder')
-  assert.ok(elderA && elderA.elder && elderA.done && elderA.note === '冬至前收收心')
+  assert.ok(elderA && elderA.elder && elderA.done && elderA.note === '坚持就是修行。')
   assert.strictEqual(a4.tasks.length, 7)
   const b4 = await tk.xiuTasks({ me: await me(B), data: {} })
   assert.ok(!b4.tasks.find(t => t.key === 'elder').done)

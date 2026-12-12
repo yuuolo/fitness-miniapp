@@ -4,7 +4,6 @@ const features = require('../../utils/features')
 
 Page({
   data: {
-    challengeBadge: 0,
     subscribeTickets: 0,
     loaded: false, initialized: true, me: null, roleName: '', isStaff: false, blockedText: '', features: {},
     xiuName: ''
@@ -20,8 +19,6 @@ Page({
   onShow() {
     // 关掉的功能不再请求，避免每次进页面都吃一次「功能暂未开放」
     features.ensure().then(f => {
-      if (f.challenge === false) this.setData({ challengeBadge: 0 })
-      else this.loadChallengeBadge()
       // 微信提醒总闸关掉（或没有可提醒的业务）时不再请求票数
       if (f.notify === false || (f.rank === false && f.challenge === false)) this.setData({ subscribeTickets: 0 })
       else this.loadSubscribeTickets()
@@ -78,19 +75,8 @@ Page({
     }, () => {})
   },
 
-  // 挑战待办红点
-  loadChallengeBadge() {
-    api.call('challengeSummary', {}, { silent: true }).then(r => {
-      this.setData({ challengeBadge: (r && r.badge) || 0 })
-    }, () => {})
-  },
-
   goSubscribe() {
     wx.navigateTo({ url: '/pages/subscribe/subscribe' })
-  },
-
-  goChallenges() {
-    wx.navigateTo({ url: '/pages/challenges/list/list' })
   },
 
   goActivity() {

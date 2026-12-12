@@ -23,15 +23,6 @@
     <view wx:if="{{totalText}}" class="muted">{{totalText}}</view>
   </view>
 
-  <view class="card">
-    <view class="between">
-      <view>
-        <view>仅教练可见</view>
-        <view class="muted">打开后其他会员看不到这条，教练能看到，照样计打卡修为</view>
-      </view>
-      <switch checked="{{coachOnly}}" bindchange="onCoachOnly" color="#E0A93A" />
-    </view>
-  </view>
 
   <view wx:if="{{canCoach}}" class="card">
     <view class="form-row">
@@ -65,7 +56,7 @@
       </view>
     </block>
 
-    <view class="muted mt">教练可以帮会员拍并代发，动态会记在会员名下。</view>
+    <view class="muted mt">教练帮会员拍并代发，记在会员的训练记录里，只有会员本人和教练能看到。</view>
   </view>
 
   <button class="btn block" bindtap="submit" disabled="{{submitting || !pickedMember}}">代发修炼</button>

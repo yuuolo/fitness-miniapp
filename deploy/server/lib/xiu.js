@@ -721,7 +721,7 @@ async function xiuTribStart({ me, data }) {
   if (!T) fail('这一重天劫还没开放')
   const chances = await chancesOf(me._id, now, st.cap_at)
   if (!pr && !chances.available) fail('还缺一份破境机缘')
-  if (!pr && await retryBlocked(me._id, st, rules)) fail('上次渡劫失败了，回去练一次（友圈打卡）再来')
+  if (!pr && await retryBlocked(me._id, st, rules)) fail('上次渡劫失败了，回去练一次（请教练代发训练打卡）再来')
   const [red, stats, taunt, combatCfg] = await Promise.all([
     reductionOf(me._id, st, now), fighterStats(me._id, status.realm, chances, st, { consumeSupply: !pr }), tauntOf(me._id, now, chances), combatGet()
   ])
@@ -907,8 +907,8 @@ async function xiuMe({ me, data }) {
       chance: rules.enlightenChance || 20,
       xp: rules.enlightenXp || 40
     }
-    const sp = await sponsorGet()
-    out.sponsor = (sp.enabled && sp.qrUrl) ? { title: sp.title, desc: sp.desc, qrUrl: sp.qrUrl } : null
+    // 洞府底部随喜二维码：个人主体小程序放个人收款码有拒审 / 巡检风险，2026-12-12 起一律不下发（管理页开关保留但不生效）
+    out.sponsor = null
   }
   return out
 }

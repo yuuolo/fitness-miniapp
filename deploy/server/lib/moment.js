@@ -1,4 +1,5 @@
-// 健身友圈：发文、列表、详情、删除、点赞、分享海报小程序码
+// 训练记录（原「健身友圈」）：教练代发、列表、详情、删除
+// 2026-12-12 起按个人主体过审要求改为私密：每条只有本人和教练及以上能看；点赞、分享海报下线，会员不能搜别人
 const https = require('https')
 const { query, tx } = require('./db')
 const {
@@ -33,9 +34,9 @@ function canCoach(me) {
   return (ROLE_LEVEL[me.role] || 0) >= ROLE_LEVEL.coach
 }
 
-// 「仅教练可见」的动态：作者本人和教练及以上能看，其他会员看不到（列表 / 详情 / 点赞 / 海报都挡）
+// 训练记录一律私密：作者本人和教练及以上能看，其他会员看不到（含 2026-12-12 以前公开发的历史记录）
 function canSee(m, me) {
-  return m.visibility !== 'coach' || m.openid === me._id || canCoach(me)
+  return m.openid === me._id || canCoach(me)
 }
 
 // 列表和详情共用一套出参，避免前端两套字段
@@ -129,7 +130,7 @@ async function postMoment({ me, data }) {
   if (!targetOpenid || targetOpenid === me._id) fail('请选择要代发的会员')
   const target = memberRow((await query('select * from members where openid = $1', [targetOpenid])).rows[0])
   if (!target) fail('会员不存在')
-  if (target.isTest) fail('测试账号不参与友圈打卡和记录')
+  if (target.isTest) fail('测试账号不参与训练打卡和记录')
 
   const content = String(data.content || '').trim()
   if (content.length > MAX_CONTENT) fail('文字不能超过 ' + MAX_CONTENT + ' 个字')
@@ -150,7 +151,7 @@ async function postMoment({ me, data }) {
     short: makeShort(),
     date: cnDate(now),
     createdAt: now,
-    visibility: data.visibility === 'coach' ? 'coach' : 'all'
+    visibility: 'coach' // 一律私密（见 canSee）
   }
   // 炼体宗：发帖前后各同步一次修为，差值就是这条打卡带来的修为（提示「修为 +N」）
   const xiu = await xiuHook()
@@ -197,12 +198,12 @@ async function xiuHook() {
 async function momentList({ me, data }) {
   need(me, 'member')
   const before = Number(data.before) || 0
-  // 搜索：1 个字起就能搜（匹配内容或作者名）；只看视频
-  const keyword = String(data.keyword || '').trim().slice(0, 30)
+  // 搜索只给教练及以上（会员只看得到自己的记录，不需要搜）；1 个字起就能搜（匹配内容或作者名）
+  const keyword = canCoach(me) ? String(data.keyword || '').trim().slice(0, 30) : ''
   const onlyVideo = data.onlyVideo === true || data.onlyVideo === '1'
   const params = [before, PAGE_SIZE, me._id, canCoach(me)]
   let where = "status = 'normal' and ($1::bigint = 0 or created_at < $1::bigint)" +
-    " and (visibility <> 'coach' or openid = $3 or $4::boolean)" +
+    " and (openid = $3 or $4::boolean)" +
     " and not exists (select 1 from members tm where tm.openid = moments.openid and tm.is_test)"
   if (keyword) {
     params.push('%' + keyword + '%')
@@ -256,8 +257,11 @@ async function deleteMoment({ me, data }) {
 }
 
 // 点赞：事务内读改写整个数组，健身房量级下足够
+// 训练记录私密后会员之间不再点赞（2026-12-12）。教练及以上的「点赞」保留，作为「确认这条打卡」：
+// 当天 +coachBonus 修为（见 xiu.js），数据仍记在 liked_by
 async function likeMoment({ me, data }) {
   need(me, 'member')
+  if (!canCoach(me)) fail('训练记录不支持点赞')
   return tx(async client => {
     const m = momentRow((await client.query(
       'select * from moments where id = $1 for update', [data.id]
@@ -313,8 +317,10 @@ function httpsJson(url, body) {
   })
 }
 
+// 分享海报已下线（2026-12-12，训练记录不再对外分享）
 async function momentPoster({ me, data }) {
   need(me, 'member')
+  fail('训练记录不支持生成分享海报')
   const m = momentRow((await query('select * from moments where id = $1', [data.id])).rows[0])
   if (!m || m.status !== 'normal' || !canSee(m, me)) fail('动态不存在或已删除')
   if (m.visibility === 'coach') fail('仅教练可见的动态不能生成分享海报')

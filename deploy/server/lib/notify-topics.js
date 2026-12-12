@@ -8,7 +8,6 @@ const notify = require('./notify')
 const templates = require('./templates')
 
 const TOPICS = {
-  moments: { name: '友圈更新', kind: 'momentsNew' },
   competitions: { name: '竞赛更新', kind: 'competitionNew' },
   rankScore: { name: '综合评分榜', kind: 'rankUpdate' },
   rankLift: { name: '力量排行榜', kind: 'rankUpdate' }
@@ -69,16 +68,6 @@ async function broadcast(topic, values, opts) {
   return { sent, failed, skipped: '' }
 }
 
-// 友圈有人发了视频
-async function notifyMomentVideo(author, summary) {
-  const name = author ? (author.nickName || author.phone || '会员') : '会员'
-  return broadcast('moments', {
-    channel: '健身友圈',
-    what: String(summary || '发布了新视频').slice(0, 20),
-    who: String(name).slice(0, 10)
-  }, { exclude: author ? author._id : '' })
-}
-
 // 竞赛有新建 / 结束
 async function notifyCompetition(comp, state, tip) {
   return broadcast('competitions', {
@@ -103,7 +92,6 @@ module.exports = {
   TOPICS,
   topicMeta,
   broadcast,
-  notifyMomentVideo,
   notifyCompetition,
   notifyRank,
   MAX_TICKETS

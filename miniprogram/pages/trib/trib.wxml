@@ -270,7 +270,7 @@
       <view class="c-k">{{result.name}}</view>
       <view class="c-t">{{result.win ? '渡劫成功' : '渡劫失败'}}</view>
       <view wx:if="{{result.win}}" class="c-sub">突破{{result.targetName}}！灵石 +{{result.reward}}，宗门周榜会出现你的喜报。</view>
-      <view wx:else class="c-sub">{{result.note || '失败不掉修为。回去练一次（友圈打卡），再来渡劫。'}}</view>
+      <view wx:else class="c-sub">{{result.note || '失败不掉修为。回去练一次（请教练代发训练打卡），再来渡劫。'}}</view>
       <view wx:if="{{result.strikes !== undefined}}" class="tips"><view>· 本次被天雷劈中 {{result.strikes}} 次</view></view>
       <view class="go" catchtap="goHome">{{result.win ? '回洞府看看新境界' : '返回洞府'}}</view>
     </view>

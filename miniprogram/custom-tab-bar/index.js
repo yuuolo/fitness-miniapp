@@ -3,7 +3,7 @@ const features = require('../utils/features')
 // 完整 tab 列表；feature 为 null 表示永远显示
 const ALL_TABS = [
   { pagePath: '/pages/index/index', text: '首页', feature: null },
-  { pagePath: '/pages/moments/moments', text: '友圈', feature: 'moments' },
+  { pagePath: '/pages/moments/moments', text: '训练记录', feature: 'moments' },
   { pagePath: '/pages/xiu/xiu', text: '修炼', feature: 'xiuxian' },
   { pagePath: '/pages/mine/mine', text: '我的', feature: null }
 ]

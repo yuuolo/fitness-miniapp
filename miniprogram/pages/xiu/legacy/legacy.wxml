@@ -23,8 +23,11 @@
       </view>
 
       <view wx:if="{{formOpen && canCreate && !isTest}}" class="form-box">
-        <view class="fl">仙术名号（2~8 字）</view>
-        <input class="inp" maxlength="8" placeholder="如：太虚断岳斩" value="{{fName}}" bindinput="onName" />
+        <view class="fl">仙术名号：《{{nameHeads[fHead]}}{{nameTails[fTail]}}》</view>
+        <view class="pick-row">
+          <picker range="{{nameHeads}}" value="{{fHead}}" bindchange="onHead"><view class="inp">{{nameHeads[fHead]}} ›</view></picker>
+          <picker range="{{nameTails}}" value="{{fTail}}" bindchange="onTail"><view class="inp">{{nameTails[fTail]}} ›</view></picker>
+        </view>
         <view class="fl">五行属性</view>
         <view class="chips">
           <view wx:for="{{elems}}" wx:key="*this" class="chip {{fElem === item ? 'on' : ''}}" data-v="{{item}}" bindtap="pickElem">{{item}}</view>
@@ -37,8 +40,8 @@
         <view class="chips">
           <view wx:for="{{bonuses}}" wx:key="key" class="chip {{fBonus === item.key ? 'on' : ''}}" data-v="{{item.key}}" bindtap="pickBonus">{{item.name}}</view>
         </view>
-        <view class="fl">前辈寄语（选填，最多 40 字）</view>
-        <input class="inp" maxlength="40" placeholder="留给后来同门的一句话" value="{{fMotto}}" bindinput="onMotto" />
+        <view class="fl">前辈寄语（选填）</view>
+        <picker range="{{mottoOptions}}" value="{{fMotto}}" bindchange="onMotto"><view class="inp">{{mottoOptions[fMotto]}} ›</view></picker>
         <view class="sub-btn" bindtap="submitArt">{{busy === 'create' ? '镌刻中…' : (mine ? '保存修订（免费）' : '镌刻道统碑 · ' + createCost + ' 灵石')}}</view>
       </view>
 
@@ -94,9 +97,8 @@
             <text class="cl-txt">{{item.text}}</text>
           </view>
         </view>
-        <view class="ch-inp-row">
-          <input class="ch-inp" maxlength="120" placeholder="向{{selNpc.name}}请教修行、流派或坊市见闻…" value="{{chatInput}}" bindinput="onChatInput" confirm-type="send" bindconfirm="sendChat" />
-          <view class="ch-send" bindtap="sendChat">{{busy === 'chat' ? '…' : '问道'}}</view>
+        <view class="ch-topics">
+          <view wx:for="{{selNpc.topics}}" wx:key="index" class="ch-topic {{busy === 'chat' || !chatLeft ? 'off' : ''}}" data-i="{{index}}" bindtap="askTopic">{{item}}</view>
         </view>
       </view>
     </block>

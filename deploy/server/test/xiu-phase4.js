@@ -141,11 +141,26 @@ async function main() {
 
     // 5. 蓬莱遗府：护体诀禁配暴击、首次参悟扣灵石发香火、重复切换免费不刷人数、飞升录校验 realm_cap
     await expectFail(
-      async () => leg.xiuLegacyCreate({ me: await meOf(A), data: { name: '太虚金身', elem: '金', form: 'ward', bonus: 'crit' } }),
+      async () => leg.xiuLegacyCreate({ me: await meOf(A), data: { head: 0, tail: 0, elem: '金', form: 'ward', bonus: 'crit' } }),
       /护体诀/, '护体诀搭配必暴破甲应被拦截'
     )
-    const created = await leg.xiuLegacyCreate({ me: await meOf(A), data: { name: '太虚破岳斩', elem: '金', form: 'slash', bonus: 'crit', motto: '破岳斩浪' } })
+    // 2026-12-12 起名号和寄语只能从词库选，自由文本一律不收
+    await expectFail(
+      async () => leg.xiuLegacyCreate({ me: await meOf(A), data: { name: '随便起的名', elem: '金', form: 'slash', bonus: 'crit' } }),
+      /前缀/, '不选词库前缀不能创建'
+    )
+    await expectFail(
+      async () => leg.xiuLegacyCreate({ me: await meOf(A), data: { head: 0, tail: 0, elem: '金', form: 'slash', bonus: 'crit', motto: '自由寄语' } }),
+      /预设寄语/, '寄语不能自由输入'
+    )
+    const created = await leg.xiuLegacyCreate({ me: await meOf(A), data: { head: 0, tail: 0, elem: '金', form: 'slash', bonus: 'crit', motto: 2 } })
     assert.ok(created.artId, '元婴自创道统成功')
+    assert.strictEqual(created.mine.name, '太虚断岳斩', '名号 = 前缀 + 招式')
+    assert.strictEqual(created.mine.motto, leg.internal.MOTTOS[2], '寄语取自预设句子')
+    await query("update xiu_custom_arts set name = '旧自由名', motto = '旧自由寄语' where id = $1", [created.artId])
+    const legacyView = await leg.xiuLegacy({ me: await meOf(A) })
+    assert.strictEqual(legacyView.mine.name, '金系破空斩', '以前自由输入的名号展示为五行 + 招式形态')
+    assert.strictEqual(legacyView.mine.motto, '', '以前自由输入的寄语不展示')
     const l1 = await leg.xiuLegacyLearn({ me: await meOf(B), data: { id: created.artId } })
     assert.strictEqual(l1.charged, 30)
     // 清除并切回，不应重复收费或刷 learners
@@ -161,8 +176,10 @@ async function main() {
 
     // 6. 核心 NPC 访贤：历史拉取与功法读取
     await gf.xiuGongfaLearn({ me: await meOf(B), data: { key: 'jingang' } })
-    const talk = await npc.xiuNpcTalk({ me: await meOf(B), data: { npc: 'zhouxuanji', msg: '请问功法怎么选？' } })
-    assert.ok(talk.reply.includes('金刚不坏身'), 'NPC 兜底回复应读取玩家主修功法')
+    const talk = await npc.xiuNpcTalk({ me: await meOf(B), data: { npc: 'zhouxuanji', topic: 0 } })
+    assert.ok(talk.reply.includes('金刚不坏身'), 'NPC 回复应读取玩家主修功法')
+    assert.strictEqual(talk.usedLlm, false, '不再调用大模型')
+    await expectFail(async () => npc.xiuNpcTalk({ me: await meOf(B), data: { npc: 'shen', msg: '自由提问' } }), /选一个/, 'NPC 不收自由文本')
     const listNpc = await npc.xiuNpcChatList({ me: await meOf(B) })
     assert.ok(listNpc.history && Array.isArray(listNpc.history.zhouxuanji) && listNpc.history.zhouxuanji.length >= 2, 'NPC 列表返回持久聊天记录')
     ok('核心 NPC 访贤功法上下文与聊天历史回填')
@@ -174,7 +191,7 @@ async function main() {
       /测试账号/, '测试账号流派互助被拦截'
     )
     await ta.tuneTestAccount(B, { pills: 9, stones: 9999 })
-    await npc.xiuNpcTalk({ me: await meOf(B), data: { npc: 'shen', msg: '测试期对话' } })
+    await npc.xiuNpcTalk({ me: await meOf(B), data: { npc: 'shen', topic: 2 } })
     await ta.moveOut(B)
     const bAfterOut = await X.walletOf(B)
     assert.strictEqual(bAfterOut.pills, 1, '移出后凝元丹还原为 1')

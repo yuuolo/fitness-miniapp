@@ -14,7 +14,15 @@ const TRAIN_SOURCES = ['checkin', 'strength', 'activity']
 const AEROBIC = ['run', 'cycling', 'walk', 'swim']
 const CHEST_NEED = 4
 const CHEST_NEED_REST = 3
-const ELDER_MAX_NOTE = 60
+// 长老寄语只能从这些句子里选（2026-12-12 个人主体过审：不收自由文本）
+const ELDER_NOTES = [
+  '这周一起把功课做完。',
+  '坚持就是修行。',
+  '动作做对，比重量更重要。',
+  '练完记得拉伸放松。',
+  '有伤先养，别硬撑。',
+  '长老在山门等你们的好消息。'
+]
 
 // 任务种类：cat 练 = 要锻炼，心 = 不用锻炼。targets 按周轮换取一个，reward 按目标大小给
 const KINDS = {
@@ -111,7 +119,7 @@ async function elderOf(week) {
   if (!r || !KINDS[r.kind]) return null
   const t = taskOf(r.kind, r.target, 'elder')
   // 长老亲发：奖励翻倍、另加 1 株灵草
-  return Object.assign(t, { stones: t.stones * 2, herbs: t.herbs + 1, elder: true, note: r.note || '', by: r.by_name || '长老' })
+  return Object.assign(t, { stones: t.stones * 2, herbs: t.herbs + 1, elder: true, note: ELDER_NOTES.indexOf(r.note || '') >= 0 ? r.note : '', by: r.by_name || '长老' })
 }
 
 async function claimedOf(openid, week) {
@@ -150,6 +158,7 @@ function view(b, me) {
     chest: b.chest,
     unclaimed: b.tasks.filter(t => t.done && !t.claimed).length + (b.chest.ready && !b.chest.claimed ? 1 : 0),
     canPublish: X.canVoid(me),
+    elderNotes: X.canVoid(me) ? ELDER_NOTES : undefined,
     kinds: X.canVoid(me) ? Object.keys(KINDS).map(k => ({ kind: k, cat: KINDS[k].cat, title: KINDS[k].title, targets: KINDS[k].targets, desc: KINDS[k].desc('N') })) : undefined
   }
 }
@@ -219,7 +228,9 @@ async function xiuTaskElder({ me, data }) {
   if (!K) fail('没有这种任务')
   const target = Math.round(Number(data && data.target))
   if (!(target >= 1 && target <= 7)) fail('目标要在 1~7 之间')
-  const note = String((data && data.note) || '').trim().slice(0, ELDER_MAX_NOTE)
+  const ni = data && data.note !== undefined && data.note !== null && data.note !== '' ? Number(data.note) : -1
+  if (ni >= 0 && !(Number.isInteger(ni) && ni < ELDER_NOTES.length)) fail('请从预设寄语里选一句')
+  const note = ni >= 0 ? ELDER_NOTES[ni] : ''
   await query(
     `insert into xiu_task_elder (week, kind, target, note, by_openid, by_name, created_at) values ($1, $2, $3, $4, $5, $6, $7)
      on conflict (week) do update set kind = $2, target = $3, note = $4, by_openid = $5, by_name = $6, created_at = $7`,

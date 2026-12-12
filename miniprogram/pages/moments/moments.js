@@ -17,7 +17,8 @@ Page({
     list: [], loaded: false, hasMore: true, loading: false, disabled: false,
     // 搜索：默认收起，点图标才展开；1 个字起就预搜；可以只看视频
     keyword: '', onlyVideo: false, searchOpen: false,
-    subscribed: false
+    subscribed: false,
+    canCoach: false
   },
 
   onShow() {
@@ -28,6 +29,7 @@ Page({
         return
       }
       this.setData({ disabled: false })
+      this.loadRole()
       this.reload()
     })
   },
@@ -37,6 +39,16 @@ Page({
   syncTabBar() {
     const bar = typeof this.getTabBar === 'function' ? this.getTabBar() : null
     if (bar && typeof bar.refresh === 'function') bar.refresh()
+  },
+
+  // 教练及以上能看全部会员的记录并搜索；会员只看自己的（服务端同样按身份过滤）
+  loadRole() {
+    if (this.roleLoaded) return
+    api.call('home', {}, { silent: true }).then(res => {
+      const role = res && res.me && res.me.role
+      this.roleLoaded = true
+      this.setData({ canCoach: role === 'coach' || role === 'admin' })
+    }, () => {})
   },
 
   onPullDownRefresh() {
@@ -117,13 +129,13 @@ Page({
       }), () => this.setData({ loading: false }))
   },
 
-  // 删除动态：作者删自己的，管理员可以删任何人的
+  // 删除记录：本人删自己的，管理员可以删任何人的
   remove(e) {
     const id = e.currentTarget.dataset.id
     const mine = e.currentTarget.dataset.mine
     wx.showModal({
-      title: '删除动态',
-      content: mine ? '删除后其他会员看不到这条动态，确定吗？' : '这是其他会员的动态，删除后对方和所有人都看不到，确定吗？',
+      title: '删除训练记录',
+      content: mine ? '删除后这条记录就没有了，确定吗？' : '这是会员的训练记录，删除后对方也看不到了，确定吗？',
       success: res => {
         if (!res.confirm) return
         api.call('deleteMoment', { id }, { loading: '删除中' }).then(() => {
@@ -146,20 +158,5 @@ Page({
 
   goDetail(e) {
     wx.navigateTo({ url: '/pages/moments/detail/detail?id=' + e.currentTarget.dataset.id })
-  },
-
-  like(e) {
-    const id = e.currentTarget.dataset.id
-    api.call('likeMoment', { id }, { silent: true }).then(r => {
-      this.setData({
-        list: this.data.list.map(m => m._id === id
-          ? Object.assign({}, m, { liked: r.liked, likeCount: r.likeCount })
-          : m)
-      })
-    }, () => {})
-  },
-
-  onShareAppMessage() {
-    return { title: '健身友圈 · 来看看大家的训练记录', path: '/pages/moments/moments' }
   }
 })

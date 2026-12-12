@@ -1,12 +1,10 @@
-// 炼体宗 · 第四期：核心 NPC 大模型对话（5 位核心人物）
+// 炼体宗 · 第四期：核心 NPC 问道（5 位核心人物）
 //
 // 规则（2026-12-07 拍板）：
 //   试点 5 位核心 NPC：沈青崖（剑修）、药姑（丹修）、玄微道人（符修/问心）、摆摊老者（青石坊市）、周玄机（藏经阁守阵）。
 //   自动读取玩家与该 NPC 的真实好感、历史奇遇标记、善恶值、境界、主修流派与功法。
-//   若配置了环境变量 NPC_LLM_API_URL + NPC_LLM_API_KEY（兼容 OpenAI Chat Completions 协议），则实时调用大模型生成回复；
-//   未配置或超时时，自动无缝回退至结合玩家真实记忆与关键词的仙侠情境对话，确保随时可用。
-const https = require('https')
-const http = require('http')
+//   2026-12-12 个人主体过审：不再收自由文本、不再接大模型。每位 NPC 有几个固定问题按钮（topics），
+//   回答由下面的情境台词按玩家真实记忆生成（fallbackReply）。
 const { query } = require('./db')
 const { need, fail, newId, memberLabel } = require('./common')
 const xiu = require('./xiu')
@@ -19,76 +17,40 @@ const CORE_NPCS = {
     id: 'shen', name: '沈青崖', title: '万剑山 · 残剑客',
     where: '万剑山剑阁',
     persona: '昔年万剑山绝顶剑客，如今寡言沉稳、惜字如金，看重重诺与练剑的恒心。',
-    greet: '山风吹过剑冢，沈青崖按着断剑柄抬眼看你：「来问剑，还是来叙旧？」'
+    greet: '山风吹过剑冢，沈青崖按着断剑柄抬眼看你：「来问剑，还是来叙旧？」',
+    topics: ['请前辈指点剑法', '想拜入万剑山学剑', '前辈近来可好']
   },
   yaogu: {
     id: 'yaogu', name: '药姑', title: '丹鼎阁 · 执炉丹师',
     where: '炎狱脚下丹鼎阁',
     persona: '温婉爽朗的青衣丹师，通晓百草药理与地火控温，重恩情、最厌假丹害人。',
-    greet: '丹炉里飘出一缕清苦药香，药姑笑着拭了拭手：「炼体宗的道友来了，今日想聊炼丹还是聊伤势？」'
+    greet: '丹炉里飘出一缕清苦药香，药姑笑着拭了拭手：「炼体宗的道友来了，今日想聊炼丹还是聊伤势？」',
+    topics: ['请教炼丹之道', '受了伤该怎么调养', '近来可好']
   },
   xuanwei: {
     id: 'xuanwei', name: '玄微道人', title: '紫霄峰 · 守山道人',
     where: '紫霄峰云海',
     persona: '白发竹杖的云海高人，言辞淡远通透，喜论修心、静气与太乙符理。',
-    greet: '云海在崖边翻涌，玄微道人轻叩竹杖：「身已练得扎实，今日心神可曾安稳？」'
+    greet: '云海在崖边翻涌，玄微道人轻叩竹杖：「身已练得扎实，今日心神可曾安稳？」',
+    topics: ['请教符道', '心魔该如何应对', '今日心神不宁']
   },
   laozhe: {
     id: 'laozhe', name: '摆摊老者', title: '青石坊市 · 百晓摊主',
     where: '青石坊市',
     persona: '常年混迹青石坊市的老散修，消息灵通、精于算计却讲江湖规矩，最懂各地风声与买卖行情。',
-    greet: '老者摇着蒲扇眯眼一笑：「道友眼熟得很！打听山外消息，还是问坊市行情？」'
+    greet: '老者摇着蒲扇眯眼一笑：「道友眼熟得很！打听山外消息，还是问坊市行情？」',
+    topics: ['怎么多攒些灵石', '想打听坊市买卖', '最近有什么风声']
   },
   zhouxuanji: {
     id: 'zhouxuanji', name: '周玄机', title: '藏经阁 · 守阵老人',
     where: '炼体宗藏经阁',
     persona: '炼体宗藏经阁老前辈，熟读五行阵图与历代功法典籍，爱提携后进弟子。',
-    greet: '周玄机从古卷后探出头来：「藏经阁里藏着阵图与五门战斗功法，小友今日有何疑惑？」'
+    greet: '周玄机从古卷后探出头来：「藏经阁里藏着阵图与五门战斗功法，小友今日有何疑惑？」',
+    topics: ['请教功法搭配', '元婴之后该修什么', '想多看看阵图']
   }
 }
 
-function callLlmApi(messages) {
-  const urlStr = process.env.NPC_LLM_API_URL || ''
-  const apiKey = process.env.NPC_LLM_API_KEY || ''
-  const model = process.env.NPC_LLM_MODEL || 'gpt-4o-mini'
-  if (!urlStr || !apiKey) return Promise.resolve(null)
-
-  return new Promise(resolve => {
-    try {
-      const u = new URL(urlStr)
-      const mod = u.protocol === 'https:' ? https : http
-      const body = JSON.stringify({ model, messages, max_tokens: 180, temperature: 0.75 })
-      const req = mod.request({
-        hostname: u.hostname,
-        port: u.port || (u.protocol === 'https:' ? 443 : 80),
-        path: u.pathname + u.search,
-        method: 'POST',
-        timeout: 8000,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + apiKey,
-          'Content-Length': Buffer.byteLength(body)
-        }
-      }, res => {
-        let raw = ''
-        res.on('data', d => { raw += d })
-        res.on('end', () => {
-          try {
-            const j = JSON.parse(raw)
-            const txt = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content
-            resolve(txt ? String(txt).trim().slice(0, 260) : null)
-          } catch (e) { resolve(null) }
-        })
-      })
-      req.on('error', () => resolve(null))
-      req.on('timeout', () => { req.destroy(); resolve(null) })
-      req.write(body)
-      req.end()
-    } catch (e) { resolve(null) }
-  })
-}
-
-// 记忆驱动的情境兜底回复（无外部 LLM Key 时自动生效，依然读取真实境界/流派/善恶/奇遇记忆）
+// 按问题关键词 + 玩家真实记忆（境界 / 流派 / 善恶 / 奇遇标记）给出情境台词
 function fallbackReply(npc, msg, ctx) {
   const m = String(msg || '')
   const marks = ctx.marks || []
@@ -151,7 +113,7 @@ async function xiuNpcChatList({ me }) {
   }
   const used = usedRow.rows[0] ? usedRow.rows[0].n : 0
   return {
-    llmEnabled: !!(process.env.NPC_LLM_API_URL && process.env.NPC_LLM_API_KEY),
+    llmEnabled: false,
     used,
     limit: DAILY_CHAT_LIMIT,
     left: Math.max(0, DAILY_CHAT_LIMIT - used),
@@ -159,7 +121,7 @@ async function xiuNpcChatList({ me }) {
     npcs: Object.keys(CORE_NPCS).map(k => {
       const n = CORE_NPCS[k]
       const mem = relMap[k] || { rel: 0, marks: [] }
-      return { id: n.id, name: n.name, title: n.title, where: n.where, greet: n.greet, rel: mem.rel, marksCount: mem.marks.length }
+      return { id: n.id, name: n.name, title: n.title, where: n.where, greet: n.greet, topics: n.topics, rel: mem.rel, marksCount: mem.marks.length }
     })
   }
 }
@@ -170,8 +132,9 @@ async function xiuNpcTalk({ me, data }) {
   const npcId = String((data && data.npc) || '')
   const npc = CORE_NPCS[npcId]
   if (!npc) fail('这位前辈不在宗门中')
-  const msg = String((data && data.msg) || '').replace(/[\r\n]/g, ' ').trim().slice(0, 120)
-  if (!msg) fail('请先写下想问前辈的话')
+  const ti = Number(data && data.topic)
+  const msg = (Number.isInteger(ti) && npc.topics[ti]) || ''
+  if (!msg) fail('请选一个想问前辈的问题')
 
   const now = Date.now()
   await X.syncMembers([me._id], now)
@@ -179,11 +142,10 @@ async function xiuNpcTalk({ me, data }) {
   const used = (await query('select count(*)::int as n from xiu_npc_chat_log where openid = $1 and date = $2', [me._id, today])).rows[0].n
   if (used >= DAILY_CHAT_LIMIT) fail('今日访贤问道的次数已用完（每日最多 ' + DAILY_CHAT_LIMIT + ' 次），明日再来')
 
-  const [rules, st, npcRow, recentLogs] = await Promise.all([
+  const [rules, st, npcRow] = await Promise.all([
     X.rulesGet(),
     X.stateOf(me._id),
-    query('select rel, marks from xiu_npc where openid = $1 and npc = $2', [me._id, npcId]),
-    query('select user_msg, reply from xiu_npc_chat_log where openid = $1 and npc = $2 order by created_at desc limit 4', [me._id, npcId])
+    query('select rel, marks from xiu_npc where openid = $1 and npc = $2', [me._id, npcId])
   ])
   const status = X.realmCapped(st.total, st.realm_cap, rules.thresholds)
   const scKey = X.schoolOf(st, status.realm)
@@ -192,23 +154,8 @@ async function xiuNpcTalk({ me, data }) {
   const gfName = gfDef ? gfDef.name : ''
   const mem = npcRow.rows[0] ? { rel: Number(npcRow.rows[0].rel) || 0, marks: Array.isArray(npcRow.rows[0].marks) ? npcRow.rows[0].marks : [] } : { rel: 0, marks: [] }
 
-  const sysPrompt = [
-    '你是炼体宗修仙世界中的人物「' + npc.name + '」（' + npc.title + '，居于' + npc.where + '）。',
-    '人物性格：' + npc.persona,
-    '来访弟子信息：名号「' + memberLabel(me) + '」，境界「' + status.fullName + '」，流派「' + scName + '」，主修功法「' + (gfName || '未修') + '」，善恶值 ' + (Number(st.karma) || 0) + '，与你交情值 ' + mem.rel + '，历史往事标记：' + (mem.marks.join('、') || '初识') + '。',
-    '请以古风修仙口吻回复（80~140字，自然贴合角色人设与对方真实经历，不跳戏、不提AI/模型字样）。'
-  ].join('\n')
-
-  const messages = [{ role: 'system', content: sysPrompt }]
-  recentLogs.rows.reverse().forEach(r => {
-    messages.push({ role: 'user', content: r.user_msg })
-    messages.push({ role: 'assistant', content: r.reply })
-  })
-  messages.push({ role: 'user', content: msg })
-
-  const llmReply = await callLlmApi(messages)
-  const reply = llmReply || fallbackReply(npc, msg, { realmName: status.fullName, schoolName: scName, gongfaName: gfName, karma: Number(st.karma) || 0, marks: mem.marks })
-  const usedLlm = !!llmReply
+  const reply = fallbackReply(npc, msg, { realmName: status.fullName, schoolName: scName, gongfaName: gfName, karma: Number(st.karma) || 0, marks: mem.marks })
+  const usedLlm = false
 
   await query(
     `insert into xiu_npc_chat_log (id, openid, npc, user_msg, reply, used_llm, date, created_at)

@@ -17,8 +17,8 @@ const DEFAULTS = {
 }
 
 const LABELS = {
-  moments: '健身友圈',
-  poster: '友圈海报',
+  moments: '训练记录',
+  poster: '分享海报（已下线）',
   fitness: '健身数据',
   notify: '微信提醒',
   rank: '力量排行榜',

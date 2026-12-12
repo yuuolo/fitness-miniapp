@@ -125,7 +125,8 @@ const INTERNAL_EXPORTS = new Set([
 ])
 // 2.0：旧肉鸽「炼体者」及其成就 / 合作房间 / 周赛已下线，相关模块移到仓库 archive/game-roguelike/server/；
 // 历史数据表（game_saves / member_wardrobe / member_achievements / game_stats …）保留并照常备份。
-const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'challenge', 'subscriptions', 'rank', 'xiu', 'xiu-qiyu', 'xiu-task', 'xiu-school', 'xiu-gongfa', 'xiu-market', 'xiu-legacy', 'xiu-npc-chat', 'xiu-hub']
+// 会员视频约战（lib/challenge.js）2026-12-12 按个人主体过审要求下线：不再挂 action，历史数据只在管理页 /api/admin/challenges 查看
+const MODULES = ['system', 'member', 'admin', 'fitness', 'moment', 'competition', 'subscriptions', 'rank', 'xiu', 'xiu-qiyu', 'xiu-task', 'xiu-school', 'xiu-gongfa', 'xiu-market', 'xiu-legacy', 'xiu-npc-chat', 'xiu-hub']
 const handlers = {}
 for (const name of MODULES) {
   const file = path.join(__dirname, 'lib', name + '.js')

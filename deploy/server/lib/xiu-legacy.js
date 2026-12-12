@@ -6,6 +6,8 @@
 //   2. 宗门中已有前辈留下道统后，蓬莱遗府现世；后世弟子可参悟习得任一前辈的道统仙术，
 //      在战斗中多一个「道」键释放（带创立者署名），创立者获得同门参悟香火（+10 灵石）。
 //   3. 测试账号可预览/演练，但不会在公共道统碑留名或发放香火灵石。
+//   4. 2026-12-12 个人主体过审：仙术名和寄语不再自由输入。名号 = 前缀词 + 招式词（词库点选），
+//      寄语从预设句子里选；以前自由输入的名号 / 寄语展示时按词库校验，不合规的名号显示为「五行 + 招式形态」、寄语不显示。
 const { query, tx } = require('./db')
 const { need, fail, newId, memberLabel } = require('./common')
 const xiu = require('./xiu')
@@ -29,15 +31,49 @@ const BONUSES = [
   { key: 'shield', name: '护身道盾', desc: '施法同时获得 18% 最大生命的护盾' }
 ]
 
-const BAD_WORDS = ['傻逼', '草泥马', '操你', '妈的', '法轮', '习近平', '色情', '赌博', '诈骗']
+// 仙术名号词库：前缀 + 招式，共 16 × 12 种
+const NAME_HEADS = ['太虚', '九霄', '玄天', '紫电', '青冥', '赤霄', '寒川', '无极', '混元', '苍龙', '白虹', '金乌', '归墟', '星河', '洪荒', '云海']
+const NAME_TAILS = ['断岳斩', '破军式', '焚天印', '镇海诀', '惊雷击', '归元掌', '落星拳', '碎山劲', '摘星手', '伏魔印', '裂空斩', '撼岳拳']
+// 前辈寄语：只能从这些句子里选
+const MOTTOS = [
+  '练一天，算一天，不白练。',
+  '重量会骗人，汗水不会。',
+  '先把动作做对，再把重量加上去。',
+  '今日不练，明日更难。',
+  '深蹲到底，修行到底。',
+  '稳住呼吸，稳住心。',
+  '慢就是快，贵在坚持。',
+  '伤了就养，好了再练。',
+  '只和昨天的自己比。',
+  '每一滴汗都算数。',
+  '道在日常，功在坚持。',
+  '后来的同门，一起加油。'
+]
+const NAME_SET = new Set([].concat.apply([], NAME_HEADS.map(h => NAME_TAILS.map(t => h + t))))
 
-function cleanText(raw, maxLen) {
-  return String(raw || '').replace(/[\r\n\t<>]/g, '').trim().slice(0, maxLen)
+function formNameOf(k) { return (FORMS.find(f => f.key === k) || {}).name || k }
+// 展示用：词库里的名号照常显示；以前自由输入的名号显示成「金系破空斩」
+function safeName(a) {
+  const n = String((a && a.name) || '')
+  return NAME_SET.has(n) ? n : (String((a && a.elem) || '') + '系' + formNameOf(a && a.form))
 }
-function checkSafe(str, fieldName) {
-  for (const w of BAD_WORDS) {
-    if (str.includes(w)) fail(fieldName + '包含不当词句，请换个雅致些的仙家名号')
-  }
+function safeMotto(m) {
+  return MOTTOS.indexOf(String(m || '')) >= 0 ? String(m) : ''
+}
+// 从词库下标拼名号 / 取寄语（下标越界就报错，不接受任何自由文本）
+function pickName(data) {
+  const h = Number(data && data.head)
+  const t = Number(data && data.tail)
+  if (!(h >= 0 && h < NAME_HEADS.length && Math.floor(h) === h)) fail('请选择仙术名号的前缀')
+  if (!(t >= 0 && t < NAME_TAILS.length && Math.floor(t) === t)) fail('请选择仙术名号的招式')
+  return NAME_HEADS[h] + NAME_TAILS[t]
+}
+function pickMotto(data) {
+  const raw = data && data.motto
+  if (raw === undefined || raw === null || raw === '' || Number(raw) < 0) return ''
+  const i = Number(raw)
+  if (!(i >= 0 && i < MOTTOS.length && Math.floor(i) === i)) fail('请从预设寄语里选一句')
+  return MOTTOS[i]
 }
 
 async function activeCustomArtOf(st) {
@@ -47,12 +83,12 @@ async function activeCustomArtOf(st) {
   if (!r) return null
   return {
     id: r.id,
-    name: r.name,
+    name: safeName(r),
     creatorName: r.creator_name,
     elem: r.elem,
     form: r.form,
     bonus: r.bonus,
-    motto: r.motto || ''
+    motto: safeMotto(r.motto)
   }
 }
 
@@ -82,7 +118,7 @@ async function xiuLegacy({ me }) {
 
   // 宗门志 · 飞升录（真正渡过天劫、达到飞升境 realm >= 8 的正常弟子）
   const ascCandidates = (await query(
-    `select s.openid, s.total, s.realm_cap, s.school, m.nick_name, m.phone, m.avatar, a.name as art_name
+    `select s.openid, s.total, s.realm_cap, s.school, m.nick_name, m.phone, m.avatar, a.name as art_name, a.elem as art_elem, a.form as art_form
        from xiu_state s
        join members m on m.openid = s.openid
        left join xiu_custom_arts a on a.creator = s.openid
@@ -92,7 +128,7 @@ async function xiuLegacy({ me }) {
   )).rows
   const ascRows = ascCandidates.filter(r => X.realmCapped(r.total, r.realm_cap, rules.thresholds).realm >= 8).slice(0, 30)
 
-  const formName = k => (FORMS.find(f => f.key === k) || {}).name || k
+  const formName = formNameOf
   const bonusName = k => (BONUSES.find(b => b.key === k) || {}).name || k
 
   return {
@@ -108,16 +144,22 @@ async function xiuLegacy({ me }) {
     forms: FORMS,
     bonuses: BONUSES,
     elems: ['金', '木', '水', '火', '土'],
+    nameHeads: NAME_HEADS,
+    nameTails: NAME_TAILS,
+    mottos: MOTTOS,
     mine: mine ? {
-      id: mine.id, name: mine.name, elem: mine.elem, form: mine.form, formName: formName(mine.form),
-      bonus: mine.bonus, bonusName: bonusName(mine.bonus), motto: mine.motto, learners: mine.learners
+      id: mine.id, name: safeName(mine), elem: mine.elem, form: mine.form, formName: formName(mine.form),
+      bonus: mine.bonus, bonusName: bonusName(mine.bonus), motto: safeMotto(mine.motto), learners: mine.learners,
+      head: NAME_HEADS.findIndex(h => NAME_SET.has(mine.name) && String(mine.name).indexOf(h) === 0),
+      tail: NAME_TAILS.findIndex(t => NAME_SET.has(mine.name) && String(mine.name).slice(-t.length) === t),
+      mottoIdx: MOTTOS.indexOf(String(mine.motto || ''))
     } : null,
     arts: artsRows.map(a => ({
       id: a.id,
       mine: a.creator === me._id,
       learned: a.creator === me._id || learnedSet.has(a.id),
       equipped: equippedId === a.id,
-      name: a.name,
+      name: safeName(a),
       creatorName: a.creator_name,
       creatorRealmName: X.REALMS[a.creator_realm] || '元婴',
       elem: a.elem,
@@ -125,7 +167,7 @@ async function xiuLegacy({ me }) {
       formName: formName(a.form),
       bonus: a.bonus,
       bonusName: bonusName(a.bonus),
-      motto: a.motto || '',
+      motto: safeMotto(a.motto),
       learners: a.learners,
       ascended: !!a.ascended
     })),
@@ -133,7 +175,7 @@ async function xiuLegacy({ me }) {
       rank: i + 1,
       name: memberLabel({ nickName: r.nick_name, phone: r.phone }),
       total: r.total,
-      artName: r.art_name || ''
+      artName: r.art_name ? safeName({ name: r.art_name, elem: r.art_elem, form: r.art_form }) : ''
     }))
   }
 }
@@ -143,14 +185,11 @@ async function xiuLegacyCreate({ me, data }) {
   need(me, 'member')
   await X.needBody(me)
   if (me.isTest) fail('测试账号不可在公共蓬莱遗府铭刻道统')
-  const name = cleanText(data && data.name, 8)
+  const name = pickName(data)
   const elem = String((data && data.elem) || '金')
   const form = String((data && data.form) || 'slash')
   const bonus = String((data && data.bonus) || 'crit')
-  const motto = cleanText(data && data.motto, 40)
-  if (name.length < 2) fail('仙术名至少需要 2 个字')
-  checkSafe(name, '仙术名')
-  checkSafe(motto, '寄语')
+  const motto = pickMotto(data)
   if (!['金', '木', '水', '火', '土'].includes(elem)) fail('请选择五行属性')
   if (!FORMS.some(f => f.key === form)) fail('无效的招式形态')
   if (!BONUSES.some(b => b.key === bonus)) fail('无效的附加道韵')
@@ -226,7 +265,7 @@ async function xiuLegacyLearn({ me, data }) {
       await c.query(
         `insert into xiu_claims (id, openid, kind, xp, stones, herbs, scrolls, note, ref, created_at)
          values ($1, $2, 'legacy_learn', 0, $3, 0, 0, $4, '', $5)`,
-        [newId(), me._id, -LEARN_COST, '蓬莱遗府参悟《' + art.name + '》', now]
+        [newId(), me._id, -LEARN_COST, '蓬莱遗府参悟《' + safeName(art) + '》', now]
       )
       charged = LEARN_COST
       learned.push(artId)
@@ -235,12 +274,12 @@ async function xiuLegacyLearn({ me, data }) {
         await c.query(
           `insert into xiu_claims (id, openid, kind, xp, stones, herbs, scrolls, note, ref, created_at)
            values ($1, $2, 'legacy_incense', 0, $3, 0, 0, $4, '', $5)`,
-          [newId(), art.creator, INCENSE_REWARD, memberLabel(me) + '参悟你的道统《' + art.name + '》奉上香火', now]
+          [newId(), art.creator, INCENSE_REWARD, memberLabel(me) + '参悟你的道统《' + safeName(art) + '》奉上香火', now]
         )
       }
     }
     await c.query('update xiu_state set custom_art_id = $2, custom_arts_learned = $3::jsonb where openid = $1', [me._id, artId, JSON.stringify(learned)])
-    return { artName: art.name, charged, switched: alreadyLearned }
+    return { artName: safeName(art), charged, switched: alreadyLearned }
   })
   return Object.assign(await xiuLegacy({ me }), res)
 }
@@ -249,5 +288,5 @@ module.exports = {
   xiuLegacy,
   xiuLegacyCreate,
   xiuLegacyLearn,
-  internal: { activeCustomArtOf, FORMS, BONUSES }
+  internal: { activeCustomArtOf, FORMS, BONUSES, NAME_HEADS, NAME_TAILS, MOTTOS, safeName }
 }

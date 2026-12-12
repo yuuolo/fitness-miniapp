@@ -3,7 +3,7 @@ const sfx = require('../../../utils/sfx')
 const memberSearch = require('../../../utils/member-search')
 const features = require('../../../utils/features')
 
-// 友圈上传限制：默认值只是兜底，真正生效的是管理页配置（首页接口下发）
+// 训练记录上传限制：默认值只是兜底，真正生效的是管理页配置（首页接口下发）
 const FALLBACK = {
   maxDuration: 15,
   maxVideoBytes: 12 * 1024 * 1024,
@@ -40,7 +40,6 @@ Page(Object.assign({}, memberSearch.mixin, {
     maxCount: FALLBACK.maxCount,
     limitText: '',
     // 打卡防刷：仅教练可见 / 炼体宗开着时提示「现拍全额、相册按比例」
-    coachOnly: false,
     xiuOn: false,
     albumPct: 50
   },
@@ -129,10 +128,6 @@ Page(Object.assign({}, memberSearch.mixin, {
 
   onUnload() {
     this.stopMemberSearch()
-  },
-
-  onCoachOnly(e) {
-    this.setData({ coachOnly: !!e.detail.value })
   },
 
   onContent(e) {
@@ -436,13 +431,13 @@ Page(Object.assign({}, memberSearch.mixin, {
     wx.showLoading({ title: '上传中', mask: true })
 
     this.uploadAll().then(media => {
-      const payload = { content, media, visibility: this.data.coachOnly ? 'coach' : 'all' }
+      const payload = { content, media }
       payload.openid = this.data.pickedMember._id
       return api.call('postMoment', payload, { silent: true })
     }).then(res => {
       wx.hideLoading()
       sfx.playSave()
-      // 炼体宗：这条动态带来了修为（当天第一次打卡、周天奖励等）就提示一下
+      // 炼体宗：这条记录带来了修为（当天第一次打卡、周天奖励等）就提示一下
       const gain = Number(res && res.xiuGain) || 0
       const note = (res && res.xiuNote) || ''
       if (note) {

@@ -37,7 +37,7 @@ async function main() {
   assert.strictEqual(afterOff.fitness, true, '其他开关不受影响')
   ok('关闭「健身友圈」后其他开关保持不变')
 
-  await expectThrow(() => features.assertEnabled('moments'), '健身友圈', '关闭后 assertEnabled 抛出带功能名的业务错误')
+  await expectThrow(() => features.assertEnabled('moments'), '训练记录', '关闭后 assertEnabled 抛出带功能名的业务错误')
   await features.assertEnabled('fitness')
   ok('未关闭的功能 assertEnabled 正常通过')
 

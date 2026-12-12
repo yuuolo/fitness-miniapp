@@ -150,10 +150,10 @@ async function main() {
   const s0 = await qy.xiuQiyu({ me: ms, data: {} })
   const sonce = s0.list.find(e => e.kind === 'once')
   assert.ok(s0.left === 2 && sonce && ['', 'travel'].includes(Q.ONCE[sonce.key.slice(5)].pool || ''), '没练过也有游历奇遇：' + JSON.stringify(s0.list))
-  const pm = (await query('select id from moments where openid = $1 limit 1', [P])).rows[0].id
-  await moment.likeMoment({ me: ms, data: { id: pm, like: true } })
+  // 2026-12-12 起会员之间没有点赞，打气改成在山门抱拳（xiuHubGreet 里记一笔 noteCheer）
+  await qy.internal.noteCheer(ms._id, 'greet:' + P + ':' + TODAY, 'greet')
   const s1c = (await qy.xiuQiyu({ me: ms, data: {} })).list.find(e => e.kind === 'once')
-  assert.strictEqual(Q.ONCE[s1c.key.slice(5)].pool, 'cheer', '给同门点赞后：打气池 ' + s1c.key)
+  assert.strictEqual(Q.ONCE[s1c.key.slice(5)].pool, 'cheer', '向同门抱拳打气后：打气池 ' + s1c.key)
   await expectReject(() => qy.xiuInjury({ me: ms, data: { on: true, openid: P } }), '只有教练', '会员不能替别人设养伤')
   const inj = await qy.xiuInjury({ me: ms, data: { on: true } })
   assert.ok(inj.injured && inj.injuredSince === TODAY)
