@@ -1,6 +1,8 @@
 # 测试环境（体验版 / 开发版专用）
 #
-# 与正式环境完全隔离：独立 Postgres 容器 + 独立数据卷，媒体也存在测试库里。
+# 2026-12-12 起体验服与正式服共用正式库（db:5432/gym），数据实时一致。
+# db-staging 和它的数据卷只留作回滚：把 DATABASE_URL 改回 db-staging/gym_staging 并重启即可。
+# 共用库的规矩见仓库根目录 AGENTS.md「体验服连的是真实数据」。
 # 用法：docker compose -f docker-compose.staging.yml up -d --build
 # 对外端口 8081，由外层 nginx 把 https://test-gym.novrein.com 反代到这里
 services:
@@ -23,13 +25,14 @@ services:
     build: ./server
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db-staging:5432/gym_staging
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/gym
       WX_APPID: ${WX_APPID}
       WX_SECRET: ${WX_SECRET}
       PORT: 3000
       WX_MP_STATE: ${WX_MP_STATE:-developer}
-      # 测试环境的媒体地址：必须指向测试域名，否则体验版里分享出去会指到正式站
-      PUBLIC_BASE_URL: ${STAGING_PUBLIC_BASE_URL:-https://gym.novrein.com/test-api}
+      SHOP_ADDRESS: ${SHOP_ADDRESS:-前台签到}
+      # 共用正式库后，媒体一律用正式域名地址（体验服下线后图片也不失效）
+      PUBLIC_BASE_URL: ${STAGING_PUBLIC_BASE_URL:-https://gym.novrein.com}
       # 测试环境用独立管理密码，避免和正式后台混用
       ADMIN_PASSWORD: ${STAGING_ADMIN_PASSWORD:-}
       # 炼体者 H5：页面与接口都留在测试环境，票是本环境签的，不能拿去正式库换会话
@@ -38,7 +41,7 @@ services:
       CONFIG_SECRET: ${CONFIG_SECRET:-}
       # 打开访问日志：排查小程序请求有没有到（正式环境不开）
       ACCESS_LOG: "1"
-      # 测试环境不发微信订阅消息（避免打扰真实会员）
+      # 订阅消息只由正式服发，避免同一事件发两次
       NOTIFY_DISABLED: "1"
       OCR_URL: ${OCR_URL:-}
       OCR_TIMEOUT: ${OCR_TIMEOUT:-20000}

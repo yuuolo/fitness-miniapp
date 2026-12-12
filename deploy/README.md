@@ -29,6 +29,7 @@
 | 健康检查 | `https://gym.novrein.com/health` → `{"ok":true}` |
 | 定时任务 | 服务进程内每 15 分钟跑一次（等价云开发触发器），无需额外 cron |
 | 当前版本 | 2026-12-12 同步到 2.2.35 后端：镜像与体验服同一个（`gym-server-staging:trial-2235`，源码 = 提交 `7807a02`），旧版留作 `gym-server:pre-2235` |
+| 数据库 | 2026-12-12 起体验服与正式服**共用正式库 `gym`**（体验库数据已并入）；`db-staging` 容器和 `gym_staging` 原样保留，只作回滚 |
 | 跳转版本 | 正式服的 `WX_MP_STATE=formal` 写在宿主机 `docker-compose.override.yml`；`.env` 里的 `developer` 只给体验服用 |
 
 因为前置 nginx 已经占用了 80/443 并签发证书，这里不用 Caddy：
@@ -48,6 +49,15 @@ services:
 **回滚 2.2.35 同步**：`docker tag gym-server:pre-2235 gym-server:latest && docker compose up -d --no-build server`；
 新增的 26 张 `xiu_*` 等表不影响旧代码。需要回滚数据时用 `manual-backups/gym-before-2235-20261212-075834.dump`（`pg_restore`）。
 
+**体验服并入正式库（2026-12-12）**：会员一直在用体验版，真实数据都在 `gym_staging`。做法是停两服约 1.5 分钟，
+把体验库整库恢复成新的 `gym`，补回只在正式库里的 2 个会员，把 103 处 `/test-api/api/media/` 地址改成 `/api/media/`，
+`config.storage` 的 baseUrl 和体验服 `PUBLIC_BASE_URL` 改成正式域名，体验服 `DATABASE_URL` 改指 `db:5432/gym`。
+
+- 旧正式库改名为 `gym_premerge_20261212121733` 留着；备份 `manual-backups/gym-before-merge-20261212121733.dump`、`gym_staging-final-20261212121733.dump`
+- 宿主机配置备份：`docker-compose.staging.yml.pre-merge-20261212121733`、`.env.pre-merge-20261212121733`
+- **回滚**：把这两个文件拷回去，`docker compose -f docker-compose.staging.yml up -d --no-build server-staging`（体验服回到 `gym_staging`）；
+  正式服要回到合并前的数据，就停 `gym-server-1`，把 `gym` 和 `gym_premerge_20261212121733` 改名互换后再启动。合并之后写入的新数据会留在被换下的库里。
+
 ## 软硬件要求
 
 | 项 | 最低 | 说明 |
@@ -62,7 +72,7 @@ services:
 ```
 deploy/
   docker-compose.yml            db + server（+ 可选的 caddy）
-  docker-compose.staging.yml    体验版测试环境（独立库 gym_staging、端口 8081）
+  docker-compose.staging.yml    体验服（端口 8081，与正式服共用库 gym；db-staging 仅留作回滚）
   docker-compose.override.yml   server 映射到宿主机 80，caddy 不启动
   Caddyfile                     备用：没有现成反代时由 Caddy 自动申请证书
   server/
